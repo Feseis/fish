@@ -54,6 +54,23 @@ public final class PersistentSessionStore {
         return !getRefreshToken().isEmpty();
     }
 
+    /** 只更新角色列表，保留 refresh 令牌与账号摘要。 */
+    public static void saveRoles(List<Integer> roles) {
+        if (prefs == null) {
+            return;
+        }
+        StringBuilder builder = new StringBuilder();
+        if (roles != null) {
+            for (Integer role : roles) {
+                if (builder.length() > 0) {
+                    builder.append(',');
+                }
+                builder.append(role);
+            }
+        }
+        prefs.edit().putString(KEY_ROLES, builder.toString()).apply();
+    }
+
     public static String getRefreshToken() {
         return prefs == null ? "" : prefs.getString(KEY_REFRESH_TOKEN, "");
     }

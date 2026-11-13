@@ -3,6 +3,7 @@ package com.feseis.fish.ui.main;
 import com.feseis.fish.R;
 
 import android.os.Bundle;
+import android.view.MenuItem;
 
 import androidx.activity.EdgeToEdge;
 import androidx.annotation.Nullable;
@@ -14,9 +15,14 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
 
+import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.ui.home.HomeFragment;
 import com.feseis.fish.ui.orders.OrdersFragment;
 import com.feseis.fish.ui.profile.ProfileFragment;
+import com.feseis.fish.ui.staff.StaffPickupFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 /**
@@ -27,6 +33,7 @@ public class HomeActivity extends AppCompatActivity {
 
     private static final String TAG_HOME = "home";
     private static final String TAG_ORDERS = "orders";
+    private static final String TAG_WORK = "work";
     private static final String TAG_PROFILE = "profile";
 
     private BottomNavigationView bottomNav;
@@ -53,6 +60,10 @@ public class HomeActivity extends AppCompatActivity {
                 this.show(TAG_ORDERS, new OrdersFragment());
                 return true;
             }
+            if (id == R.id.nav_work) {
+                this.show(TAG_WORK, new StaffPickupFragment());
+                return true;
+            }
             if (id == R.id.nav_profile) {
                 this.show(TAG_PROFILE, new ProfileFragment());
                 return true;
@@ -61,6 +72,40 @@ public class HomeActivity extends AppCompatActivity {
         });
 
         if (savedInstanceState == null) {
+            this.bottomNav.setSelectedItemId(R.id.nav_home);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        this.refreshStaffEntry();
+    }
+
+    /** auth 角色只做预筛，最终以 logistics 的员工记录为准。 */
+    private void refreshStaffEntry() {
+        LoginResult session = SessionStore.get().getSession();
+        if (session == null || !session.getRoles().contains(2)) {
+            this.setWorkEntryVisible(false);
+            return;
+        }
+        LogisticsApiProvider.get(this).getStaffMe(result -> {
+            if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            StaffMe me = result.isSuccess() ? result.getData() : null;
+            this.setWorkEntryVisible(me != null
+                    && me.getStaffRole() == 1 && me.getSiteType() == 1);
+        });
+    }
+
+    private void setWorkEntryVisible(boolean visible) {
+        MenuItem item = this.bottomNav.getMenu().findItem(R.id.nav_work);
+        if (item == null) {
+            return;
+        }
+        item.setVisible(visible);
+        if (!visible && this.bottomNav.getSelectedItemId() == R.id.nav_work) {
             this.bottomNav.setSelectedItemId(R.id.nav_home);
         }
     }

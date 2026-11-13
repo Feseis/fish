@@ -66,6 +66,7 @@
 
     <string name="nav_home">首页</string>
     <string name="nav_orders">订单</string>
+    <string name="nav_work">物流</string>
     <string name="nav_profile">我的</string>
 
     <string name="home_location_denied">未授予定位权限，地图停留在默认位置</string>
@@ -178,6 +179,13 @@
 
     <string name="orders_empty">还没有订单</string>
     <string name="orders_load_failed">加载失败：%1$s</string>
+    <string name="staff_pickup_empty">暂无待揽收</string>
+    <string name="staff_pickup_load_failed">加载失败：%1$s</string>
+    <string name="staff_pickup_action">揽收</string>
+    <string name="staff_pickup_confirm_title">确认揽收</string>
+    <string name="staff_pickup_confirm_message">确认揽收运单 %1$s？</string>
+    <string name="staff_pickup_success">揽收成功</string>
+    <string name="staff_pickup_failed">揽收失败：%1$s</string>
     <string name="waybill_pay_pending">待支付</string>
     <string name="waybill_pay_paid">已支付</string>
     <string name="waybill_pay_not_required">无需支付</string>

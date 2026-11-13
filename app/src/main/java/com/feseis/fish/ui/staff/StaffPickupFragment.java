@@ -1,0 +1,165 @@
+package com.feseis.fish.ui.staff;
+
+import com.feseis.fish.R;
+
+import android.os.Bundle;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.feseis.fish.core.model.AuthError;
+import com.feseis.fish.logistics.api.LogisticsApi;
+import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.model.Waybill;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.List;
+
+/**
+ * 物流工作台：本网点待揽收列表，支持滚动分页与单条揽收。
+ */
+public class StaffPickupFragment extends Fragment {
+
+    private static final int PAGE_SIZE = 20;
+
+    private LogisticsApi api;
+    private StaffPickupAdapter adapter;
+    private RecyclerView recyclerView;
+    private View emptyView;
+    private int nextPage = 1;
+    private boolean loading;
+    private boolean hasMore = true;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater,
+                             @Nullable ViewGroup container,
+                             @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_staff_pickup, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        this.api = LogisticsApiProvider.get(requireContext());
+        this.recyclerView = view.findViewById(R.id.rv_staff_pickup);
+        this.emptyView = view.findViewById(R.id.empty_staff_pickup);
+        this.adapter = new StaffPickupAdapter(this::confirmPickup);
+        this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
+        this.recyclerView.setAdapter(this.adapter);
+        this.recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
+                LinearLayoutManager manager = (LinearLayoutManager) rv.getLayoutManager();
+                if (manager != null && manager.findLastVisibleItemPosition()
+                        >= StaffPickupFragment.this.adapter.size() - 3) {
+                    StaffPickupFragment.this.loadNextPage();
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        this.loadFirstPage();
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden) {
+            this.loadFirstPage();
+        }
+    }
+
+    private void confirmPickup(Waybill waybill) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.staff_pickup_confirm_title)
+                .setMessage(getString(R.string.staff_pickup_confirm_message, waybill.getWaybillNo()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.staff_pickup_action,
+                        (dialog, which) -> this.doPickup(waybill))
+                .show();
+    }
+
+    private void doPickup(Waybill waybill) {
+        this.api.pickupWaybill(waybill.getWaybillId(), result -> {
+            if (!this.isAdded()) {
+                return;
+            }
+            if (result.isSuccess()) {
+                Toast.makeText(requireContext(), R.string.staff_pickup_success,
+                        Toast.LENGTH_SHORT).show();
+                this.adapter.remove(waybill.getWaybillId());
+                this.renderEmpty();
+                return;
+            }
+            Toast.makeText(requireContext(),
+                    getString(R.string.staff_pickup_failed, describe(result.getError())),
+                    Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void loadFirstPage() {
+        if (this.loading) {
+            return;
+        }
+        this.hasMore = true;
+        this.load(true);
+    }
+
+    private void loadNextPage() {
+        if (this.loading || !this.hasMore) {
+            return;
+        }
+        this.load(false);
+    }
+
+    private void load(boolean refresh) {
+        this.loading = true;
+        int page = refresh ? 1 : this.nextPage;
+        this.api.listPickupWaybills(page, PAGE_SIZE, result -> {
+            this.loading = false;
+            if (!this.isAdded()) {
+                return;
+            }
+            if (!result.isSuccess()) {
+                Toast.makeText(requireContext(),
+                        getString(R.string.staff_pickup_load_failed, describe(result.getError())),
+                        Toast.LENGTH_SHORT).show();
+                this.renderEmpty();
+                return;
+            }
+            List<Waybill> data = result.getData();
+            if (refresh) {
+                this.adapter.submit(data);
+            } else {
+                this.adapter.append(data);
+            }
+            this.hasMore = data != null && data.size() == PAGE_SIZE;
+            this.nextPage = page + 1;
+            this.renderEmpty();
+        });
+    }
+
+    private void renderEmpty() {
+        boolean empty = this.adapter.size() == 0;
+        this.emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
+        this.recyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    private static String describe(AuthError error) {
+        if (error == null) {
+            return "";
+        }
+        return error.getMessage() == null ? "" : error.getMessage();
+    }
+}

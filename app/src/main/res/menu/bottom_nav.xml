@@ -9,6 +9,11 @@
         android:icon="@drawable/ic_nav_order"
         android:title="@string/nav_orders" />
     <item
+        android:id="@+id/nav_work"
+        android:icon="@drawable/ic_nav_work"
+        android:title="@string/nav_work"
+        android:visible="false" />
+    <item
         android:id="@+id/nav_profile"
         android:icon="@drawable/ic_nav_profile"
         android:title="@string/nav_profile" />

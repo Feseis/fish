@@ -8,6 +8,7 @@ import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
 import com.feseis.fish.logistics.model.RegeoResult;
 import com.feseis.fish.logistics.model.StaffApplyResult;
+import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillCreated;
@@ -56,6 +57,15 @@ public interface LogisticsApi {
 
     void cancelWaybill(String waybillId, int cancelReasonId, String remark,
                        ApiCallback<Void> callback);
+
+    /** 当前账号的在职员工信息；无员工记录时返回 STAFF_FORBIDDEN。 */
+    void getStaffMe(ApiCallback<StaffMe> callback);
+
+    /** 本网点待揽收列表，按创建时间升序。 */
+    void listPickupWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
+
+    /** 揽收运单。 */
+    void pickupWaybill(String waybillId, ApiCallback<Void> callback);
 
     /** 取消原因字典，公开接口。 */
     void listCancelReasons(ApiCallback<List<CancelReason>> callback);

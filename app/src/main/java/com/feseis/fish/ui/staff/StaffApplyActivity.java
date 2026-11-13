@@ -16,6 +16,7 @@ import androidx.core.view.WindowInsetsCompat;
 
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.PersistentSessionStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.StaffApplyResult;
@@ -84,6 +85,10 @@ public class StaffApplyActivity extends AppCompatActivity {
             this.setSubmitting(false);
             if (result.isSuccess()) {
                 StaffApplyResult data = result.getData();
+                SessionStore.get().addRole(2);
+                if (SessionStore.get().getSession() != null) {
+                    PersistentSessionStore.saveRoles(SessionStore.get().getSession().getRoles());
+                }
                 Toast.makeText(this,
                         this.getString(R.string.staff_apply_success_format,
                                 data == null ? "" : data.getStaffNo()),

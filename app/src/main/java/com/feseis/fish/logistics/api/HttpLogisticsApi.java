@@ -18,6 +18,7 @@ import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
 import com.feseis.fish.logistics.model.RegeoResult;
 import com.feseis.fish.logistics.model.StaffApplyResult;
+import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillAddress;
@@ -223,6 +224,39 @@ public final class HttpLogisticsApi implements LogisticsApi {
     public void getWaybill(String waybillId, ApiCallback<Waybill> callback) {
         send("GET", "/logistics/waybill/" + waybillId, null,
                 text -> toWaybill(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void getStaffMe(ApiCallback<StaffMe> callback) {
+        send("GET", "/logistics/staff/me", null, text -> {
+            JSONObject json = new JSONObject(text);
+            return new StaffMe(
+                    json.optString("staffId", ""),
+                    json.optString("staffNo", ""),
+                    json.optString("staffName", ""),
+                    json.optInt("staffRole", 0),
+                    json.optString("siteId", ""),
+                    json.optString("siteCode", ""),
+                    json.optString("siteName", ""),
+                    json.optInt("siteType", 0));
+        }, callback);
+    }
+
+    @Override
+    public void listPickupWaybills(int page, int size, ApiCallback<List<Waybill>> callback) {
+        send("GET", "/logistics/staff/waybills/pickup?page=" + page + "&size=" + size, null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<Waybill> waybills = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                waybills.add(toWaybill(array.getJSONObject(i)));
+            }
+            return waybills;
+        }, callback);
+    }
+
+    @Override
+    public void pickupWaybill(String waybillId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/waybill/" + waybillId + "/pickup", null, text -> null, callback);
     }
 
     @Override
