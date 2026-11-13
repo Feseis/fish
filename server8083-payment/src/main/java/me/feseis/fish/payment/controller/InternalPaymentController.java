@@ -7,6 +7,7 @@ import me.feseis.fish.payment.api.dto.BizTerminatedReqDTO;
 import me.feseis.fish.payment.api.dto.BizTerminatedRespDTO;
 import me.feseis.fish.payment.api.dto.PaymentCreateReqDTO;
 import me.feseis.fish.payment.api.dto.PaymentCreateRespDTO;
+import me.feseis.fish.payment.service.PaymentOutboxDispatchService;
 import me.feseis.fish.payment.service.PaymentService;
 import me.feseis.fish.payment.service.PaymentSettlementService;
 import me.feseis.fish.payment.vo.PaymentRespVO;
@@ -25,6 +26,7 @@ public class InternalPaymentController {
 
     private final PaymentService paymentService;
     private final PaymentSettlementService paymentSettlementService;
+    private final PaymentOutboxDispatchService outboxDispatchService;
 
     @PostMapping(PaymentApiPaths.CREATE_INTERNAL)
     public ResponseEntity<PaymentCreateRespDTO> create(@Valid @RequestBody PaymentCreateReqDTO req) {
@@ -34,6 +36,12 @@ public class InternalPaymentController {
     @PostMapping(PaymentApiPaths.BIZ_TERMINATED)
     public BizTerminatedRespDTO bizTerminated(@Valid @RequestBody BizTerminatedReqDTO req) {
         return paymentSettlementService.settle(req);
+    }
+
+    /** 内部接口：手动投递 payment_outbox 到物流，limit 默认 50。 */
+    @PostMapping("/payment/internal/outbox/dispatch")
+    public void dispatchOutbox() {
+        outboxDispatchService.dispatch(50);
     }
 
     private static PaymentCreateRespDTO toCreateResp(PaymentRespVO vo) {

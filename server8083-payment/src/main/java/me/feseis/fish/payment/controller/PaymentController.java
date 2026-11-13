@@ -3,6 +3,7 @@ package me.feseis.fish.payment.controller;
 import java.util.List;
 
 import lombok.RequiredArgsConstructor;
+import me.feseis.fish.payment.service.PaymentOutboxDispatchService;
 import me.feseis.fish.payment.service.PaymentService;
 import me.feseis.fish.payment.vo.PaymentRespVO;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final PaymentOutboxDispatchService outboxDispatchService;
 
     @GetMapping("/{paymentId}")
     public PaymentRespVO detail(@PathVariable String paymentId) {
@@ -35,7 +37,10 @@ public class PaymentController {
 
     @PostMapping("/{paymentId}/mock-pay")
     public PaymentRespVO mockPay(@PathVariable String paymentId) {
-        return paymentService.mockPay(paymentId);
+        PaymentRespVO result = paymentService.mockPay(paymentId);
+        // 支付成功事务已提交，立即尝试把支付状态投递给物流，失败留待手动重投
+        outboxDispatchService.dispatch(10);
+        return result;
     }
 
     @PostMapping("/{paymentId}/sync")

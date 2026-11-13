@@ -14,6 +14,7 @@ import me.feseis.fish.payment.vo.PaymentRespVO;
 import me.feseis.fish.payment.exp.BizException;
 import me.feseis.fish.payment.exp.ErrorCode;
 import me.feseis.fish.payment.mapper.PaymentMapper;
+import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
 import me.feseis.fish.payment.mapper.model.PaymentRow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,12 +34,16 @@ public class PaymentService {
 
     private static final int PAY_METHOD_COLLECT = 2;
 
+    private static final int TARGET_LOGISTICS = 2;
+    private static final int EVENT_PAYMENT_SUCCESS = 3;
+
     private static final Duration PREPAID_TTL = Duration.ofMinutes(30);
     private static final Duration COLLECT_TTL = Duration.ofHours(48);
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PaymentMapper paymentMapper;
+    private final PaymentOutboxMapper outboxMapper;
     private final PaymentNoGenerator paymentNoGenerator;
     private final AlipayPaymentService alipayPaymentService;
 
@@ -114,6 +119,10 @@ public class PaymentService {
                 : paymentMapper.mockPay(paymentId, now);
         if (updated != 1) {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单当前状态不允许支付");
+        }
+        if (!alreadyPaid) {
+            outboxMapper.insert(TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
+                    row.getBizType(), row.getBizId(), paymentId, null);
         }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));

@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import me.feseis.fish.payment.exp.BizException;
 import me.feseis.fish.payment.exp.ErrorCode;
 import me.feseis.fish.payment.mapper.PaymentMapper;
+import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
 import me.feseis.fish.payment.mapper.model.PaymentRow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +23,11 @@ public class PaymentPaidService {
     private static final int STATUS_PAID = 2;
     private static final int STATUS_CLOSED = 4;
 
+    private static final int TARGET_LOGISTICS = 2;
+    private static final int EVENT_PAYMENT_SUCCESS = 3;
+
     private final PaymentMapper paymentMapper;
+    private final PaymentOutboxMapper outboxMapper;
 
     @Transactional
     public void applyPaid(String paymentId, String tradeNo, LocalDateTime paidAt) {
@@ -37,6 +42,9 @@ public class PaymentPaidService {
 
         int updated = paymentMapper.applyPaid(paymentId, tradeNo, paidAt);
         if (updated == 1) {
+            paymentMapper.findById(paymentId).ifPresent(paid ->
+                    outboxMapper.insert(TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
+                            paid.getBizType(), paid.getBizId(), paymentId, null));
             return;
         }
 

@@ -1,10 +1,16 @@
 package me.feseis.fish.payment.mapper;
 
+import java.time.LocalDateTime;
+import java.util.List;
+
+import me.feseis.fish.payment.mapper.model.PaymentOutboxRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 /**
- * 支付服务事件投递表。当前只写入不投递，消费方接口与定时投递后续补。
+ * 支付服务事件投递表。支付成功后写事件，由 PaymentOutboxDispatchService 投递给物流。
  */
 public interface PaymentOutboxMapper {
 
@@ -16,4 +22,26 @@ public interface PaymentOutboxMapper {
                 @Param("bizId") String bizId,
                 @Param("paymentId") String paymentId,
                 @Param("refundId") String refundId);
+
+    @Select("SELECT * FROM payment_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
+            + "ORDER BY payment_outbox_id LIMIT #{limit}")
+    List<PaymentOutboxRow> findPending(@Param("targetService") Integer targetService,
+                                       @Param("limit") int limit);
+
+    @Update("UPDATE payment_outbox SET status = 2, last_error = NULL, next_retry_at = NULL "
+            + "WHERE payment_outbox_id = #{paymentOutboxId}")
+    int markDelivered(@Param("paymentOutboxId") Long paymentOutboxId);
+
+    @Update("UPDATE payment_outbox SET status = 3, retry_count = #{retryCount}, "
+            + "next_retry_at = #{nextRetryAt}, last_error = #{lastError} "
+            + "WHERE payment_outbox_id = #{paymentOutboxId}")
+    int markRetry(@Param("paymentOutboxId") Long paymentOutboxId,
+                  @Param("retryCount") int retryCount,
+                  @Param("nextRetryAt") LocalDateTime nextRetryAt,
+                  @Param("lastError") String lastError);
+
+    @Update("UPDATE payment_outbox SET status = 4, retry_count = retry_count + 1, "
+            + "last_error = #{lastError} WHERE payment_outbox_id = #{paymentOutboxId}")
+    int markAbandoned(@Param("paymentOutboxId") Long paymentOutboxId,
+                      @Param("lastError") String lastError);
 }

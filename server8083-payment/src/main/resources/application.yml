@@ -23,6 +23,9 @@ mybatis:
     map-underscore-to-camel-case: true
 
 payment:
+  logistics:
+    # 支付成功后回写运单 pay_status 的目标地址
+    base-url: ${LOGISTICS_BASE_URL:http://localhost:8082}
   alipay:
     # 沙箱开关。false 时 payChannel=2 直接返回「未接入」，模拟渠道不受影响
     enabled: ${ALIPAY_ENABLED:false}
