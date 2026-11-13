@@ -8,6 +8,7 @@ import java.time.LocalDateTime;
 public record WaybillTraceRespVO(
         Long traceId,
         Integer actionId,
+        String actionName,
         Integer statusAfter,
         Integer operatorType,
         String operatorName,

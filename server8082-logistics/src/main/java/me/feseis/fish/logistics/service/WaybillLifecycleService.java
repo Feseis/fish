@@ -28,6 +28,9 @@ public class WaybillLifecycleService {
     private static final int STATUS_DELIVERING = 4;
     private static final int STATUS_DELIVERED = 5;
 
+    private static final int PAY_STATUS_PAID = 1;
+    private static final int PAY_STATUS_NOT_REQUIRED = 2;
+
     private static final int OP_STAFF = 2;
     private static final int TRACE_PICKUP = 1;
     private static final int TRACE_DELIVER_FAIL = 5;
@@ -46,6 +49,10 @@ public class WaybillLifecycleService {
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_PENDING_PICKUP);
+        if (!Integer.valueOf(PAY_STATUS_PAID).equals(waybill.getPayStatus())
+                && !Integer.valueOf(PAY_STATUS_NOT_REQUIRED).equals(waybill.getPayStatus())) {
+            throw BizException.of(ErrorCode.PAYMENT_REQUIRED, "该运单尚未支付，不能揽收");
+        }
 
         String siteId = routingMapper.findCoveringSiteId(waybill.getSenderAdcode())
                 .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,

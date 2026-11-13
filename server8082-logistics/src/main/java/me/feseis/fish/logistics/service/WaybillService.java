@@ -33,6 +33,8 @@ public class WaybillService {
 
     private static final int PAY_METHOD_PREPAID = 1;
     private static final int PAY_CHANNEL_MOCK = 1;
+    private static final int PAY_STATUS_UNPAID = 0;
+    private static final int PAY_STATUS_NOT_REQUIRED = 2;
     private static final int BIZ_TYPE_WAYBILL = 1;
 
     private final RoutingMapper routingMapper;
@@ -99,6 +101,8 @@ public class WaybillService {
         row.setPriceRuleId(quote.priceRuleId());
         row.setInsuranceRuleId(quote.insuranceRuleId());
         row.setPayMethod(req.payMethod());
+        row.setPayStatus(Integer.valueOf(PAY_METHOD_PREPAID).equals(req.payMethod())
+                ? PAY_STATUS_UNPAID : PAY_STATUS_NOT_REQUIRED);
 
         row.setStatus(STATUS_PENDING_PICKUP);
         row.setRemark(req.remark());
@@ -127,6 +131,11 @@ public class WaybillService {
                 saved.getCreatedAt());
     }
 
+    /** 支付成功回写：来源为 payment 的 outbox 投递，条件更新保证幂等。 */
+    public void markPaid(String waybillId) {
+        waybillMapper.markPaid(waybillId);
+    }
+
     public WaybillDetailRespVO detail(String accountId, String waybillId) {
         WaybillRow row = waybillMapper.findOwned(waybillId, accountId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
@@ -153,6 +162,7 @@ public class WaybillService {
                 .map(t -> new WaybillTraceRespVO(
                         t.getWaybillTraceId(),
                         t.getTraceActionId(),
+                        t.getActionName(),
                         t.getStatusAfter(),
                         t.getOperatorType(),
                         t.getOperatorName(),
@@ -165,6 +175,8 @@ public class WaybillService {
                 row.getWaybillId(),
                 row.getWaybillNo(),
                 row.getStatus(),
+                statusName(row.getStatus()),
+                row.getPayStatus(),
                 new WaybillDetailRespVO.AddressView(
                         row.getSenderName(), row.getSenderPhone(), row.getSenderAdcode(),
                         row.getSenderProvince(), row.getSenderCity(), row.getSenderDistrict(),
@@ -187,5 +199,33 @@ public class WaybillService {
                 row.getPickedAt(),
                 row.getDeliveredAt(),
                 row.getCreatedAt());
+    }
+
+    private static String statusName(Integer status) {
+        if (status == null) {
+            return "";
+        }
+        switch (status) {
+            case 1:
+                return "待揽收";
+            case 2:
+                return "已揽收";
+            case 3:
+                return "运输中";
+            case 4:
+                return "派送中";
+            case 5:
+                return "已签收";
+            case 6:
+                return "已取消";
+            case 7:
+                return "异常";
+            case 8:
+                return "退回中";
+            case 9:
+                return "已退回";
+            default:
+                return "未知";
+        }
     }
 }

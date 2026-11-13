@@ -11,6 +11,7 @@ public class WaybillTraceRow {
     private String operatorId;
     private String operatorName;
     private Integer traceActionId;
+    private String actionName;
     private Integer statusAfter;
     private LocalDateTime occurredAt;
     private LocalDateTime createdAt;

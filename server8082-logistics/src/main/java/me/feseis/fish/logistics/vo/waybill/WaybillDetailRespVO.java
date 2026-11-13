@@ -10,6 +10,8 @@ public record WaybillDetailRespVO(
         String waybillId,
         String waybillNo,
         Integer status,
+        String statusName,
+        Integer payStatus,
         AddressView sender,
         AddressView receiver,
         String itemName,

@@ -49,6 +49,7 @@ public class WaybillRow {
     private Long priceRuleId;
     private Long insuranceRuleId;
     private Integer payMethod;
+    private Integer payStatus;
 
     private Integer status;
     private String currentSiteId;

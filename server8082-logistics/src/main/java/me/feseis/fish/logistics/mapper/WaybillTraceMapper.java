@@ -14,9 +14,10 @@ public interface WaybillTraceMapper {
             + "#{traceActionId}, #{statusAfter}, #{occurredAt})")
     void insert(WaybillTraceRow row);
 
-    @Select("SELECT waybill_trace_id, waybill_id, operator_type, operator_id, operator_name, "
-            + "trace_action_id, status_after, occurred_at, created_at "
-            + "FROM waybill_trace WHERE waybill_id = #{waybillId} "
-            + "ORDER BY occurred_at ASC, waybill_trace_id ASC")
+    @Select("SELECT t.waybill_trace_id, t.waybill_id, t.operator_type, t.operator_id, t.operator_name, "
+            + "t.trace_action_id, a.action_name, t.status_after, t.occurred_at, t.created_at "
+            + "FROM waybill_trace t LEFT JOIN trace_action a ON a.trace_action_id = t.trace_action_id "
+            + "WHERE t.waybill_id = #{waybillId} "
+            + "ORDER BY t.occurred_at ASC, t.waybill_trace_id ASC")
     List<WaybillTraceRow> listByWaybillId(@Param("waybillId") String waybillId);
 }

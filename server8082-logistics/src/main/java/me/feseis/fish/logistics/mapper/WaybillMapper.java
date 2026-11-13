@@ -17,15 +17,19 @@ public interface WaybillMapper {
             + "receiver_name, receiver_phone, receiver_province, receiver_city, receiver_district, receiver_detail_addr, "
             + "receiver_adcode, receiver_poi_id, receiver_poi_name, receiver_lng, receiver_lat, "
             + "item_name, item_category_id, item_weight, declared_value, "
-            + "freight_amount, insured_fee, total_amount, price_rule_id, insurance_rule_id, pay_method, status, remark) VALUES ("
+            + "freight_amount, insured_fee, total_amount, price_rule_id, insurance_rule_id, pay_method, pay_status, status, remark) VALUES ("
             + "#{waybillId}, #{waybillNo}, #{authAccountId}, "
             + "#{senderName}, #{senderPhone}, #{senderProvince}, #{senderCity}, #{senderDistrict}, #{senderDetailAddr}, "
             + "#{senderAdcode}, #{senderPoiId}, #{senderPoiName}, #{senderLng}, #{senderLat}, "
             + "#{receiverName}, #{receiverPhone}, #{receiverProvince}, #{receiverCity}, #{receiverDistrict}, #{receiverDetailAddr}, "
             + "#{receiverAdcode}, #{receiverPoiId}, #{receiverPoiName}, #{receiverLng}, #{receiverLat}, "
             + "#{itemName}, #{itemCategoryId}, #{itemWeight}, #{declaredValue}, "
-            + "#{freightAmount}, #{insuredFee}, #{totalAmount}, #{priceRuleId}, #{insuranceRuleId}, #{payMethod}, #{status}, #{remark})")
+            + "#{freightAmount}, #{insuredFee}, #{totalAmount}, #{priceRuleId}, #{insuranceRuleId}, #{payMethod}, #{payStatus}, #{status}, #{remark})")
     void insert(WaybillRow row);
+
+    /** 支付成功回写。条件更新保证重复投递只生效一次。 */
+    @Update("UPDATE waybill SET pay_status = 1 WHERE waybill_id = #{waybillId} AND pay_status = 0")
+    int markPaid(@Param("waybillId") String waybillId);
 
     /** 单表查询、无 join，列与 Row 属性一一对应，直接用 * 保持可读。 */
     @Select("SELECT * FROM waybill WHERE waybill_id = #{waybillId} AND auth_account_id = #{accountId}")
