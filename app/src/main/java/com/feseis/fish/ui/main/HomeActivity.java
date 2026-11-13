@@ -11,6 +11,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentManager;
+import androidx.fragment.app.FragmentTransaction;
 
 import com.feseis.fish.ui.home.HomeFragment;
 import com.feseis.fish.ui.orders.OrdersFragment;
@@ -22,6 +24,10 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
  * 订单页暂为占位；我的页含「成为员工」入口。
  */
 public class HomeActivity extends AppCompatActivity {
+
+    private static final String TAG_HOME = "home";
+    private static final String TAG_ORDERS = "orders";
+    private static final String TAG_PROFILE = "profile";
 
     private BottomNavigationView bottomNav;
 
@@ -40,15 +46,15 @@ public class HomeActivity extends AppCompatActivity {
         this.bottomNav.setOnItemSelectedListener(item -> {
             int id = item.getItemId();
             if (id == R.id.nav_home) {
-                this.show(new HomeFragment());
+                this.show(TAG_HOME, new HomeFragment());
                 return true;
             }
             if (id == R.id.nav_orders) {
-                this.show(new OrdersFragment());
+                this.show(TAG_ORDERS, new OrdersFragment());
                 return true;
             }
             if (id == R.id.nav_profile) {
-                this.show(new ProfileFragment());
+                this.show(TAG_PROFILE, new ProfileFragment());
                 return true;
             }
             return false;
@@ -59,10 +65,21 @@ public class HomeActivity extends AppCompatActivity {
         }
     }
 
-    private void show(Fragment fragment) {
-        this.getSupportFragmentManager()
-                .beginTransaction()
-                .replace(R.id.fragment_container, fragment)
-                .commit();
+    /** 首次 add，之后只 hide/show，避免切 tab 重建地图与定位客户端。 */
+    private void show(String tag, Fragment fallback) {
+        FragmentManager manager = this.getSupportFragmentManager();
+        Fragment target = manager.findFragmentByTag(tag);
+        FragmentTransaction transaction = manager.beginTransaction();
+        for (Fragment fragment : manager.getFragments()) {
+            if (fragment != target && fragment.isAdded()) {
+                transaction.hide(fragment);
+            }
+        }
+        if (target == null) {
+            transaction.add(R.id.fragment_container, fallback, tag);
+        } else {
+            transaction.show(target);
+        }
+        transaction.commit();
     }
 }

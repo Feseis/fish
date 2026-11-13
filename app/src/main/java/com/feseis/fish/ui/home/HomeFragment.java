@@ -258,6 +258,27 @@ public class HomeFragment extends Fragment implements LocationSource, AMapLocati
         super.onPause();
     }
 
+    /** 被底部导航隐藏时暂停地图与定位，重新显示时恢复，避免后台持续定位。 */
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (this.mapView == null) {
+            return;
+        }
+        if (hidden) {
+            this.mapView.onPause();
+            if (this.locationClient != null) {
+                this.locationClient.stopLocation();
+            }
+        } else {
+            this.mapView.onResume();
+            if (this.hasLocationPermission()) {
+                this.enableMyLocation();
+            }
+            this.renderAddresses();
+        }
+    }
+
     @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
