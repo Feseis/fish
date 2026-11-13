@@ -1,0 +1,282 @@
+package com.feseis.fish.ui.orders;
+
+import com.feseis.fish.R;
+
+import android.content.Context;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.activity.EdgeToEdge;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import com.feseis.fish.core.model.AuthError;
+import com.feseis.fish.logistics.api.LogisticsApi;
+import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.model.CancelReason;
+import com.feseis.fish.logistics.model.Waybill;
+import com.feseis.fish.logistics.model.WaybillAddress;
+import com.feseis.fish.logistics.model.WaybillTrace;
+import com.feseis.fish.ui.payment.PaymentActivity;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+
+import java.util.List;
+
+/**
+ * 运单详情：状态、寄收、物品、金额、轨迹，支持继续支付与取消。
+ */
+public class WaybillDetailActivity extends AppCompatActivity {
+
+    private static final String EXTRA_WAYBILL_ID = "extra_waybill_id";
+
+    private static final int STATUS_PENDING_PICKUP = 1;
+    private static final int STATUS_PICKED = 2;
+    private static final int STATUS_IN_TRANSIT = 3;
+    private static final int STATUS_DELIVERING = 4;
+    private static final int STATUS_EXCEPTION = 7;
+    private static final int PAY_STATUS_UNPAID = 0;
+
+    private LogisticsApi api;
+    private String waybillId;
+    private Waybill waybill;
+    private boolean loading;
+
+    private TextView noView;
+    private TextView statusView;
+    private TextView payView;
+    private TextView senderView;
+    private TextView senderContactView;
+    private TextView receiverView;
+    private TextView receiverContactView;
+    private TextView itemView;
+    private TextView weightView;
+    private TextView declaredView;
+    private TextView remarkView;
+    private TextView freightView;
+    private TextView insuredView;
+    private TextView totalView;
+    private LinearLayout traceContainer;
+    private MaterialButton payButton;
+    private MaterialButton cancelButton;
+
+    public static Intent newIntent(Context context, String waybillId) {
+        Intent intent = new Intent(context, WaybillDetailActivity.class);
+        intent.putExtra(EXTRA_WAYBILL_ID, waybillId);
+        return intent;
+    }
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        this.setContentView(R.layout.activity_waybill_detail);
+        ViewCompat.setOnApplyWindowInsetsListener(this.findViewById(R.id.waybill_detail_root), (v, insets) -> {
+            Insets systemBars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
+            int pad = Math.round(20 * this.getResources().getDisplayMetrics().density);
+            v.setPadding(systemBars.left + pad, systemBars.top + pad,
+                    systemBars.right + pad, systemBars.bottom + pad);
+            return insets;
+        });
+
+        this.api = LogisticsApiProvider.get(this);
+        this.waybillId = this.getIntent().getStringExtra(EXTRA_WAYBILL_ID);
+        this.bindViews();
+
+        if (this.waybillId == null || this.waybillId.isEmpty()) {
+            Toast.makeText(this, this.getString(R.string.waybill_detail_load_failed, ""),
+                    Toast.LENGTH_LONG).show();
+            this.finish();
+        }
+    }
+
+    private void bindViews() {
+        this.findViewById(R.id.tv_detail_back).setOnClickListener(v -> this.finish());
+        this.noView = this.findViewById(R.id.tv_detail_no);
+        this.statusView = this.findViewById(R.id.tv_detail_status);
+        this.payView = this.findViewById(R.id.tv_detail_pay);
+        this.senderView = this.findViewById(R.id.tv_detail_sender);
+        this.senderContactView = this.findViewById(R.id.tv_detail_sender_contact);
+        this.receiverView = this.findViewById(R.id.tv_detail_receiver);
+        this.receiverContactView = this.findViewById(R.id.tv_detail_receiver_contact);
+        this.itemView = this.findViewById(R.id.tv_detail_item);
+        this.weightView = this.findViewById(R.id.tv_detail_weight);
+        this.declaredView = this.findViewById(R.id.tv_detail_declared);
+        this.remarkView = this.findViewById(R.id.tv_detail_remark);
+        this.freightView = this.findViewById(R.id.tv_detail_freight);
+        this.insuredView = this.findViewById(R.id.tv_detail_insured);
+        this.totalView = this.findViewById(R.id.tv_detail_total);
+        this.traceContainer = this.findViewById(R.id.ll_detail_traces);
+        this.payButton = this.findViewById(R.id.btn_detail_pay);
+        this.cancelButton = this.findViewById(R.id.btn_detail_cancel);
+
+        this.payButton.setOnClickListener(v -> this.openPayment());
+        this.cancelButton.setOnClickListener(v -> this.showCancelDialog());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        this.load();
+    }
+
+    private void load() {
+        if (this.loading) {
+            return;
+        }
+        this.loading = true;
+        this.api.getWaybill(this.waybillId, result -> {
+            this.loading = false;
+            if (!result.isSuccess()) {
+                Toast.makeText(this,
+                        getString(R.string.waybill_detail_load_failed, describe(result.getError())),
+                        Toast.LENGTH_LONG).show();
+                this.finish();
+                return;
+            }
+            this.waybill = result.getData();
+            this.render();
+        });
+        this.api.listTraces(this.waybillId, result -> {
+            if (result.isSuccess()) {
+                this.renderTraces(result.getData());
+            }
+        });
+    }
+
+    private void render() {
+        this.noView.setText(this.waybill.getWaybillNo());
+        this.statusView.setText(this.waybill.getStatusName());
+        this.payView.setText(WaybillUi.payText(this, this.waybill.getPayStatus()));
+
+        this.senderView.setText(this.waybill.getSender().fullAddress());
+        this.senderContactView.setText(this.contactOf(this.waybill.getSender()));
+        this.receiverView.setText(this.waybill.getReceiver().fullAddress());
+        this.receiverContactView.setText(this.contactOf(this.waybill.getReceiver()));
+
+        this.itemView.setText(this.waybill.getItemName());
+        this.weightView.setText(this.getString(R.string.waybill_detail_weight_format,
+                String.valueOf(this.waybill.getItemWeight())));
+        this.declaredView.setText(this.getString(R.string.waybill_detail_declared_format,
+                WaybillUi.money(this.waybill.getDeclaredValue())));
+        String remark = this.waybill.getRemark();
+        this.remarkView.setText(remark == null || remark.isEmpty()
+                ? this.getString(R.string.waybill_detail_no_remark)
+                : this.getString(R.string.waybill_detail_remark_format, remark));
+
+        this.freightView.setText(WaybillUi.money(this.waybill.getFreightAmount()));
+        this.insuredView.setText(WaybillUi.money(this.waybill.getInsuredFee()));
+        this.totalView.setText(WaybillUi.money(this.waybill.getTotalAmount()));
+
+        this.payButton.setVisibility(this.canPay() ? View.VISIBLE : View.GONE);
+        this.cancelButton.setVisibility(this.canCancel() ? View.VISIBLE : View.GONE);
+    }
+
+    private void renderTraces(List<WaybillTrace> traces) {
+        this.traceContainer.removeAllViews();
+        if (traces == null || traces.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.waybill_detail_no_trace);
+            empty.setTextColor(ContextCompat.getColor(this, R.color.fish_text_secondary));
+            empty.setTextSize(13);
+            int pad = Math.round(8 * this.getResources().getDisplayMetrics().density);
+            empty.setPadding(0, pad, 0, pad);
+            this.traceContainer.addView(empty);
+            return;
+        }
+        for (int i = traces.size() - 1; i >= 0; i--) {
+            WaybillTrace trace = traces.get(i);
+            View item = this.getLayoutInflater()
+                    .inflate(R.layout.item_trace, this.traceContainer, false);
+            TextView actionView = item.findViewById(R.id.tv_trace_action);
+            TextView metaView = item.findViewById(R.id.tv_trace_meta);
+            actionView.setText(trace.getActionName() == null || trace.getActionName().isEmpty()
+                    ? this.getString(R.string.waybill_detail_unknown_action)
+                    : trace.getActionName());
+            String meta = WaybillUi.formatTime(trace.getOccurredAt());
+            if (trace.getOperatorName() != null && !trace.getOperatorName().isEmpty()) {
+                meta = meta + "  " + trace.getOperatorName();
+            }
+            metaView.setText(meta);
+            this.traceContainer.addView(item);
+        }
+    }
+
+    private void openPayment() {
+        this.startActivity(PaymentActivity.newIntent(this, this.waybill.getWaybillId(),
+                this.waybill.getWaybillNo(), this.waybill.getTotalAmount()));
+    }
+
+    private void showCancelDialog() {
+        this.api.listCancelReasons(result -> {
+            if (!result.isSuccess() || result.getData() == null
+                    || result.getData().isEmpty()) {
+                Toast.makeText(this,
+                        getString(R.string.waybill_detail_cancel_failed, describe(result.getError())),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            List<CancelReason> reasons = result.getData();
+            String[] names = new String[reasons.size()];
+            for (int i = 0; i < reasons.size(); i++) {
+                names[i] = reasons.get(i).getReasonName();
+            }
+            int[] selected = {0};
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.waybill_detail_cancel_title)
+                    .setSingleChoiceItems(names, 0, (dialog, which) -> selected[0] = which)
+                    .setNegativeButton(R.string.waybill_detail_cancel_dismiss, null)
+                    .setPositiveButton(R.string.waybill_detail_cancel_confirm,
+                            (dialog, which) -> this.cancel(
+                                    reasons.get(selected[0]).getCancelReasonId()))
+                    .show();
+        });
+    }
+
+    private void cancel(int reasonId) {
+        this.api.cancelWaybill(this.waybillId, reasonId, "", result -> {
+            if (!result.isSuccess()) {
+                Toast.makeText(this,
+                        getString(R.string.waybill_detail_cancel_failed, describe(result.getError())),
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            Toast.makeText(this, R.string.waybill_detail_cancel_success,
+                    Toast.LENGTH_SHORT).show();
+            this.load();
+        });
+    }
+
+    private boolean canPay() {
+        return this.waybill.getStatus() == STATUS_PENDING_PICKUP
+                && this.waybill.getPayStatus() == PAY_STATUS_UNPAID;
+    }
+
+    private boolean canCancel() {
+        int status = this.waybill.getStatus();
+        return status == STATUS_PENDING_PICKUP
+                || status == STATUS_PICKED
+                || status == STATUS_IN_TRANSIT
+                || status == STATUS_DELIVERING
+                || status == STATUS_EXCEPTION;
+    }
+
+    private String contactOf(WaybillAddress address) {
+        return address.getName() + "  " + address.getPhone();
+    }
+
+    private static String describe(AuthError error) {
+        if (error == null) {
+            return "";
+        }
+        return error.getMessage() == null ? "" : error.getMessage();
+    }
+}
