@@ -26,9 +26,11 @@
 | `/payment/orders/{id}/sync` | POST | 已实现 | 支付宝主动查单，仅 `pay_channel=2` |
 | `/payment/alipay/notify` | POST | 已实现 | 支付宝异步通知，验签后返回纯文本 `success` |
 | `/payment/orders/{id}/close` | POST | 已实现 | 关闭未支付单 |
-| `/payment/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `payment_outbox`，`limit` 固定 50 |
+| `/payment/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `payment_outbox`，忽略 `next_retry_at`，`limit` 固定 50 |
 
-`payment_outbox.event_type` 新增 `3支付成功`：模拟支付或支付宝入账成功后写入，由 dispatch 投递到 `POST /logistics/internal/waybills/paid`，把运单 `pay_status` 回写为 1。`mock-pay` 成功返回前会同步尝试投递一次，失败留待手动重试。
+`payment_outbox.event_type` 新增 `3支付成功`：模拟支付或支付宝入账成功后写入，由 dispatch 投递到 `POST /logistics/internal/waybills/paid`，把运单 `pay_status` 回写为 1。`mock-pay` 成功返回前会同步尝试投递一次，失败留待重试。
+
+`PaymentOutboxJob` 每 60 秒自动投递一次，只处理 `next_retry_at` 已到期的事件；间隔由 `payment.schedule.outbox-delay-ms` 控制。
 
 ## 3 建单
 
@@ -114,7 +116,7 @@
 
 到付运单（`payMethod=2`）下单时不建支付单，等运单进入 `4派送中` 再建，属 5-3 范围。
 
-反向通知：支付成功后 payment 在本地事务内写 `payment_outbox(event_type=3)`，由 dispatch 投递 `POST /logistics/internal/waybills/paid`，回写运单 `pay_status=1`。`mock-pay` 返回前同步尝试投递一次；失败留待手动调用 `/payment/internal/outbox/dispatch`。目标地址由 `payment.logistics.base-url` 配置。
+反向通知：支付成功后 payment 在本地事务内写 `payment_outbox(event_type=3)`，由 dispatch 投递 `POST /logistics/internal/waybills/paid`，回写运单 `pay_status=1`。`mock-pay` 返回前同步尝试投递一次；失败由 `PaymentOutboxJob` 每 60 秒按 `next_retry_at` 重试，也可调用 `/payment/internal/outbox/dispatch` 立即补投。目标地址由 `payment.logistics.base-url` 配置。
 
 ## 8 业务终止结算
 

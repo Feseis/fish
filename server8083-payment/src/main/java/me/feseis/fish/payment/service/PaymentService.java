@@ -31,6 +31,7 @@ public class PaymentService {
     private static final int CHANNEL_ALIPAY = 2;
     private static final int STATUS_PENDING = 1;
     private static final int STATUS_PAID = 2;
+    private static final int STATUS_FAILED = 3;
 
     private static final int PAY_METHOD_COLLECT = 2;
 
@@ -109,6 +110,11 @@ public class PaymentService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        if (expiredAndClosable(row, now)) {
+            paymentMapper.close(paymentId, now);
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单已过期");
+        }
+
         boolean alreadyPaid = paymentMapper.findActiveByBiz(row.getBizType(), row.getBizId()).stream()
                 .anyMatch(item -> Integer.valueOf(STATUS_PAID).equals(item.getStatus())
                         && item.getPaidBizKey() != null
@@ -150,6 +156,18 @@ public class PaymentService {
         }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
+    }
+
+    /** 定时任务：批量关闭已过期的待支付/支付失败单，返回影响行数。 */
+    @Transactional
+    public int closeExpired() {
+        return paymentMapper.closeExpired(LocalDateTime.now());
+    }
+
+    private static boolean expiredAndClosable(PaymentRow row, LocalDateTime now) {
+        boolean closable = Integer.valueOf(STATUS_PENDING).equals(row.getStatus())
+                || Integer.valueOf(STATUS_FAILED).equals(row.getStatus());
+        return closable && !row.getExpireAt().isAfter(now);
     }
 
     private void validateChannel(Integer payChannel) {

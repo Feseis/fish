@@ -32,12 +32,20 @@ public interface EventOutboxMapper {
 
     /**
      * 待投递与待重试事件。手动触发时忽略 next_retry_at，允许立即重试；
-     * 接入定时任务后再按 next_retry_at 过滤。
+     * 定时任务走 findDue，按 next_retry_at 过滤。
      */
     @Select("SELECT * FROM event_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
             + "ORDER BY event_outbox_id LIMIT #{limit}")
     List<EventOutboxRow> findPending(@Param("targetService") Integer targetService,
                                      @Param("limit") int limit);
+
+    /** 定时任务：只捞已到重试时间的待投递事件；手动 dispatch 仍走 findPending。 */
+    @Select("SELECT * FROM event_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
+            + "AND (next_retry_at IS NULL OR next_retry_at <= #{now}) "
+            + "ORDER BY event_outbox_id LIMIT #{limit}")
+    List<EventOutboxRow> findDue(@Param("targetService") Integer targetService,
+                                 @Param("now") LocalDateTime now,
+                                 @Param("limit") int limit);
 
     @Update("UPDATE event_outbox SET status = 2, last_error = NULL, next_retry_at = NULL "
             + "WHERE event_outbox_id = #{eventOutboxId}")

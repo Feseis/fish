@@ -6,6 +6,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.env.Environment;
 
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 
 @SpringBootApplication
+@EnableScheduling
 @ConfigurationPropertiesScan
 @MapperScan("me.feseis.fish.auth.mapper")
 public class AuthServerApplication {

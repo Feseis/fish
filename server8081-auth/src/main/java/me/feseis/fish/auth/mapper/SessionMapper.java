@@ -44,4 +44,12 @@ public interface SessionMapper {
     void close(@Param("sessionId") String sessionId,
                @Param("status") int status,
                @Param("now") LocalDateTime now);
+
+    /** 定时任务：把已过期的活跃会话批量落为过期状态。 */
+    @Update("""
+            UPDATE auth_session
+            SET status = #{status}, logout_at = #{now}
+            WHERE status = 1 AND expire_at < #{now}
+            """)
+    int closeExpired(@Param("status") int status, @Param("now") LocalDateTime now);
 }

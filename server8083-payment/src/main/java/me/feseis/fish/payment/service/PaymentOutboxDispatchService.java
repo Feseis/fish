@@ -2,6 +2,7 @@ package me.feseis.fish.payment.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,7 +13,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * payment_outbox 投递器。当前只处理 event_type=3 支付成功 → logistics 回写 pay_status。
- * 定时任务与退避策略后续接入。
+ * 手动 dispatch 立即补投；定时任务按 next_retry_at 投递。
  */
 @Slf4j
 @Service
@@ -26,27 +27,47 @@ public class PaymentOutboxDispatchService {
 
     private final PaymentOutboxMapper outboxMapper;
     private final LogisticsClient logisticsClient;
+    private final ReentrantLock lock = new ReentrantLock();
 
-    /** 同步投递一批待投递事件，失败只记录，不抛出。 */
+    /** 手动/同步投递：忽略 next_retry_at，立即补投，失败只记录不抛出。 */
     public void dispatch(int limit) {
-        List<PaymentOutboxRow> pending = outboxMapper.findPending(TARGET_LOGISTICS, limit);
-        for (PaymentOutboxRow row : pending) {
-            try {
-                this.handle(row);
-                outboxMapper.markDelivered(row.getPaymentOutboxId());
-            } catch (RuntimeException e) {
-                String error = truncate(e.getMessage() == null
-                        ? e.getClass().getSimpleName() : e.getMessage());
-                log.warn("支付事件投递失败 eventId={} waybillId={}: {}",
-                        row.getPaymentOutboxId(), row.getBizId(), error);
-                int retryCount = row.getRetryCount() == null ? 1 : row.getRetryCount() + 1;
-                if (retryCount >= MAX_RETRY) {
-                    outboxMapper.markAbandoned(row.getPaymentOutboxId(), error);
-                } else {
-                    outboxMapper.markRetry(row.getPaymentOutboxId(), retryCount,
-                            LocalDateTime.now().plusMinutes(retryCount), error);
+        dispatch(limit, true);
+    }
+
+    /** 定时投递：只处理已到 next_retry_at 的事件。 */
+    public void dispatchDue(int limit) {
+        dispatch(limit, false);
+    }
+
+    private void dispatch(int limit, boolean ignoreBackoff) {
+        if (!lock.tryLock()) {
+            log.info("支付事件投递正在执行，本次跳过");
+            return;
+        }
+        try {
+            List<PaymentOutboxRow> pending = ignoreBackoff
+                    ? outboxMapper.findPending(TARGET_LOGISTICS, limit)
+                    : outboxMapper.findDue(TARGET_LOGISTICS, LocalDateTime.now(), limit);
+            for (PaymentOutboxRow row : pending) {
+                try {
+                    this.handle(row);
+                    outboxMapper.markDelivered(row.getPaymentOutboxId());
+                } catch (RuntimeException e) {
+                    String error = truncate(e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage());
+                    log.warn("支付事件投递失败 eventId={} waybillId={}: {}",
+                            row.getPaymentOutboxId(), row.getBizId(), error);
+                    int retryCount = row.getRetryCount() == null ? 1 : row.getRetryCount() + 1;
+                    if (retryCount >= MAX_RETRY) {
+                        outboxMapper.markAbandoned(row.getPaymentOutboxId(), error);
+                    } else {
+                        outboxMapper.markRetry(row.getPaymentOutboxId(), retryCount,
+                                LocalDateTime.now().plusMinutes(retryCount), error);
+                    }
                 }
             }
+        } finally {
+            lock.unlock();
         }
     }
 

@@ -81,6 +81,11 @@ public interface PaymentMapper {
             + "WHERE payment_id = #{paymentId} AND status IN (1, 3)")
     int close(@Param("paymentId") String paymentId, @Param("closedAt") LocalDateTime closedAt);
 
+    /** 定时任务：把已过期的待支付/支付失败单批量置为已关闭。 */
+    @Update("UPDATE payment SET status = 4, closed_at = #{now}, pay_token = NULL, next_remind_at = NULL "
+            + "WHERE status IN (1, 3) AND expire_at < #{now}")
+    int closeExpired(@Param("now") LocalDateTime now);
+
     /** 全额退款完成。只允许从已支付流转，重复调用影响行数为 0。 */
     @Update("UPDATE payment SET status = 5 WHERE payment_id = #{paymentId} AND status = 2")
     int markRefunded(@Param("paymentId") String paymentId);

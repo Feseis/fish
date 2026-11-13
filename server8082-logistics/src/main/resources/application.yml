@@ -34,6 +34,9 @@ logistics:
     base-url: ${AUTH_SERVICE_URL}
   payment:
     base-url: ${PAYMENT_SERVICE_URL}
+  schedule:
+    initial-delay-ms: 30000
+    outbox-delay-ms: 60000
   routing:
     # 启动时是否跑路由配置校验；数据量大或频繁启动时置 false
     validate-on-startup: true

@@ -28,6 +28,14 @@ public interface PaymentOutboxMapper {
     List<PaymentOutboxRow> findPending(@Param("targetService") Integer targetService,
                                        @Param("limit") int limit);
 
+    /** 定时任务：只捞已到重试时间的待投递事件；手动 dispatch 仍走 findPending。 */
+    @Select("SELECT * FROM payment_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
+            + "AND (next_retry_at IS NULL OR next_retry_at <= #{now}) "
+            + "ORDER BY payment_outbox_id LIMIT #{limit}")
+    List<PaymentOutboxRow> findDue(@Param("targetService") Integer targetService,
+                                   @Param("now") LocalDateTime now,
+                                   @Param("limit") int limit);
+
     @Update("UPDATE payment_outbox SET status = 2, last_error = NULL, next_retry_at = NULL "
             + "WHERE payment_outbox_id = #{paymentOutboxId}")
     int markDelivered(@Param("paymentOutboxId") Long paymentOutboxId);

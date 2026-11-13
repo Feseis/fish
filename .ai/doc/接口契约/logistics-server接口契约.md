@@ -43,7 +43,7 @@
 | `/logistics/handover/{id}/depart` | POST | 已实现 | 发车，`0 → 1` |
 | `/logistics/handover/{id}/arrive` | POST | 已实现 | 到达，`1 → 2` |
 | `/logistics/handover/{id}` | GET | 已实现 | 交接单详情与明细 |
-| `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，`limit` 默认 50、上限 100 |
+| `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，忽略 `next_retry_at`，`limit` 默认 50、上限 100；`EventOutboxJob` 每 60 秒按到期时间自动投递 |
 | `/logistics/internal/sites` | GET | 已实现 | 内部接口：全部网点列表，不过滤启用状态与类型 |
 | `/logistics/internal/waybills/paid` | POST | 已实现 | 内部接口：支付成功回写运单 `pay_status` |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |

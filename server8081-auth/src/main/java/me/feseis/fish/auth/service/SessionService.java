@@ -125,6 +125,11 @@ public class SessionService {
         tokenService.revoke(accessToken);
     }
 
+    /** 定时任务入口：把超过 expire_at 的活跃会话落为 4过期，返回影响行数。 */
+    public int closeExpiredSessions() {
+        return sessionMapper.closeExpired(SESSION_EXPIRED, LocalDateTime.now());
+    }
+
     private static String mask(String phone) {
         if (phone == null || phone.length() != 11) {
             return phone;
