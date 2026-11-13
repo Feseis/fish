@@ -34,4 +34,11 @@ public interface StaffTrainingMapper {
             + "WHERE staff_training_id = #{staffTrainingId}")
     int expireVoucher(@Param("staffTrainingId") String staffTrainingId,
                       @Param("expireAt") LocalDateTime expireAt);
+
+    /** 重新激活：重置凭证码与有效期。 */
+    @Update("UPDATE staff_training SET voucher_code = #{voucherCode}, voucher_expire_at = #{expireAt} "
+            + "WHERE staff_training_id = #{staffTrainingId}")
+    int resetVoucher(@Param("staffTrainingId") String staffTrainingId,
+                     @Param("voucherCode") String voucherCode,
+                     @Param("expireAt") LocalDateTime expireAt);
 }

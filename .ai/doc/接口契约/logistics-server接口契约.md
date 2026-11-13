@@ -340,6 +340,18 @@ POST /logistics/handover/{id}/load
 
 错误码：`INVALID_PARAM` 400、`ACCOUNT_NOT_FOUND` 404、`SITE_NOT_FOUND` 404、`REAL_NAME_REQUIRED` 422、`VOUCHER_EXISTS` 409、`AUTH_UNAVAILABLE` 502。
 
+### 13.3 重新激活培训凭证
+
+`POST /logistics/internal/staff-trainings/reactivate`
+
+```json
+{"phone":"13900000001","staffRole":1}
+```
+
+按手机号 + 岗位定位唯一凭证，重置凭证码与有效期 7 天；旧码立即失效，岗位与网点不变。成功返回 200，结构同 §13.2。
+
+错误码：`ACCOUNT_NOT_FOUND` 404、`VOUCHER_NOT_FOUND` 404、`ALREADY_STAFF` 409、`VOUCHER_EXISTS` 409（新码连续冲突）。
+
 ## 14 员工入职
 
 `POST /logistics/staff/apply`，需 `Authorization: Bearer`。
