@@ -12,11 +12,18 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.AddressDraft;
+import com.feseis.fish.logistics.model.CancelReason;
+import com.feseis.fish.logistics.model.ItemCategory;
 import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
 import com.feseis.fish.logistics.model.RegeoResult;
 import com.feseis.fish.logistics.model.StaffApplyResult;
 import com.feseis.fish.logistics.model.UserAddress;
+import com.feseis.fish.logistics.model.Waybill;
+import com.feseis.fish.logistics.model.WaybillAddress;
+import com.feseis.fish.logistics.model.WaybillCreated;
+import com.feseis.fish.logistics.model.WaybillDraft;
+import com.feseis.fish.logistics.model.WaybillTrace;
 import me.feseis.fish.contract.AuthHeaders;
 
 import org.json.JSONArray;
@@ -150,6 +157,172 @@ public final class HttpLogisticsApi implements LogisticsApi {
                     json.optDouble("insuredFee", 0),
                     json.optDouble("totalAmount", 0));
         }, callback);
+    }
+
+    @Override
+    public void createWaybill(WaybillDraft draft, ApiCallback<WaybillCreated> callback) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("sender", toSnapshot(draft.getSender()));
+            body.put("receiver", toSnapshot(draft.getReceiver()));
+            body.put("itemWeight", draft.getItemWeight());
+            body.put("declaredValue", draft.getDeclaredValue());
+            body.put("payMethod", draft.getPayMethod());
+            body.put("payChannel", draft.getPayChannel());
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        put(body, "itemName", draft.getItemName());
+        if (draft.getItemCategoryId() != null) {
+            try {
+                body.put("itemCategoryId", draft.getItemCategoryId());
+            } catch (JSONException ignored) {
+                // 常量键，不会触发
+            }
+        }
+        put(body, "remark", draft.getRemark());
+
+        send("POST", "/logistics/waybill", body, text -> {
+            JSONObject json = new JSONObject(text);
+            return new WaybillCreated(
+                    json.optString("waybillId", ""),
+                    json.optString("waybillNo", ""),
+                    json.optInt("status", 0),
+                    json.optDouble("totalAmount", 0));
+        }, callback);
+    }
+
+    @Override
+    public void listItemCategories(ApiCallback<List<ItemCategory>> callback) {
+        send("GET", "/logistics/item-categories", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<ItemCategory> categories = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject json = array.getJSONObject(i);
+                categories.add(new ItemCategory(
+                        json.optInt("itemCategoryId", 0),
+                        json.optString("categoryName", "")));
+            }
+            return categories;
+        }, callback);
+    }
+
+    @Override
+    public void listWaybills(int page, int size, ApiCallback<List<Waybill>> callback) {
+        send("GET", "/logistics/waybill?page=" + page + "&size=" + size, null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<Waybill> waybills = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                waybills.add(toWaybill(array.getJSONObject(i)));
+            }
+            return waybills;
+        }, callback);
+    }
+
+    @Override
+    public void getWaybill(String waybillId, ApiCallback<Waybill> callback) {
+        send("GET", "/logistics/waybill/" + waybillId, null,
+                text -> toWaybill(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void listTraces(String waybillId, ApiCallback<List<WaybillTrace>> callback) {
+        send("GET", "/logistics/waybill/" + waybillId + "/trace", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<WaybillTrace> traces = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject json = array.getJSONObject(i);
+                traces.add(new WaybillTrace(
+                        json.optInt("actionId", 0),
+                        json.optString("actionName", ""),
+                        json.optInt("statusAfter", 0),
+                        json.optString("operatorName", ""),
+                        json.optString("occurredAt", "")));
+            }
+            return traces;
+        }, callback);
+    }
+
+    @Override
+    public void cancelWaybill(String waybillId, int cancelReasonId, String remark,
+                              ApiCallback<Void> callback) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("cancelReasonId", cancelReasonId);
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        put(body, "cancelRemark", remark);
+        send("POST", "/logistics/waybill/" + waybillId + "/cancel", body,
+                text -> null, callback);
+    }
+
+    @Override
+    public void listCancelReasons(ApiCallback<List<CancelReason>> callback) {
+        send("GET", "/logistics/cancel-reasons", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<CancelReason> reasons = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject json = array.getJSONObject(i);
+                reasons.add(new CancelReason(
+                        json.optInt("cancelReasonId", 0),
+                        json.optString("reasonName", "")));
+            }
+            return reasons;
+        }, callback);
+    }
+
+    private static Waybill toWaybill(JSONObject json) {
+        return new Waybill(
+                json.optString("waybillId", ""),
+                json.optString("waybillNo", ""),
+                json.optInt("status", 0),
+                json.optString("statusName", ""),
+                json.optInt("payStatus", 0),
+                toWaybillAddress(json.optJSONObject("sender")),
+                toWaybillAddress(json.optJSONObject("receiver")),
+                json.optString("itemName", ""),
+                json.optDouble("itemWeight", 0),
+                json.optDouble("declaredValue", 0),
+                json.optDouble("freightAmount", 0),
+                json.optDouble("insuredFee", 0),
+                json.optDouble("totalAmount", 0),
+                json.optString("remark", ""),
+                json.optString("createdAt", ""));
+    }
+
+    private static WaybillAddress toWaybillAddress(JSONObject json) {
+        if (json == null) {
+            return new WaybillAddress("", "", "", "", "", "", "");
+        }
+        return new WaybillAddress(
+                json.optString("name", ""),
+                json.optString("phone", ""),
+                json.optString("province", ""),
+                json.optString("city", ""),
+                json.optString("district", ""),
+                json.optString("detailAddr", ""),
+                json.optString("poiName", ""));
+    }
+
+    private static JSONObject toSnapshot(UserAddress address) {
+        JSONObject json = new JSONObject();
+        put(json, "name", address.getContactName());
+        put(json, "phone", address.getContactPhone());
+        put(json, "adcode", address.getAdcode());
+        put(json, "province", address.getProvince());
+        put(json, "city", address.getCity());
+        put(json, "district", address.getDistrict());
+        put(json, "detailAddr", address.getDetailAddr());
+        put(json, "poiId", address.getPoiId());
+        put(json, "poiName", address.getPoiName());
+        try {
+            json.put("lng", address.getLng());
+            json.put("lat", address.getLat());
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        return json;
     }
 
     /** 统一请求：GET/DELETE 无请求体，POST/PUT 传 JSON 对象；401 时自动续期并重放一次。 */

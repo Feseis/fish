@@ -45,4 +45,10 @@ public final class ShipmentDraftStore {
     public synchronized boolean isComplete() {
         return this.sender != null && this.receiver != null;
     }
+
+    /** 下单成功后清空，避免用同一份地址重复下单。 */
+    public synchronized void clear() {
+        this.sender = null;
+        this.receiver = null;
+    }
 }
