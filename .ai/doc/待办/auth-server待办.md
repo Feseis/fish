@@ -12,12 +12,6 @@
       （`PWD_WRONG`、`SMS_WRONG`、`SMS_EXPIRED`、`NO_ACCOUNT`、`PHONE_EXISTS`、`RATE_LIMITED`）。
       当前 `src/test` 为空，只能手工验证。
 
-- [ ] `E-02` 修订 `规范/项目规范.md` 两处过期描述：§3「refresh 接口尚未实现」、
-      §8「Redis 键设计（登录未实现，规划中）」；§5 已随包结构更新，不再需要改。
-
-- [ ] `E-03` 操作手册补「Android 联调」章节：局域网地址填写、明文 HTTP、
-      模拟器 `10.0.2.2` 与真机局域网 IP 的差异。
-
 - [ ] `E-04` 生产化配置说明：`auth.cookie.secure=false` 上线前改 `true`，并整体改走 HTTPS。
 
 ## B 功能缺口
