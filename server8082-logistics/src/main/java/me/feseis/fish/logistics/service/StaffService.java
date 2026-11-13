@@ -1,0 +1,71 @@
+package me.feseis.fish.logistics.service;
+
+import java.util.List;
+
+import lombok.RequiredArgsConstructor;
+import me.feseis.fish.logistics.exp.BizException;
+import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.SiteMapper;
+import me.feseis.fish.logistics.mapper.StaffMapper;
+import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
+import me.feseis.fish.logistics.mapper.model.StaffRow;
+import me.feseis.fish.logistics.vo.staff.StaffMeRespVO;
+import me.feseis.fish.logistics.vo.waybill.WaybillDetailRespVO;
+import org.springframework.stereotype.Service;
+
+/**
+ * 员工工作台查询：当前身份与待揽收任务。只读，不改运单状态。
+ */
+@Service
+@RequiredArgsConstructor
+public class StaffService {
+
+    private static final int STAFF_ROLE_COURIER = 1;
+    private static final int SITE_TYPE_BUSINESS = 1;
+    private static final int MAX_PAGE_SIZE = 50;
+
+    private final StaffMapper staffMapper;
+    private final SiteMapper siteMapper;
+    private final WaybillMapper waybillMapper;
+
+    public StaffMeRespVO me(String accountId) {
+        StaffRow staff = this.requireStaff(accountId);
+        SiteOptionRow site = this.requireSite(staff.getLogisticsSiteId());
+        return new StaffMeRespVO(
+                staff.getLogisticsStaffId(),
+                staff.getStaffNo(),
+                staff.getStaffName(),
+                staff.getStaffRole(),
+                site.getSiteId(),
+                site.getSiteCode(),
+                site.getSiteName(),
+                site.getSiteType());
+    }
+
+    public List<WaybillDetailRespVO> pickupList(String accountId, int page, int size) {
+        StaffRow staff = this.requireStaff(accountId);
+        SiteOptionRow site = this.requireSite(staff.getLogisticsSiteId());
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持揽收");
+        }
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 1);
+        return waybillMapper.listPickupBySite(staff.getLogisticsSiteId(),
+                        (safePage - 1) * safeSize, safeSize)
+                .stream()
+                .map(WaybillService::toDetail)
+                .toList();
+    }
+
+    private StaffRow requireStaff(String accountId) {
+        return staffMapper.findOnDutyByAccountId(accountId)
+                .orElseThrow(() -> BizException.of(ErrorCode.STAFF_FORBIDDEN));
+    }
+
+    private SiteOptionRow requireSite(String siteId) {
+        return siteMapper.findById(siteId)
+                .orElseThrow(() -> BizException.of(ErrorCode.SITE_NOT_FOUND));
+    }
+}

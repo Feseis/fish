@@ -72,4 +72,15 @@ public interface WaybillMapper {
     List<WaybillRow> listByAccount(@Param("accountId") String accountId,
                                    @Param("offset") int offset,
                                    @Param("limit") int limit);
+
+    /** 员工揽收工作台：按寄件 adcode 归属网点查询待揽收且无需补款的运单。 */
+    @Select("SELECT w.* FROM waybill w "
+            + "JOIN logistics_site_area a ON a.adcode = w.sender_adcode "
+            + "WHERE w.status = 1 AND w.pay_status IN (1, 2) "
+            + "AND a.logistics_site_id = #{siteId} "
+            + "ORDER BY w.created_at ASC, w.waybill_id ASC "
+            + "LIMIT #{limit} OFFSET #{offset}")
+    List<WaybillRow> listPickupBySite(@Param("siteId") String siteId,
+                                      @Param("offset") int offset,
+                                      @Param("limit") int limit);
 }

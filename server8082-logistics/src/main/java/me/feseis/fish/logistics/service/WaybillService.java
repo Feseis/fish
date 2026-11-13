@@ -170,7 +170,7 @@ public class WaybillService {
                 .toList();
     }
 
-    private static WaybillDetailRespVO toDetail(WaybillRow row) {
+    static WaybillDetailRespVO toDetail(WaybillRow row) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
                 row.getWaybillNo(),
