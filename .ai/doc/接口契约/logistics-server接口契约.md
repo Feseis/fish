@@ -13,7 +13,7 @@
 | 端口 | 8082 |
 | 直连调试地址 | `http://localhost:8082` |
 | 网关 | 暂无，客户端直连 |
-| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
+| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
 
 ## 2 接口列表
 
@@ -48,6 +48,8 @@
 | `/logistics/internal/waybills/paid` | POST | 已实现 | 内部接口：支付成功回写运单 `pay_status` |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
+| `/logistics/staff/me` | GET | 已实现 | 当前账号在职员工信息；无记录返回 403 `STAFF_FORBIDDEN` |
+| `/logistics/staff/waybills/pickup` | GET | 已实现 | 本网点待揽收列表，`page`/`size` 分页；仅营业网点快递员 |
 
 ## 3 运费试算
 
@@ -385,6 +387,27 @@ POST /logistics/handover/{id}/load
 ```
 
 错误码：`INVALID_PARAM` 400、`ALREADY_STAFF` 409、`VOUCHER_NOT_FOUND` 404、`VOUCHER_EXPIRED` 422、`VOUCHER_ACCOUNT_MISMATCH` 403、`AUTH_UNAVAILABLE` 502。
+
+### 14.1 当前员工身份
+
+`GET /logistics/staff/me`，需 `Authorization: Bearer`。
+
+```json
+{"staffId":"...","staffNo":"KD-00000001","staffName":"杨浚铠","staffRole":1,
+ "siteId":"...","siteCode":"HZ-XH","siteName":"杭州西湖营业网点","siteType":1}
+```
+
+只返回 `enabled=1` 的员工；无记录返回 403 `STAFF_FORBIDDEN`。App 用它决定是否显示“物流”入口。
+
+### 14.2 待揽收列表
+
+`GET /logistics/staff/waybills/pickup?page=1&size=20`，需 `Authorization: Bearer`。
+
+- 只对 `staffRole=1` 且 `siteType=1` 的在职员工开放。
+- 按员工所属营业网点过滤：`waybill.sender_adcode` 经 `logistics_site_area` 映射到网点。
+- 只返回 `status=1待揽收` 且 `pay_status IN (1已支付, 2无需支付)` 的运单，按创建时间升序。
+- 响应结构与 `GET /logistics/waybill` 列表一致。
+- 非营业网点快递员返回 403 `STAFF_FORBIDDEN`。
 
 ## 15 内部支付回写
 
