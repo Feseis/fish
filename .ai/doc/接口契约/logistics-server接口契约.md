@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-12
+更新时间：2026-11-13
 
 ## 1 身份与调用方式
 
@@ -13,13 +13,15 @@
 | 端口 | 8082 |
 | 直连调试地址 | `http://localhost:8082` |
 | 网关 | 暂无，客户端直连 |
-| 鉴权 | `/logistics/price/**` 公开；`/logistics/address/**`、`/logistics/waybill/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
+| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
 
 ## 2 接口列表
 
 | 接口 | 方法 | 状态 | 说明 |
 | --- | --- | --- | --- |
 | `/logistics/price/quote` | POST | 已实现 | 运费与保价费试算，只试算不落库 |
+| `/logistics/item-categories` | GET | 已实现 | 物品类别字典，公开接口，不鉴权 |
+| `/logistics/cancel-reasons` | GET | 已实现 | 取消原因字典，公开接口，不鉴权 |
 | `/logistics/address/regeo` | GET | 已实现 | 逆地理编码，返回行政区与候选 POI，不落库 |
 | `/logistics/address/search` | GET | 已实现 | 关键字搜索 POI，可按城市限定，不落库 |
 | `/logistics/address/user` | GET | 已实现 | 当前账号地址簿 |
@@ -43,6 +45,7 @@
 | `/logistics/handover/{id}` | GET | 已实现 | 交接单详情与明细 |
 | `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，`limit` 默认 50、上限 100 |
 | `/logistics/internal/sites` | GET | 已实现 | 内部接口：全部网点列表，不过滤启用状态与类型 |
+| `/logistics/internal/waybills/paid` | POST | 已实现 | 内部接口：支付成功回写运单 `pay_status` |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
 
@@ -192,9 +195,13 @@
 
 错误码：`DELIVERY_AREA_UNCOVERED` 422（寄件或收件 adcode 无营业网点覆盖）、`PRICE_RULE_MISSING` 422、`INSURANCE_LIMIT_EXCEEDED` 422。
 
+运单创建时同时写入支付状态快照 `pay_status`：寄付为 `0未支付`，到付为 `2无需支付`。支付成功后由 payment 通过内部接口回写为 `1已支付`，物流侧不实时查询支付服务。
+
 ## 7 运单查询
 
 `GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表，按 `created_at` 倒序。`size` 上限 50。
+
+详情与列表共用 `WaybillDetailRespVO`，含 `status` / `statusName`（主状态名）与 `payStatus`（`0未支付 1已支付 2无需支付`）。
 
 不属于当前账号或不存在返回 404 `WAYBILL_NOT_FOUND`。
 
@@ -238,11 +245,11 @@
 `GET /logistics/waybill/{id}/trace`，按 `occurred_at` 升序。
 
 ```json
-[{"traceId":1,"actionId":8,"statusAfter":6,"operatorType":4,"operatorName":"张三",
-  "occurredAt":"2026-11-10T10:00:00"}]
+[{"traceId":1,"actionId":8,"actionName":"取消","statusAfter":6,"operatorType":4,
+  "operatorName":"张三","occurredAt":"2026-11-10T10:00:00"}]
 ```
 
-`actionId` 对应 `trace_action` 字典，名称由前端按字典渲染。运单归属人或在职员工可见，否则 404。
+`actionId` 对应 `trace_action` 字典，`actionName` 由后端 join 返回。运单归属人或在职员工可见，否则 404。
 
 ## 11 揽收与签收
 
@@ -366,5 +373,43 @@ POST /logistics/handover/{id}/load
 ```
 
 错误码：`INVALID_PARAM` 400、`ALREADY_STAFF` 409、`VOUCHER_NOT_FOUND` 404、`VOUCHER_EXPIRED` 422、`VOUCHER_ACCOUNT_MISMATCH` 403、`AUTH_UNAVAILABLE` 502。
+
+## 15 内部支付回写
+
+`POST /logistics/internal/waybills/paid`，内部接口，当前不鉴权。
+
+```json
+{"waybillId":"..."}
+```
+
+`UPDATE waybill SET pay_status = 1 WHERE waybill_id = ? AND pay_status = 0`，条件更新保证重复投递只生效一次。到付运单 `pay_status=2` 不受影响。
+
+揽收接口对 `pay_status=0` 的运单返回 409 `PAYMENT_REQUIRED`。
+
+## 16 物品类别字典
+
+`GET /logistics/item-categories`，公开接口，不鉴权。
+
+返回 `item_category` 中 `enabled=1` 的类别，按 ID 升序：
+
+```json
+[{"itemCategoryId":1,"categoryName":"文件证件"},
+ {"itemCategoryId":2,"categoryName":"食品"}]
+```
+
+App 下单页进入时拉取并动态渲染选项；接口失败时允许不传 `itemCategoryId` 下单（未分类）。
+
+## 17 取消原因字典
+
+`GET /logistics/cancel-reasons`，公开接口，不鉴权。
+
+返回 `cancel_reason` 中 `enabled=1` 的原因，按 ID 升序：
+
+```json
+[{"cancelReasonId":1,"reasonName":"用户主动取消（不需要了）"},
+ {"cancelReasonId":2,"reasonName":"信息填写错误（地址/电话）"}]
+```
+
+App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 

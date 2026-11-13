@@ -1,7 +1,7 @@
 # 支付服务接口契约
 
 用途：物流服务与客户端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-11-12
+更新日期：2026-11-13
 
 ## 1 服务信息
 
@@ -12,6 +12,7 @@
 | 端口 | 8083 |
 | 直连调试地址 | `http://localhost:8083` |
 | 鉴权 | 当前无鉴权，属内部接口；内部令牌另行一轮接入 |
+| 出站调用 | 支付成功后回写 logistics，基址 `payment.logistics.base-url`，默认 `http://localhost:8082` |
 
 ## 2 接口列表
 
@@ -25,6 +26,9 @@
 | `/payment/orders/{id}/sync` | POST | 已实现 | 支付宝主动查单，仅 `pay_channel=2` |
 | `/payment/alipay/notify` | POST | 已实现 | 支付宝异步通知，验签后返回纯文本 `success` |
 | `/payment/orders/{id}/close` | POST | 已实现 | 关闭未支付单 |
+| `/payment/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `payment_outbox`，`limit` 固定 50 |
+
+`payment_outbox.event_type` 新增 `3支付成功`：模拟支付或支付宝入账成功后写入，由 dispatch 投递到 `POST /logistics/internal/waybills/paid`，把运单 `pay_status` 回写为 1。`mock-pay` 成功返回前会同步尝试投递一次，失败留待手动重试。
 
 ## 3 建单
 
@@ -109,6 +113,8 @@
 寄付运单（`payMethod=1`）由 logistics 在下单事务内同步调 `POST /payment/internal/orders`，`payChannel` 取订单入参，未传默认 1。调用失败整笔下单回滚，返回 502 `PAYMENT_UNAVAILABLE`。
 
 到付运单（`payMethod=2`）下单时不建支付单，等运单进入 `4派送中` 再建，属 5-3 范围。
+
+反向通知：支付成功后 payment 在本地事务内写 `payment_outbox(event_type=3)`，由 dispatch 投递 `POST /logistics/internal/waybills/paid`，回写运单 `pay_status=1`。`mock-pay` 返回前同步尝试投递一次；失败留待手动调用 `/payment/internal/outbox/dispatch`。目标地址由 `payment.logistics.base-url` 配置。
 
 ## 8 业务终止结算
 
