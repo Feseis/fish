@@ -74,8 +74,11 @@ public class AuthController {
     }
 
     @PostMapping("/refresh")
-    public RefreshRespVO refresh(@CookieValue(name = "refresh_token", required = false) String refreshToken) {
-        return sessionService.refresh(refreshToken);
+    public ResponseEntity<RefreshRespVO> refresh(
+            @CookieValue(name = "refresh_token", required = false) String refreshToken) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(sessionService.refresh(refreshToken));
     }
 
     @PostMapping("/logout")
@@ -110,6 +113,7 @@ public class AuthController {
     private ResponseEntity<LoginRespVO> loginResponse(LoginOutcome outcome) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie(outcome).toString())
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(outcome.response());
     }
 

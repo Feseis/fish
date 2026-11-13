@@ -27,8 +27,6 @@
 - [ ] `S-02` 登出补吊销：只带 refresh cookie、不带 `Authorization` 时，
       会话被关闭但 Redis 中的 access 仍有效，最长 2 小时。
 
-- [ ] `S-03` 令牌响应补 `Cache-Control: no-store`，避免 access token 被中间层缓存。
-
 - [ ] `F-03` 登录态改密接口：递增 `pwd_version` 让旧会话失效；当前 `pwd_version` 恒为 0。
       未登录的重置密码已实现（`POST /auth/password/reset`）。
 

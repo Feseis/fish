@@ -80,6 +80,8 @@
 
 字段说明：`code` 是前端判断依据；`detail` 给人看；`timestamp` 为服务端时间。
 
+令牌响应（密码登录、验证码登录、注册自动登录、刷新）统一带 `Cache-Control: no-store`，禁止中间层缓存。
+
 ## 4 错误码
 
 以 `me.feseis.fish.auth.exp.ErrorCode` 为准，不在文档内复制枚举，避免两处不一致。当前已定义：
