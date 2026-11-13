@@ -127,7 +127,8 @@ public class PaymentService {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单当前状态不允许支付");
         }
         if (!alreadyPaid) {
-            outboxMapper.insert(TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
+            outboxMapper.insert(eventId(EVENT_PAYMENT_SUCCESS, row.getBizType(), row.getBizId(), paymentId),
+                    TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
                     row.getBizType(), row.getBizId(), paymentId, null);
         }
         return toResponse(paymentMapper.findById(paymentId)
@@ -168,6 +169,10 @@ public class PaymentService {
         boolean closable = Integer.valueOf(STATUS_PENDING).equals(row.getStatus())
                 || Integer.valueOf(STATUS_FAILED).equals(row.getStatus());
         return closable && !row.getExpireAt().isAfter(now);
+    }
+
+    private static String eventId(int eventType, int bizType, String bizId, String relatedId) {
+        return eventType + ":" + bizType + ":" + bizId + ":" + relatedId;
     }
 
     private void validateChannel(Integer payChannel) {

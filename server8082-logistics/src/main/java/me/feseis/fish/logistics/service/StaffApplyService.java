@@ -110,7 +110,9 @@ public class StaffApplyService {
 
         authClient.grantRole(accountId, AUTH_ROLE_STAFF);
 
-        eventOutboxMapper.insertRoleGrant(EVENT_TARGET_AUTH, EVENT_TYPE_GRANT_ROLE,
+        String grantEventId = EVENT_TYPE_GRANT_ROLE + ":" + BIZ_TYPE_STAFF_APPLY + ":" + applyId
+                + ":" + accountId + ":" + AUTH_ROLE_STAFF;
+        eventOutboxMapper.insertRoleGrant(grantEventId, EVENT_TARGET_AUTH, EVENT_TYPE_GRANT_ROLE,
                 accountId, AUTH_ROLE_STAFF, BIZ_TYPE_STAFF_APPLY, applyId);
 
         SiteOptionRow site = siteMapper.findById(training.getLogisticsSiteId()).orElse(null);

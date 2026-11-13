@@ -43,7 +43,8 @@ public class PaymentPaidService {
         int updated = paymentMapper.applyPaid(paymentId, tradeNo, paidAt);
         if (updated == 1) {
             paymentMapper.findById(paymentId).ifPresent(paid ->
-                    outboxMapper.insert(TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
+                    outboxMapper.insert(eventId(EVENT_PAYMENT_SUCCESS, paid.getBizType(), paid.getBizId(), paymentId),
+                            TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
                             paid.getBizType(), paid.getBizId(), paymentId, null));
             return;
         }
@@ -58,5 +59,9 @@ public class PaymentPaidService {
             return;
         }
         throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID);
+    }
+
+    private static String eventId(int eventType, int bizType, String bizId, String relatedId) {
+        return eventType + ":" + bizType + ":" + bizId + ":" + relatedId;
     }
 }

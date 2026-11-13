@@ -14,9 +14,12 @@ import org.apache.ibatis.annotations.Update;
  */
 public interface PaymentOutboxMapper {
 
-    @Insert("INSERT INTO payment_outbox (target_service, event_type, biz_type, biz_id, payment_id, refund_id) "
-            + "VALUES (#{targetService}, #{eventType}, #{bizType}, #{bizId}, #{paymentId}, #{refundId})")
-    void insert(@Param("targetService") Integer targetService,
+    /** 同一业务事件重复写入时静默忽略，不阻断业务事务。 */
+    @Insert("INSERT INTO payment_outbox (event_id, target_service, event_type, biz_type, biz_id, payment_id, refund_id) "
+            + "VALUES (#{eventId}, #{targetService}, #{eventType}, #{bizType}, #{bizId}, #{paymentId}, #{refundId}) "
+            + "ON DUPLICATE KEY UPDATE event_id = event_id")
+    void insert(@Param("eventId") String eventId,
+                @Param("targetService") Integer targetService,
                 @Param("eventType") Integer eventType,
                 @Param("bizType") Integer bizType,
                 @Param("bizId") String bizId,

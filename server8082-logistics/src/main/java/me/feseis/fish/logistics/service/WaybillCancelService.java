@@ -152,7 +152,8 @@ public class WaybillCancelService {
         traceService.write(waybillId, operatorType, operatorId, operatorName,
                 TRACE_CANCEL, target.status());
 
-        eventOutboxMapper.insert(EVENT_TARGET_PAYMENT, EVENT_TYPE_BIZ_TERMINATED,
+        String eventId = EVENT_TYPE_BIZ_TERMINATED + ":" + BIZ_TYPE_CANCEL + ":" + cancelId + ":" + waybillId;
+        eventOutboxMapper.insert(eventId, EVENT_TARGET_PAYMENT, EVENT_TYPE_BIZ_TERMINATED,
                 BIZ_TYPE_CANCEL, cancelId, waybillId);
 
         return new WaybillOperationRespVO(waybillId, locked.getWaybillNo(), target.status());

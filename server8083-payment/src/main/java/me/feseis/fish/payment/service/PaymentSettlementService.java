@@ -103,7 +103,9 @@ public class PaymentSettlementService {
 
         refundMapper.markRefunded(refund.getRefundId(), "MOCK-R-" + refund.getRefundNo(), now);
         paymentMapper.markRefunded(payment.getPaymentId());
-        paymentOutboxMapper.insert(OUTBOX_TARGET_LOGISTICS, OUTBOX_REFUND_DONE,
+        String refundEventId = OUTBOX_REFUND_DONE + ":" + payment.getBizType() + ":" + payment.getBizId()
+                + ":" + refund.getRefundId();
+        paymentOutboxMapper.insert(refundEventId, OUTBOX_TARGET_LOGISTICS, OUTBOX_REFUND_DONE,
                 payment.getBizType(), payment.getBizId(), payment.getPaymentId(), refund.getRefundId());
         return true;
     }

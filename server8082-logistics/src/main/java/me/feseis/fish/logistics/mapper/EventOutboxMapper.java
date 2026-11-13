@@ -11,19 +11,24 @@ import org.apache.ibatis.annotations.Update;
 
 public interface EventOutboxMapper {
 
-    @Insert("INSERT INTO event_outbox (target_service, event_type, biz_type, biz_id, waybill_id) "
-            + "VALUES (#{targetService}, #{eventType}, #{bizType}, #{bizId}, #{waybillId})")
-    void insert(@Param("targetService") Integer targetService,
+    /** 同一业务事件重复写入时静默忽略，不阻断业务事务。 */
+    @Insert("INSERT INTO event_outbox (event_id, target_service, event_type, biz_type, biz_id, waybill_id) "
+            + "VALUES (#{eventId}, #{targetService}, #{eventType}, #{bizType}, #{bizId}, #{waybillId}) "
+            + "ON DUPLICATE KEY UPDATE event_id = event_id")
+    void insert(@Param("eventId") String eventId,
+                @Param("targetService") Integer targetService,
                 @Param("eventType") Integer eventType,
                 @Param("bizType") Integer bizType,
                 @Param("bizId") String bizId,
                 @Param("waybillId") String waybillId);
 
     /** 授予角色事件：带目标账号与角色。 */
-    @Insert("INSERT INTO event_outbox (target_service, event_type, auth_account_id, auth_role_id, "
+    @Insert("INSERT INTO event_outbox (event_id, target_service, event_type, auth_account_id, auth_role_id, "
             + "biz_type, biz_id) VALUES ("
-            + "#{targetService}, #{eventType}, #{authAccountId}, #{authRoleId}, #{bizType}, #{bizId})")
-    void insertRoleGrant(@Param("targetService") Integer targetService,
+            + "#{eventId}, #{targetService}, #{eventType}, #{authAccountId}, #{authRoleId}, #{bizType}, #{bizId}) "
+            + "ON DUPLICATE KEY UPDATE event_id = event_id")
+    void insertRoleGrant(@Param("eventId") String eventId,
+                         @Param("targetService") Integer targetService,
                          @Param("eventType") Integer eventType,
                          @Param("authAccountId") String authAccountId,
                          @Param("authRoleId") Integer authRoleId,
