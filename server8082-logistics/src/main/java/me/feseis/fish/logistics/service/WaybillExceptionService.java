@@ -1,5 +1,6 @@
 package me.feseis.fish.logistics.service;
 
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -89,6 +90,7 @@ public class WaybillExceptionService {
             if (updated != 1) {
                 throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
             }
+            waybillExceptionMapper.markResolved(latest.getWaybillExceptionId(), LocalDateTime.now());
             traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
                     TRACE_EXCEPTION_RESOLVED, origin);
 

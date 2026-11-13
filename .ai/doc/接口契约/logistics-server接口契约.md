@@ -238,7 +238,7 @@
 
 允许标记的状态：`1/2/3/4`。写入 `waybill_exception`、轨迹动作码 7，运单置 7。仅在职员工，否则 403 `STAFF_FORBIDDEN`。
 
-`POST /logistics/waybill/{id}/exception/resolve`：要求当前状态为 7，回到最近一条异常的 `status_before`，写轨迹动作码 13。仅在职员工。
+`POST /logistics/waybill/{id}/exception/resolve`：要求当前状态为 7，回到最近一条未解除异常的 `status_before`，写 `resolved_at` 与轨迹动作码 13。仅在职员工。
 
 ## 10 轨迹查询
 
