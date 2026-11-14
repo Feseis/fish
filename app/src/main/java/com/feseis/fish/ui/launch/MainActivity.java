@@ -122,8 +122,6 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             this.logoutButton.setEnabled(true);
-            SessionStore.get().clear();
-            PersistentSessionStore.clear();
             this.refreshUi();
             Toast.makeText(this, R.string.main_logout_success, Toast.LENGTH_SHORT).show();
         });

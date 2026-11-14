@@ -14,6 +14,8 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
@@ -36,6 +38,7 @@ public class StaffPickupFragment extends Fragment {
     private int nextPage = 1;
     private boolean loading;
     private boolean hasMore = true;
+    private String accountId = "";
 
     @Nullable
     @Override
@@ -48,6 +51,8 @@ public class StaffPickupFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        LoginResult session = SessionStore.get().getSession();
+        this.accountId = session == null ? "" : session.getAccountId();
         this.api = LogisticsApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_staff_pickup);
         this.emptyView = view.findViewById(R.id.empty_staff_pickup);
@@ -80,6 +85,13 @@ public class StaffPickupFragment extends Fragment {
         }
     }
 
+    /** 切号后旧页面不得再用新会话请求员工接口。 */
+    private boolean isSameAccount() {
+        LoginResult session = SessionStore.get().getSession();
+        return session != null && !this.accountId.isEmpty()
+                && this.accountId.equals(session.getAccountId());
+    }
+
     private void confirmPickup(Waybill waybill) {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.staff_pickup_confirm_title)
@@ -92,7 +104,7 @@ public class StaffPickupFragment extends Fragment {
 
     private void doPickup(Waybill waybill) {
         this.api.pickupWaybill(waybill.getWaybillId(), result -> {
-            if (!this.isAdded()) {
+            if (!this.isAdded() || !this.isSameAccount()) {
                 return;
             }
             if (result.isSuccess()) {
@@ -109,7 +121,7 @@ public class StaffPickupFragment extends Fragment {
     }
 
     private void loadFirstPage() {
-        if (this.loading) {
+        if (this.loading || this.isHidden() || !this.isSameAccount()) {
             return;
         }
         this.hasMore = true;
@@ -117,7 +129,7 @@ public class StaffPickupFragment extends Fragment {
     }
 
     private void loadNextPage() {
-        if (this.loading || !this.hasMore) {
+        if (this.loading || !this.hasMore || !this.isSameAccount()) {
             return;
         }
         this.load(false);
@@ -128,7 +140,7 @@ public class StaffPickupFragment extends Fragment {
         int page = refresh ? 1 : this.nextPage;
         this.api.listPickupWaybills(page, PAGE_SIZE, result -> {
             this.loading = false;
-            if (!this.isAdded()) {
+            if (!this.isAdded() || !this.isSameAccount()) {
                 return;
             }
             if (!result.isSuccess()) {

@@ -233,4 +233,25 @@
     <string name="staff_apply_submitting">提交中…</string>
     <string name="staff_apply_success_format">入职成功，工号 %1$s</string>
     <string name="staff_apply_note">岗位与归属网点由培训凭证决定，凭证使用后即失效。</string>
+
+    <string name="settings_title">设置</string>
+    <string name="settings_account_profile">账号资料</string>
+    <string name="settings_switch_account">账号切换</string>
+    <string name="settings_logout">退出登录</string>
+    <string name="settings_coming_soon">暂未开放</string>
+    <string name="settings_logout_confirm_message">确定退出当前账号吗？其他已保存账号会保留。</string>
+    <string name="settings_logout_confirm">退出</string>
+    <string name="settings_logout_cancel">取消</string>
+    <string name="account_switch_title">账号切换</string>
+    <string name="account_switch_hint">点击头像切换账号</string>
+    <string name="account_switch_add">添加账号</string>
+    <string name="account_switch_add_success">账号已添加</string>
+    <string name="account_switch_expired">登录已过期，请重新登录</string>
+    <string name="account_switch_relogin">重新登录</string>
+    <string name="account_switch_cancel">取消</string>
+    <string name="account_switch_network">网络异常，请重试</string>
+    <string name="account_switch_success">已切换账号</string>
+    <string name="account_switch_ack">知道了</string>
+    <string name="account_frozen">账号已冻结，请联系管理员</string>
+    <string name="account_closed">账号已注销</string>
 </resources>

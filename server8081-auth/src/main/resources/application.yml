@@ -28,7 +28,7 @@ mybatis:
 
 auth:
   token:
-    access-ttl: 2h
+    access-ttl: 24h
     refresh-ttl: 7d
   cookie:
     secure: false

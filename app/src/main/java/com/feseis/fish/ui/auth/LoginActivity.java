@@ -22,6 +22,7 @@ import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.ui.main.HomeActivity;
 import com.google.android.material.button.MaterialButton;
@@ -34,6 +35,10 @@ import com.google.android.material.textfield.TextInputLayout;
 import java.util.regex.Pattern;
 
 public class LoginActivity extends AppCompatActivity {
+
+    /** 添加账号模式：登录成功只入账号列表，不切换当前会话。 */
+    public static final String EXTRA_ADD_ACCOUNT = "extra_add_account";
+    public static final String EXTRA_PHONE = "extra_phone";
 
     private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
     private static final Pattern CODE_PATTERN = Pattern.compile("^\\d{6}$");
@@ -71,6 +76,7 @@ public class LoginActivity extends AppCompatActivity {
     private AuthApi authApi;
     private int remainingSeconds;
     private boolean countdownRunning;
+    private boolean addAccount;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -83,6 +89,7 @@ public class LoginActivity extends AppCompatActivity {
             return insets;
         });
         this.authApi = AuthApiProvider.get();
+        this.addAccount = this.getIntent().getBooleanExtra(EXTRA_ADD_ACCOUNT, false);
         this.bindViews();
         this.setupModeSwitch();
         this.setupInputs();
@@ -90,6 +97,7 @@ public class LoginActivity extends AppCompatActivity {
         this.setupLogin();
         this.registerEntry.setOnClickListener(v ->
                 this.startActivity(new Intent(this, RegisterActivity.class)));
+        this.applyAddAccountMode();
     }
 
     @Override
@@ -117,6 +125,18 @@ public class LoginActivity extends AppCompatActivity {
             intent.putExtra(ForgotPasswordActivity.EXTRA_PHONE, this.phone());
             this.startActivity(intent);
         });
+    }
+
+    /** 添加账号：隐藏注册入口、预填手机号，避免创建新账号走错流程。 */
+    private void applyAddAccountMode() {
+        if (!this.addAccount) {
+            return;
+        }
+        this.findViewById(R.id.layout_register_entry).setVisibility(View.GONE);
+        String phone = this.getIntent().getStringExtra(EXTRA_PHONE);
+        if (phone != null && !phone.isEmpty()) {
+            this.phoneInput.setText(phone);
+        }
     }
 
     private void setupModeSwitch() {
@@ -204,7 +224,16 @@ public class LoginActivity extends AppCompatActivity {
                 }
                 this.setSubmitting(false);
                 if (result.isSuccess()) {
-                    SessionStore.get().save(result.getData());
+                    LoginResult login = result.getData();
+                    AccountStore.setLoginPhone(login.getAccountId(), phone);
+                    if (this.addAccount) {
+                        Toast.makeText(this, R.string.account_switch_add_success, Toast.LENGTH_SHORT).show();
+                        this.setResult(RESULT_OK);
+                        this.finish();
+                        return;
+                    }
+                    SessionStore.get().save(login);
+                    AccountStore.activate(login.getAccountId());
                     Toast.makeText(this, R.string.login_success, Toast.LENGTH_SHORT).show();
                     Intent intent = new Intent(this, HomeActivity.class);
                     intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);

@@ -22,6 +22,7 @@ import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.ui.main.HomeActivity;
 import com.google.android.material.button.MaterialButton;
@@ -173,7 +174,10 @@ public class RegisterActivity extends AppCompatActivity {
                 }
                 this.setSubmitting(false);
                 if (result.isSuccess()) {
-                    SessionStore.get().save(result.getData());
+                    LoginResult login = result.getData();
+                    AccountStore.setLoginPhone(login.getAccountId(), this.phone());
+                    SessionStore.get().save(login);
+                    AccountStore.activate(login.getAccountId());
                     Toast.makeText(this, R.string.register_success, Toast.LENGTH_SHORT).show();
                     Intent intent = new Intent(this, HomeActivity.class);
                     intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);

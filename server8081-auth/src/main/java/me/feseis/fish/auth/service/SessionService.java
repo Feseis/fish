@@ -9,6 +9,7 @@ import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.auth.bo.login.LoginOutcome;
+import me.feseis.fish.auth.bo.refresh.RefreshOutcome;
 import me.feseis.fish.auth.vo.login.LoginRespVO;
 import me.feseis.fish.auth.vo.refresh.RefreshRespVO;
 import me.feseis.fish.auth.vo.verify.VerifyRespVO;
@@ -66,18 +67,78 @@ public class SessionService {
         return new LoginOutcome(body, refreshToken, refreshTtl);
     }
 
-    /** 续期：校验 refresh，签发新短期令牌，不轮换 refresh。 */
-    public RefreshRespVO refresh(String refreshToken) {
-        if (refreshToken == null || refreshToken.isBlank()) {
-            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
-        }
-        SessionRow session = sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken))
-                .orElseThrow(() -> AuthException.of(ErrorCode.TOKEN_EXPIRED));
+    /**
+     * 续期：refresh 未过期时只签发新 access；refresh 已过期但 access 仍有效时，
+     * 顺延 refresh 过期时间 7 天（不轮换 refresh 令牌），让活跃用户不必 7 天强制重登。
+     */
+    public RefreshOutcome refresh(String refreshToken, String accessToken) {
         LocalDateTime now = LocalDateTime.now();
-        if (session.getStatus() != SESSION_ACTIVE || !session.getExpireAt().isAfter(now)) {
-            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
+        SessionRow session = null;
+        boolean renewRefresh = false;
+
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            session = sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken)).orElse(null);
+            if (session != null) {
+                if (session.getStatus() != SESSION_ACTIVE) {
+                    throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
+                }
+                if (session.getExpireAt().isAfter(now)) {
+                    // 常规续期：refresh 仍在有效期内
+                    renewRefresh = false;
+                } else {
+                    // 过期续期：必须凭同一会话的有效 access 才能顺延
+                    requireSameSession(session, accessToken);
+                    renewRefresh = true;
+                }
+            }
+        }
+        if (session == null) {
+            // refresh 缺失或无效：只有 access 仍有效且其会话的 refresh 已过期时才允许顺延
+            session = sessionByExpiredAccess(accessToken, now);
+            renewRefresh = true;
         }
 
+        int pwdVersion = requireActiveAccount(session, now);
+        Duration accessTtl = props.token().accessTtl();
+        String newAccessToken = tokenService.randomToken();
+        tokenService.storeAccess(newAccessToken,
+                new SessionView(session.getSessionId(), session.getAccountId(), pwdVersion), accessTtl);
+
+        if (renewRefresh) {
+            sessionMapper.extend(session.getSessionId(),
+                    now.plus(props.token().refreshTtl()), now);
+        } else {
+            sessionMapper.touch(session.getSessionId(), now);
+        }
+
+        OffsetDateTime accessExpiresAt = now.plus(accessTtl).atZone(ZONE).toOffsetDateTime();
+        RefreshRespVO body = new RefreshRespVO(newAccessToken, accessExpiresAt);
+        return new RefreshOutcome(body, renewRefresh ? refreshToken : null, props.token().refreshTtl());
+    }
+
+    /** 校验 access 与会话属于同一会话；不一致一律按过期处理。 */
+    private void requireSameSession(SessionRow session, String accessToken) {
+        SessionView view = tokenService.validate(accessToken)
+                .orElseThrow(() -> AuthException.of(ErrorCode.TOKEN_EXPIRED));
+        if (!session.getSessionId().equals(view.sessionId())) {
+            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
+        }
+    }
+
+    /** access 有效且绑定的会话仍活跃、且 refresh 已过期时返回该会话，否则 401。 */
+    private SessionRow sessionByExpiredAccess(String accessToken, LocalDateTime now) {
+        SessionView view = tokenService.validate(accessToken)
+                .orElseThrow(() -> AuthException.of(ErrorCode.TOKEN_EXPIRED));
+        SessionRow session = sessionMapper.findBySessionId(view.sessionId())
+                .orElseThrow(() -> AuthException.of(ErrorCode.TOKEN_EXPIRED));
+        if (session.getStatus() != SESSION_ACTIVE || session.getExpireAt().isAfter(now)) {
+            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
+        }
+        return session;
+    }
+
+    /** 账号状态与密码版本校验，返回当前密码版本。 */
+    private int requireActiveAccount(SessionRow session, LocalDateTime now) {
         int accountStatus = accountMapper.findStatus(session.getAccountId())
                 .orElseThrow(() -> AuthException.of(ErrorCode.TOKEN_EXPIRED));
         if (accountStatus == 2 || accountStatus == 3) {
@@ -96,14 +157,7 @@ public class SessionService {
             sessionMapper.close(session.getSessionId(), SESSION_EXPIRED, now);
             throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
         }
-
-        Duration accessTtl = props.token().accessTtl();
-        String accessToken = tokenService.randomToken();
-        tokenService.storeAccess(accessToken,
-                new SessionView(session.getSessionId(), session.getAccountId(), pwdVersion), accessTtl);
-        sessionMapper.touch(session.getSessionId(), now);
-        OffsetDateTime accessExpiresAt = now.plus(accessTtl).atZone(ZONE).toOffsetDateTime();
-        return new RefreshRespVO(accessToken, accessExpiresAt);
+        return pwdVersion;
     }
 
     /** 校验短期令牌，供下游服务换取身份。只读 Redis 与角色表，不复核账号状态与密码版本。 */
@@ -125,9 +179,13 @@ public class SessionService {
         tokenService.revoke(accessToken);
     }
 
-    /** 定时任务入口：把超过 expire_at 的活跃会话落为 4过期，返回影响行数。 */
+    /**
+     * 定时任务入口：refresh 过期后再保留一个 access 有效期作为续期宽限期，
+     * 避免 refresh 刚过期 60 秒就被落成 4过期、导致“access 仍有效却无法续期”。
+     */
     public int closeExpiredSessions() {
-        return sessionMapper.closeExpired(SESSION_EXPIRED, LocalDateTime.now());
+        LocalDateTime cutoff = LocalDateTime.now().minus(props.token().accessTtl());
+        return sessionMapper.closeExpired(SESSION_EXPIRED, cutoff);
     }
 
     private static String mask(String phone) {

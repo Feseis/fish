@@ -6,8 +6,10 @@ import android.os.Looper;
 
 import com.feseis.fish.auth.config.AuthEndpoint;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.PersistentSessionStore;
 import com.feseis.fish.auth.store.SessionStore;
+import me.feseis.fish.contract.AuthHeaders;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -23,10 +25,16 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 令牌续期：用持久化的 refresh 令牌换新 access。
+ * 令牌续期：用当前账号的 refresh 换新 access。
  * 多个请求同时 401 时只有第一个真正发起刷新，其余复用三秒内的成功结果。
+ * refresh 过期但 access 仍有效时，服务端会顺延 refresh（响应带 Set-Cookie），
+ * 因此请求必须带上当前 access。
  */
 public final class TokenRefresher {
+
+    public static final int RESULT_OK = 0;
+    public static final int RESULT_EXPIRED = 1;
+    public static final int RESULT_NETWORK = 2;
 
     private static final Object LOCK = new Object();
     private static final int CONNECT_TIMEOUT_MS = 5000;
@@ -49,7 +57,8 @@ public final class TokenRefresher {
     }
 
     /**
-     * 后台线程调用。refresh 失效或服务地址缺失时清空会话；网络异常保留会话以便下次重试。
+     * 后台线程调用。refresh 失效或服务地址缺失时清空会话；
+     * 网络异常保留会话以便下次重试。
      */
     public static boolean refreshNow() {
         synchronized (LOCK) {
@@ -63,31 +72,21 @@ public final class TokenRefresher {
                 return false;
             }
 
-            HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection) new URL(base + REFRESH_PATH).openConnection();
-                connection.setRequestMethod("POST");
-                connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-                connection.setReadTimeout(READ_TIMEOUT_MS);
-                connection.setRequestProperty("Accept", "application/json");
-                connection.setRequestProperty("Cookie", "refresh_token=" + refreshToken);
-
-                int status = connection.getResponseCode();
-                String text = readAll(status >= 400
-                        ? connection.getErrorStream() : connection.getInputStream());
-                if (status < 200 || status >= 300) {
-                    if (status >= 400 && status < 500) {
-                        clearSession();
+                CallResult call = execute(base, refreshToken, currentAccessToken());
+                if (call.status < 200 || call.status >= 300) {
+                    if (call.status >= 400 && call.status < 500) {
+                        markExpiredAndClear(errorCode(call.text));
                     }
                     return false;
                 }
-
-                JSONObject json = new JSONObject(text);
+                JSONObject json = new JSONObject(call.text);
                 String accessToken = json.optString("accessToken", "");
                 if (accessToken.isEmpty()) {
                     clearSession();
                     return false;
                 }
+                String accessExpiresAt = json.optString("accessExpiresAt", "");
                 LoginResult current = SessionStore.get().getSession();
                 String accountId = current == null
                         ? PersistentSessionStore.getAccountId() : current.getAccountId();
@@ -96,7 +95,8 @@ public final class TokenRefresher {
                 List<Integer> roles = current == null
                         ? PersistentSessionStore.getRoles() : current.getRoles();
                 SessionStore.get().save(new LoginResult(accountId, phone, roles,
-                        accessToken, json.optString("accessExpiresAt", "")));
+                        accessToken, accessExpiresAt));
+                AccountStore.updateTokens(accountId, accessToken, accessExpiresAt);
                 lastSuccessAt = System.currentTimeMillis();
                 return true;
             } catch (IOException e) {
@@ -104,11 +104,14 @@ public final class TokenRefresher {
             } catch (JSONException e) {
                 clearSession();
                 return false;
-            } finally {
-                if (connection != null) {
-                    connection.disconnect();
-                }
             }
+        }
+    }
+
+    /** 切换账号后清掉上一账号留下的续期成功复用窗口。 */
+    public static void resetReuseWindow() {
+        synchronized (LOCK) {
+            lastSuccessAt = 0;
         }
     }
 
@@ -118,6 +121,111 @@ public final class TokenRefresher {
             boolean success = refreshNow();
             mainHandler.post(() -> callback.onFinished(success));
         });
+    }
+
+    /**
+     * 切换账号前按目标账号续期：不修改当前会话，成功与否交给调用方处理。
+     * 回调在主线程，网络错误与登录过期分开，便于界面给出不同提示。
+     */
+    public static void refreshFor(String refreshToken, String accessToken,
+                                  AccountCallback callback) {
+        executor.execute(() -> {
+            int result = RESULT_NETWORK;
+            String reason = "";
+            String newAccessToken = "";
+            String accessExpiresAt = "";
+            String base = AuthEndpoint.get(appContext);
+            if (refreshToken == null || refreshToken.isEmpty() || base.isEmpty()) {
+                result = RESULT_EXPIRED;
+                reason = AccountStore.REASON_EXPIRED;
+            } else {
+                try {
+                    CallResult call = execute(base, refreshToken, accessToken);
+                    if (call.status >= 200 && call.status < 300) {
+                        JSONObject json = new JSONObject(call.text);
+                        newAccessToken = json.optString("accessToken", "");
+                        accessExpiresAt = json.optString("accessExpiresAt", "");
+                        result = newAccessToken.isEmpty() ? RESULT_EXPIRED : RESULT_OK;
+                        if (newAccessToken.isEmpty()) {
+                            reason = AccountStore.REASON_EXPIRED;
+                        }
+                    } else if (call.status >= 400 && call.status < 500) {
+                        result = RESULT_EXPIRED;
+                        reason = errorCode(call.text);
+                    }
+                } catch (IOException e) {
+                    result = RESULT_NETWORK;
+                } catch (JSONException e) {
+                    result = RESULT_EXPIRED;
+                    reason = AccountStore.REASON_EXPIRED;
+                }
+            }
+            int finalResult = result;
+            String finalReason = reason;
+            String finalToken = newAccessToken;
+            String finalExpiresAt = accessExpiresAt;
+            mainHandler.post(() -> callback.onFinished(
+                    finalResult, finalReason, finalToken, finalExpiresAt));
+        });
+    }
+
+    private static String currentAccessToken() {
+        LoginResult current = SessionStore.get().getSession();
+        if (current != null && current.getAccessToken() != null) {
+            return current.getAccessToken();
+        }
+        AccountStore.Account active = AccountStore.getActive();
+        return active == null ? "" : active.getAccessToken();
+    }
+
+    private static CallResult execute(String base, String refreshToken, String accessToken)
+            throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(base + REFRESH_PATH).openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Cookie", "refresh_token=" + refreshToken);
+            if (accessToken != null && !accessToken.isEmpty()) {
+                connection.setRequestProperty(AuthHeaders.AUTHORIZATION,
+                        AuthHeaders.BEARER_PREFIX + accessToken);
+            }
+            int status = connection.getResponseCode();
+            String text = readAll(status >= 400
+                    ? connection.getErrorStream() : connection.getInputStream());
+            return new CallResult(status, text);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    private static void markExpiredAndClear(String reason) {
+        String accountId = SessionStore.get().getSession() == null
+                ? PersistentSessionStore.getAccountId()
+                : SessionStore.get().getSession().getAccountId();
+        AccountStore.markExpired(accountId, reason);
+        clearSession();
+        lastSuccessAt = 0;
+    }
+
+    /** 服务端错误体里的 code，用于区分冻结/注销与普通过期。 */
+    private static String errorCode(String text) {
+        if (text != null && !text.isEmpty()) {
+            try {
+                String code = new JSONObject(text).optString("code", "");
+                if (AccountStore.REASON_FROZEN.equals(code)
+                        || AccountStore.REASON_CLOSED.equals(code)) {
+                    return code;
+                }
+            } catch (JSONException ignored) {
+                // 非 problem+json，按普通过期处理
+            }
+        }
+        return AccountStore.REASON_EXPIRED;
     }
 
     private static void clearSession() {
@@ -140,7 +248,21 @@ public final class TokenRefresher {
         }
     }
 
+    private static final class CallResult {
+        private final int status;
+        private final String text;
+
+        private CallResult(int status, String text) {
+            this.status = status;
+            this.text = text;
+        }
+    }
+
     public interface Callback {
         void onFinished(boolean success);
+    }
+
+    public interface AccountCallback {
+        void onFinished(int result, String reason, String accessToken, String accessExpiresAt);
     }
 }

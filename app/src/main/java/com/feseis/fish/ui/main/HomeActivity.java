@@ -2,6 +2,7 @@ package com.feseis.fish.ui.main;
 
 import com.feseis.fish.R;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.MenuItem;
 
@@ -20,6 +21,7 @@ import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.ui.home.HomeFragment;
+import com.feseis.fish.ui.launch.MainActivity;
 import com.feseis.fish.ui.orders.OrdersFragment;
 import com.feseis.fish.ui.profile.ProfileFragment;
 import com.feseis.fish.ui.staff.StaffPickupFragment;
@@ -37,6 +39,7 @@ public class HomeActivity extends AppCompatActivity {
     private static final String TAG_PROFILE = "profile";
 
     private BottomNavigationView bottomNav;
+    private String displayedAccountId = "";
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -74,11 +77,30 @@ public class HomeActivity extends AppCompatActivity {
         if (savedInstanceState == null) {
             this.bottomNav.setSelectedItemId(R.id.nav_home);
         }
+        LoginResult session = SessionStore.get().getSession();
+        this.displayedAccountId = session == null ? "" : session.getAccountId();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        LoginResult session = SessionStore.get().getSession();
+        if (session == null) {
+            Intent intent = new Intent(this, MainActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            this.startActivity(intent);
+            this.finish();
+            return;
+        }
+        // 切号页会停留在前台，返回首页时在这里按新账号重建，避免沿用旧账号页面
+        if (!this.displayedAccountId.isEmpty()
+                && !session.getAccountId().equals(this.displayedAccountId)) {
+            Intent intent = new Intent(this, HomeActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            this.startActivity(intent);
+            this.finish();
+            return;
+        }
         this.refreshStaffEntry();
     }
 
@@ -89,8 +111,14 @@ public class HomeActivity extends AppCompatActivity {
             this.setWorkEntryVisible(false);
             return;
         }
+        String accountId = session.getAccountId();
         LogisticsApiProvider.get(this).getStaffMe(result -> {
             if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            // 切号后旧请求的结果不能作用到新账号上
+            LoginResult now = SessionStore.get().getSession();
+            if (now == null || !now.getAccountId().equals(accountId)) {
                 return;
             }
             StaffMe me = result.isSuccess() ? result.getData() : null;

@@ -32,8 +32,26 @@ public interface SessionMapper {
             """)
     Optional<SessionRow> findByRefreshHash(@Param("refreshHash") String refreshHash);
 
+    @Select("""
+            SELECT auth_session_id AS session_id, auth_account_id AS account_id,
+                   pwd_version, status, expire_at
+            FROM auth_session
+            WHERE auth_session_id = #{sessionId}
+            """)
+    Optional<SessionRow> findBySessionId(@Param("sessionId") String sessionId);
+
     @Update("UPDATE auth_session SET last_active_at = #{now} WHERE auth_session_id = #{sessionId}")
     void touch(@Param("sessionId") String sessionId, @Param("now") LocalDateTime now);
+
+    /** 自动续期：只顺延 refresh 过期时间，不轮换 refresh 令牌。 */
+    @Update("""
+            UPDATE auth_session
+            SET expire_at = #{expireAt}, last_active_at = #{now}
+            WHERE auth_session_id = #{sessionId} AND status = 1
+            """)
+    int extend(@Param("sessionId") String sessionId,
+               @Param("expireAt") LocalDateTime expireAt,
+               @Param("now") LocalDateTime now);
 
     /** 结束会话：status 2 登出 / 3 被踢 / 4 过期，同时记 logout_at。 */
     @Update("""

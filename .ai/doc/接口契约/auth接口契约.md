@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-12
+更新时间：2026-11-13
 
 ## 1 身份与调用方式
 
@@ -12,7 +12,7 @@
 | 服务身份 | `auth-server` |
 | 端口 | 8081 |
 | 直连调试地址 | `http://localhost:8081` |
-| 令牌头 | `Authorization: Bearer <accessToken>`；常量定义在 `contract` 模块 |
+| 令牌头 | `Authorization: Bearer <accessToken>`；常量定义在 `contract` 模块。`/auth/refresh` 可选携带，用于 refresh 过期时的自动续期 |
 | 内部接口 | `/auth/internal/**` 当前无鉴权，内部令牌另行一轮接入（见待办 `F-09`） |
 | 网关 | 暂无，客户端直连 |
 
@@ -25,7 +25,7 @@
 | `/auth/register` | POST | 已实现 | 手机号 + 验证码 + 密码注册，成功即自动登录，返回 201 与登录出参 |
 | `/auth/login/password` | POST | 已实现 | 手机号 + 密码登录，签发短期令牌与 refresh |
 | `/auth/login/sms` | POST | 已实现 | 手机号 + 验证码登录，签发短期令牌与 refresh |
-| `/auth/refresh` | POST | 已实现 | 读 refresh cookie，签发新短期令牌；refresh 不轮换 |
+| `/auth/refresh` | POST | 已实现 | 读 refresh cookie（可选带 Authorization），签发新短期令牌；refresh 未过期不轮换，已过期且 access 有效时顺延 7 天并重发 cookie |
 | `/auth/logout` | POST | 已实现 | 结束会话并吊销请求携带的短期令牌，清 cookie；幂等 |
 | `/auth/password/reset` | POST | 已实现 | 手机号 + 短信验证码重置密码；`pwd_version + 1` 使旧 refresh 失效 |
 | `/auth/internal/audit/waybill-cancel` | POST | 已实现（占位） | 运单取消审核，当前固定返回 `approved=true`，不校验入参 |
@@ -57,6 +57,22 @@
 | `newPassword` | 是 | 非空，最多 64 位 |
 
 成功返回 200 空体。验证码错误或过期返回 401 `SMS_WRONG` / `SMS_EXPIRED`；账号不存在返回 401 `NO_ACCOUNT`；冻结或注销返回 403 `FROZEN` / `CLOSED`。更新密码时 `pwd_version + 1`，旧 refresh 在续期时失效，当前 access 到期后失效。
+
+### 2.2 令牌续期
+
+| 令牌 | 有效期 | 说明 |
+| --- | --- | --- |
+| access | 24h | 存 Redis，业务请求放 `Authorization: Bearer <accessToken>` |
+| refresh | 7d | 登录/注册下发 Cookie `refresh_token`，`Path=/auth`、`HttpOnly`；服务端只存哈希 |
+
+`POST /auth/refresh`：
+
+- 请求：`Cookie: refresh_token=<token>`，可选 `Authorization: Bearer <accessToken>`。
+- refresh 未过期：签发新 access，refresh 不轮换，响应不带 `Set-Cookie`。
+- refresh 已过期但 access 仍有效且属于同一会话：把 `auth_session.expire_at` 顺延 7 天，签发新 access，并通过 `Set-Cookie` 重发同一个 refresh 令牌。
+- access 无效、会话非活跃、账号冻结/注销、密码版本不一致：按现有错误码返回 401/403。
+- 会话过期定时任务在 refresh 过期后保留一个 access 有效期（24h）的宽限期才落 `4 过期`，保证自动续期窗口存在。
+- 响应仍统一带 `Cache-Control: no-store`。
 
 ## 3 响应约定
 

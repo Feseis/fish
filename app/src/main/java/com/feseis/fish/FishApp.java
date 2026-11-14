@@ -6,6 +6,7 @@ import com.amap.api.location.AMapLocationClient;
 import com.amap.api.maps.MapsInitializer;
 import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.auth.api.TokenRefresher;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.PersistentSessionStore;
 
 public class FishApp extends Application {
@@ -20,6 +21,7 @@ public class FishApp extends Application {
         AMapLocationClient.updatePrivacyAgree(this, true);
         AuthApiProvider.init(this);
         PersistentSessionStore.init(this);
+        AccountStore.init(this);
         TokenRefresher.init(this);
     }
 }

@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.auth.bo.login.LoginOutcome;
+import me.feseis.fish.auth.bo.refresh.RefreshOutcome;
 import me.feseis.fish.contract.AuthHeaders;
 import me.feseis.fish.auth.vo.login.LoginOnPasswordReqVO;
 import me.feseis.fish.auth.vo.login.LoginOnPhoneOnlyReqVO;
@@ -75,10 +76,15 @@ public class AuthController {
 
     @PostMapping("/refresh")
     public ResponseEntity<RefreshRespVO> refresh(
-            @CookieValue(name = "refresh_token", required = false) String refreshToken) {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CACHE_CONTROL, "no-store")
-                .body(sessionService.refresh(refreshToken));
+            @CookieValue(name = "refresh_token", required = false) String refreshToken,
+            @RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false) String authorization) {
+        RefreshOutcome outcome = sessionService.refresh(refreshToken, bearer(authorization));
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-store");
+        if (outcome.refreshToken() != null) {
+            builder.header(HttpHeaders.SET_COOKIE, cookie(outcome.refreshToken(), outcome.refreshTtl()).toString());
+        }
+        return builder.body(outcome.response());
     }
 
     @PostMapping("/logout")

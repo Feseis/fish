@@ -12,6 +12,7 @@ import com.feseis.fish.auth.model.HealthResult;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.model.RefreshResult;
 import com.feseis.fish.auth.model.VerifyResult;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.PersistentSessionStore;
 import com.feseis.fish.auth.store.SessionStore;
 import me.feseis.fish.contract.AuthHeaders;
@@ -24,9 +25,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.CookieHandler;
-import java.net.CookieManager;
-import java.net.CookiePolicy;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -44,12 +42,6 @@ public final class HttpAuthApi implements AuthApi {
 
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 8000;
-
-    static {
-        CookieManager cookieManager = new CookieManager();
-        cookieManager.setCookiePolicy(CookiePolicy.ACCEPT_ALL);
-        CookieHandler.setDefault(cookieManager);
-    }
 
     private final Context context;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -106,6 +98,8 @@ public final class HttpAuthApi implements AuthApi {
             if (current != null) {
                 SessionStore.get().save(new LoginResult(current.getAccountId(), current.getPhone(),
                         current.getRoles(), result.getAccessToken(), result.getAccessExpiresAt()));
+                AccountStore.updateTokens(current.getAccountId(),
+                        result.getAccessToken(), result.getAccessExpiresAt());
             }
             return result;
         }, callback);
@@ -115,10 +109,10 @@ public final class HttpAuthApi implements AuthApi {
     public void logout(ApiCallback<Void> callback) {
         this.call("POST", "/auth/logout", null, true, false, json -> (Void) null,
                 result -> {
-                    if (result.isSuccess()) {
-                        SessionStore.get().clear();
-                        PersistentSessionStore.clear();
-                    }
+                    // 本地退出不依赖接口成败，也不绑定调用方 Activity 生命周期
+                    AccountStore.remove(AccountStore.getActiveId());
+                    SessionStore.get().clear();
+                    PersistentSessionStore.clear();
                     callback.onResult(result);
                 });
     }
@@ -207,6 +201,12 @@ public final class HttpAuthApi implements AuthApi {
                     connection.setRequestProperty(AuthHeaders.AUTHORIZATION,
                             AuthHeaders.BEARER_PREFIX + session.getAccessToken());
                 }
+                // 续期/登出必须显式带当前账号的 refresh，避免共享 CookieManager 串号
+                boolean needRefresh = url.endsWith("/auth/refresh") || url.endsWith("/auth/logout");
+                String refreshToken = PersistentSessionStore.getRefreshToken();
+                if (needRefresh && !refreshToken.isEmpty()) {
+                    connection.setRequestProperty("Cookie", "refresh_token=" + refreshToken);
+                }
             }
             int status = connection.getResponseCode();
             String text = readAll(status >= 400
@@ -229,8 +229,7 @@ public final class HttpAuthApi implements AuthApi {
             return;
         }
         LoginResult login = (LoginResult) parsed;
-        PersistentSessionStore.save(login.getAccountId(), login.getPhone(),
-                login.getRoles(), token);
+        AccountStore.upsert(login, token);
     }
 
     private static String extractRefreshToken(Map<String, List<String>> headers) {

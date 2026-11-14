@@ -16,11 +16,12 @@ import androidx.fragment.app.Fragment;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.ui.address.AddressBookActivity;
+import com.feseis.fish.ui.settings.SettingsActivity;
 import com.feseis.fish.ui.staff.StaffApplyActivity;
 
 /**
  * 我的：头像、姓名占位、脱敏手机号、三个入口。
- * 消息、扫一扫、设置暂不实现；成为员工进入入职页。
+ * 消息、扫一扫暂不实现；齿轮进入设置页，成为员工进入入职页。
  */
 public class ProfileFragment extends Fragment {
 
@@ -41,6 +42,8 @@ public class ProfileFragment extends Fragment {
                 this.startActivity(new Intent(requireContext(), StaffApplyActivity.class)));
         view.findViewById(R.id.entry_address_book).setOnClickListener(v ->
                 this.startActivity(new Intent(requireContext(), AddressBookActivity.class)));
+        view.findViewById(R.id.iv_settings).setOnClickListener(v ->
+                this.startActivity(new Intent(requireContext(), SettingsActivity.class)));
         return view;
     }
 
