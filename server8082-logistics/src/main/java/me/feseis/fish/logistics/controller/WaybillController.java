@@ -12,6 +12,7 @@ import me.feseis.fish.logistics.vo.waybill.WaybillDeliverReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillExceptionReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillTraceRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillOperationRespVO;
+import me.feseis.fish.logistics.vo.waybill.WaybillPickupVerifyReqVO;
 import me.feseis.fish.logistics.config.interceptor.AuthInterceptor;
 import me.feseis.fish.logistics.service.WaybillCancelService;
 import me.feseis.fish.logistics.service.WaybillExceptionService;
@@ -93,11 +94,11 @@ public class WaybillController {
         return waybillService.trace(accountId, waybillId);
     }
 
-    @PostMapping("/{waybillId}/pickup")
-    public WaybillOperationRespVO pickup(
+    @PostMapping("/pickup/verify")
+    public WaybillOperationRespVO verifyPickup(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
-            @PathVariable String waybillId) {
-        return waybillLifecycleService.pickup(accountId, waybillId);
+            @Valid @RequestBody WaybillPickupVerifyReqVO req) {
+        return waybillLifecycleService.verifyPickup(accountId, req);
     }
 
     @PostMapping("/{waybillId}/deliver")

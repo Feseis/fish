@@ -16,10 +16,11 @@ import androidx.core.view.WindowInsetsCompat;
 import com.feseis.fish.R;
 import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.auth.store.SessionStore;
-import com.feseis.fish.ui.launch.MainActivity;
+import com.feseis.fish.ui.auth.LoginGate;
+import com.feseis.fish.ui.main.HomeActivity;
 
 /**
- * 设置页：顶部功能入口（账号资料占位），底部沉底账号切换与退出登录。
+ * 设置页：顶部账号资料占位、连接服务；底部账号切换与退出登录（访客隐藏）。
  */
 public class SettingsActivity extends AppCompatActivity {
 
@@ -39,8 +40,15 @@ public class SettingsActivity extends AppCompatActivity {
                 });
 
         this.findViewById(R.id.tv_settings_back).setOnClickListener(v -> this.finish());
-        this.findViewById(R.id.entry_account_profile).setOnClickListener(v ->
-                Toast.makeText(this, R.string.settings_coming_soon, Toast.LENGTH_SHORT).show());
+        this.findViewById(R.id.entry_account_profile).setOnClickListener(v -> {
+            if (!SessionStore.get().isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.startActivity(new Intent(this, AccountProfileActivity.class));
+        });
+        this.findViewById(R.id.entry_connect_service).setOnClickListener(v ->
+                this.startActivity(new Intent(this, ConnectServiceActivity.class)));
         this.findViewById(R.id.btn_switch_account).setOnClickListener(v ->
                 this.startActivity(new Intent(this, AccountSwitchActivity.class)));
         this.logoutButton = this.findViewById(R.id.btn_logout_account);
@@ -50,10 +58,9 @@ public class SettingsActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // 退出回调可能发生在页面重建期间，这里兜底：没有会话就回启动页
-        if (!SessionStore.get().isLoggedIn()) {
-            this.goLaunch();
-        }
+        // 访客只保留“账号资料 / 连接服务”，账号操作全部隐藏
+        this.findViewById(R.id.layout_settings_bottom).setVisibility(
+                SessionStore.get().isLoggedIn() ? View.VISIBLE : View.GONE);
     }
 
     private void confirmLogout() {
@@ -73,12 +80,13 @@ public class SettingsActivity extends AppCompatActivity {
                 return;
             }
             Toast.makeText(this, R.string.main_logout_success, Toast.LENGTH_SHORT).show();
-            this.goLaunch();
+            this.goGuestHome();
         });
     }
 
-    private void goLaunch() {
-        Intent intent = new Intent(this, MainActivity.class);
+    /** 退出后直接回访客态首页，不再经过启动页。 */
+    private void goGuestHome() {
+        Intent intent = new Intent(this, HomeActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         this.startActivity(intent);
         this.finish();

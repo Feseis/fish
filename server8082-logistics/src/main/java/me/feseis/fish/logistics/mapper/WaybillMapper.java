@@ -31,6 +31,12 @@ public interface WaybillMapper {
     @Update("UPDATE waybill SET pay_status = 1 WHERE waybill_id = #{waybillId} AND pay_status = 0")
     int markPaid(@Param("waybillId") String waybillId);
 
+    /** 支付成功后写入发货码。只在为空时写，重复投递不换码。 */
+    @Update("UPDATE waybill SET pickup_code = #{pickupCode} "
+            + "WHERE waybill_id = #{waybillId} AND pickup_code IS NULL")
+    int updatePickupCode(@Param("waybillId") String waybillId,
+                         @Param("pickupCode") String pickupCode);
+
     /** 单表查询、无 join，列与 Row 属性一一对应，直接用 * 保持可读。 */
     @Select("SELECT * FROM waybill WHERE waybill_id = #{waybillId} AND auth_account_id = #{accountId}")
     Optional<WaybillRow> findOwned(@Param("waybillId") String waybillId,
@@ -41,6 +47,9 @@ public interface WaybillMapper {
 
     @Select("SELECT * FROM waybill WHERE waybill_id = #{waybillId} FOR UPDATE")
     Optional<WaybillRow> findByIdForUpdate(@Param("waybillId") String waybillId);
+
+    @Select("SELECT * FROM waybill WHERE waybill_no = #{waybillNo} FOR UPDATE")
+    Optional<WaybillRow> findByNoForUpdate(@Param("waybillNo") String waybillNo);
 
     @Update("UPDATE waybill SET status = #{target} WHERE waybill_id = #{waybillId} AND status = #{expected}")
     int updateStatus(@Param("waybillId") String waybillId,

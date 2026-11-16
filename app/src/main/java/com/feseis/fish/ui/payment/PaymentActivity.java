@@ -16,6 +16,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.payment.api.PaymentApi;
 import com.feseis.fish.payment.api.PaymentApiProvider;
@@ -72,6 +73,11 @@ public class PaymentActivity extends AppCompatActivity {
             return insets;
         });
 
+        if (!SessionStore.get().isLoggedIn()) {
+            com.feseis.fish.ui.auth.LoginGate.start(this);
+            this.finish();
+            return;
+        }
         this.api = PaymentApiProvider.get(this);
         this.waybillId = this.getIntent().getStringExtra(EXTRA_WAYBILL_ID);
         this.waybillNo = this.getIntent().getStringExtra(EXTRA_WAYBILL_NO);

@@ -228,18 +228,41 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
     @Override
     public void getStaffMe(ApiCallback<StaffMe> callback) {
-        send("GET", "/logistics/staff/me", null, text -> {
-            JSONObject json = new JSONObject(text);
-            return new StaffMe(
-                    json.optString("staffId", ""),
-                    json.optString("staffNo", ""),
-                    json.optString("staffName", ""),
-                    json.optInt("staffRole", 0),
-                    json.optString("siteId", ""),
-                    json.optString("siteCode", ""),
-                    json.optString("siteName", ""),
-                    json.optInt("siteType", 0));
-        }, callback);
+        send("GET", "/logistics/staff/me", null,
+                text -> toStaffMe(new JSONObject(text)), callback);
+    }
+
+    /** 指定账号的令牌查询，供登录/切号后立即刷新岗位；不触发当前会话续期重放。 */
+    @Override
+    public void getStaffMe(String accessToken, ApiCallback<StaffMe> callback) {
+        String host = AuthEndpoint.host(this.context);
+        if (host.isEmpty()) {
+            this.mainHandler.post(() -> callback.onResult(ApiResult.<StaffMe>failure(
+                    new AuthError(AuthError.ENDPOINT_MISSING,
+                            AuthError.ENDPOINT_MISSING_MESSAGE))));
+            return;
+        }
+        String base = "http://" + host + ":" + LOGISTICS_PORT;
+        this.executor.execute(() -> {
+            try {
+                Response response = this.execute("GET", base + "/logistics/staff/me",
+                        null, accessToken);
+                if (response.status >= 200 && response.status < 300) {
+                    this.deliver(ApiResult.success(toStaffMe(new JSONObject(response.text))),
+                            callback);
+                } else {
+                    this.deliver(ApiResult.<StaffMe>failure(
+                            toError(response.status, response.text)), callback);
+                }
+            } catch (JSONException e) {
+                this.deliver(ApiResult.<StaffMe>failure(
+                        new AuthError(AuthError.INTERNAL, "响应解析失败")), callback);
+            } catch (Exception e) {
+                String reason = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                this.deliver(ApiResult.<StaffMe>failure(
+                        new AuthError(AuthError.NETWORK, reason)), callback);
+            }
+        });
     }
 
     @Override
@@ -255,8 +278,11 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void pickupWaybill(String waybillId, ApiCallback<Void> callback) {
-        send("POST", "/logistics/waybill/" + waybillId + "/pickup", null, text -> null, callback);
+    public void verifyPickup(String waybillNo, String pickupCode, ApiCallback<Void> callback) {
+        JSONObject body = new JSONObject();
+        put(body, "waybillNo", waybillNo);
+        put(body, "pickupCode", pickupCode);
+        send("POST", "/logistics/waybill/pickup/verify", body, text -> null, callback);
     }
 
     @Override
@@ -322,7 +348,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 json.optDouble("insuredFee", 0),
                 json.optDouble("totalAmount", 0),
                 json.optString("remark", ""),
-                json.optString("createdAt", ""));
+                json.optString("createdAt", ""),
+                json.optString("pickupCode", ""));
     }
 
     private static WaybillAddress toWaybillAddress(JSONObject json) {
@@ -365,7 +392,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
         String host = AuthEndpoint.host(this.context);
         if (host.isEmpty()) {
             this.mainHandler.post(() -> callback.onResult(ApiResult.<T>failure(
-                    new AuthError(AuthError.ENDPOINT_MISSING, "请先在首页填写服务地址"))));
+                    new AuthError(AuthError.ENDPOINT_MISSING,
+                            AuthError.ENDPOINT_MISSING_MESSAGE))));
             return;
         }
         String base = "http://" + host + ":" + LOGISTICS_PORT;
@@ -396,6 +424,14 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
     /** 执行单次请求，连接在返回前关闭。 */
     private Response execute(String method, String url, JSONObject body) throws IOException {
+        LoginResult session = SessionStore.get().getSession();
+        return this.execute(method, url, body,
+                session == null ? null : session.getAccessToken());
+    }
+
+    /** 带指定令牌执行；accessToken 为空时不带 Authorization。 */
+    private Response execute(String method, String url, JSONObject body, String accessToken)
+            throws IOException {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
@@ -404,10 +440,9 @@ public final class HttpLogisticsApi implements LogisticsApi {
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setRequestProperty("Accept", "application/json");
 
-            LoginResult session = SessionStore.get().getSession();
-            if (session != null && session.getAccessToken() != null) {
+            if (accessToken != null && !accessToken.isEmpty()) {
                 connection.setRequestProperty(AuthHeaders.AUTHORIZATION,
-                        AuthHeaders.BEARER_PREFIX + session.getAccessToken());
+                        AuthHeaders.BEARER_PREFIX + accessToken);
             }
 
             if (body != null) {
@@ -441,6 +476,18 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
     private <T> void deliver(ApiResult<T> result, ApiCallback<T> callback) {
         this.mainHandler.post(() -> callback.onResult(result));
+    }
+
+    private static StaffMe toStaffMe(JSONObject json) {
+        return new StaffMe(
+                json.optString("staffId", ""),
+                json.optString("staffNo", ""),
+                json.optString("staffName", ""),
+                json.optInt("staffRole", 0),
+                json.optString("siteId", ""),
+                json.optString("siteCode", ""),
+                json.optString("siteName", ""),
+                json.optInt("siteType", 0));
     }
 
     private static StaffApplyResult toStaffApply(JSONObject json) {

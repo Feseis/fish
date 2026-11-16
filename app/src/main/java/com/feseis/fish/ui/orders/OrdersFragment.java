@@ -14,10 +14,12 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.Waybill;
+import com.feseis.fish.ui.auth.LoginGate;
 
 import java.util.List;
 
@@ -32,6 +34,7 @@ public class OrdersFragment extends Fragment {
     private WaybillAdapter adapter;
     private RecyclerView recyclerView;
     private View emptyView;
+    private View guestView;
     private int nextPage = 1;
     private boolean loading;
     private boolean hasMore = true;
@@ -50,6 +53,8 @@ public class OrdersFragment extends Fragment {
         this.api = LogisticsApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_orders);
         this.emptyView = view.findViewById(R.id.empty_orders);
+        this.guestView = view.findViewById(R.id.layout_orders_guest);
+        view.findViewById(R.id.btn_orders_login).setOnClickListener(v -> LoginGate.start(this));
         this.adapter = new WaybillAdapter(this::openDetail);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
@@ -68,6 +73,17 @@ public class OrdersFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        this.renderSessionState();
+    }
+
+    private void renderSessionState() {
+        boolean guest = !SessionStore.get().isLoggedIn();
+        this.guestView.setVisibility(guest ? View.VISIBLE : View.GONE);
+        if (guest) {
+            this.recyclerView.setVisibility(View.GONE);
+            this.emptyView.setVisibility(View.GONE);
+            return;
+        }
         this.loadFirstPage();
     }
 
@@ -77,7 +93,7 @@ public class OrdersFragment extends Fragment {
     }
 
     private void loadFirstPage() {
-        if (this.loading) {
+        if (this.loading || !SessionStore.get().isLoggedIn()) {
             return;
         }
         this.hasMore = true;

@@ -20,12 +20,13 @@ public final class Waybill {
     private final double totalAmount;
     private final String remark;
     private final String createdAt;
+    private final String pickupCode;
 
     public Waybill(String waybillId, String waybillNo, int status, String statusName,
                    int payStatus, WaybillAddress sender, WaybillAddress receiver,
                    String itemName, double itemWeight, double declaredValue,
                    double freightAmount, double insuredFee, double totalAmount,
-                   String remark, String createdAt) {
+                   String remark, String createdAt, String pickupCode) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
         this.status = status;
@@ -41,6 +42,7 @@ public final class Waybill {
         this.totalAmount = totalAmount;
         this.remark = remark;
         this.createdAt = createdAt;
+        this.pickupCode = pickupCode;
     }
 
     public String getWaybillId() {
@@ -101,5 +103,9 @@ public final class Waybill {
 
     public String getCreatedAt() {
         return this.createdAt;
+    }
+
+    public String getPickupCode() {
+        return this.pickupCode;
     }
 }

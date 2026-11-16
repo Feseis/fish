@@ -21,11 +21,12 @@ import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.Waybill;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.textfield.TextInputEditText;
 
 import java.util.List;
 
 /**
- * 物流工作台：本网点待揽收列表，支持滚动分页与单条揽收。
+ * 物流工作台：本网点待揽收列表，只告知上门地址；揽收需输入运单号与发货码核验。
  */
 public class StaffPickupFragment extends Fragment {
 
@@ -56,7 +57,7 @@ public class StaffPickupFragment extends Fragment {
         this.api = LogisticsApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_staff_pickup);
         this.emptyView = view.findViewById(R.id.empty_staff_pickup);
-        this.adapter = new StaffPickupAdapter(this::confirmPickup);
+        this.adapter = new StaffPickupAdapter();
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
         this.recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -69,6 +70,8 @@ public class StaffPickupFragment extends Fragment {
                 }
             }
         });
+        view.findViewById(R.id.btn_staff_pickup_verify)
+                .setOnClickListener(v -> this.showVerifyDialog());
     }
 
     @Override
@@ -92,26 +95,37 @@ public class StaffPickupFragment extends Fragment {
                 && this.accountId.equals(session.getAccountId());
     }
 
-    private void confirmPickup(Waybill waybill) {
+    private void showVerifyDialog() {
+        View content = this.getLayoutInflater().inflate(R.layout.dialog_pickup_verify, null);
+        TextInputEditText waybillInput = content.findViewById(R.id.et_pickup_waybill_no);
+        TextInputEditText codeInput = content.findViewById(R.id.et_pickup_code);
         new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.staff_pickup_confirm_title)
-                .setMessage(getString(R.string.staff_pickup_confirm_message, waybill.getWaybillNo()))
+                .setTitle(R.string.staff_pickup_verify_title)
+                .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.staff_pickup_action,
-                        (dialog, which) -> this.doPickup(waybill))
+                .setPositiveButton(R.string.staff_pickup_verify_confirm,
+                        (dialog, which) -> this.verify(waybillInput, codeInput))
                 .show();
     }
 
-    private void doPickup(Waybill waybill) {
-        this.api.pickupWaybill(waybill.getWaybillId(), result -> {
+    private void verify(TextInputEditText waybillInput, TextInputEditText codeInput) {
+        String waybillNo = waybillInput.getText() == null
+                ? "" : waybillInput.getText().toString().trim();
+        String pickupCode = codeInput.getText() == null
+                ? "" : codeInput.getText().toString().trim();
+        if (waybillNo.isEmpty() || pickupCode.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.staff_pickup_verify_missing,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        this.api.verifyPickup(waybillNo, pickupCode, result -> {
             if (!this.isAdded() || !this.isSameAccount()) {
                 return;
             }
             if (result.isSuccess()) {
                 Toast.makeText(requireContext(), R.string.staff_pickup_success,
                         Toast.LENGTH_SHORT).show();
-                this.adapter.remove(waybill.getWaybillId());
-                this.renderEmpty();
+                this.loadFirstPage();
                 return;
             }
             Toast.makeText(requireContext(),

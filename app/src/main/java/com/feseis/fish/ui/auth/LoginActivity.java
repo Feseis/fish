@@ -12,6 +12,8 @@ import android.view.View;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -24,7 +26,7 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
-import com.feseis.fish.ui.main.HomeActivity;
+import com.feseis.fish.logistics.api.StaffRoleSync;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
@@ -78,6 +80,15 @@ public class LoginActivity extends AppCompatActivity {
     private boolean countdownRunning;
     private boolean addAccount;
 
+    /** 注册页成功后把结果接力给登录页的调用方。 */
+    private final ActivityResultLauncher<Intent> registerLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+                if (result.getResultCode() == RESULT_OK) {
+                    this.setResult(RESULT_OK);
+                    this.finish();
+                }
+            });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -90,13 +101,22 @@ public class LoginActivity extends AppCompatActivity {
         });
         this.authApi = AuthApiProvider.get();
         this.addAccount = this.getIntent().getBooleanExtra(EXTRA_ADD_ACCOUNT, false);
+        // 已有会话时不再展示登录表单（处理系统恢复出的旧登录页）
+        if (!this.addAccount && SessionStore.get().isLoggedIn()) {
+            this.setResult(RESULT_OK);
+            this.finish();
+            return;
+        }
         this.bindViews();
         this.setupModeSwitch();
         this.setupInputs();
         this.setupSendCode();
         this.setupLogin();
-        this.registerEntry.setOnClickListener(v ->
-                this.startActivity(new Intent(this, RegisterActivity.class)));
+        this.registerEntry.setOnClickListener(v -> {
+            Intent intent = new Intent(this, RegisterActivity.class);
+            intent.putExtra(EXTRA_ADD_ACCOUNT, this.addAccount);
+            this.registerLauncher.launch(intent);
+        });
         this.applyAddAccountMode();
     }
 
@@ -127,12 +147,11 @@ public class LoginActivity extends AppCompatActivity {
         });
     }
 
-    /** 添加账号：隐藏注册入口、预填手机号，避免创建新账号走错流程。 */
+    /** 添加账号：保留注册入口，注册成功只入列表、不切换当前账号。 */
     private void applyAddAccountMode() {
         if (!this.addAccount) {
             return;
         }
-        this.findViewById(R.id.layout_register_entry).setVisibility(View.GONE);
         String phone = this.getIntent().getStringExtra(EXTRA_PHONE);
         if (phone != null && !phone.isEmpty()) {
             this.phoneInput.setText(phone);
@@ -228,16 +247,16 @@ public class LoginActivity extends AppCompatActivity {
                     AccountStore.setLoginPhone(login.getAccountId(), phone);
                     if (this.addAccount) {
                         Toast.makeText(this, R.string.account_switch_add_success, Toast.LENGTH_SHORT).show();
+                        StaffRoleSync.refresh(this, login.getAccountId(), login.getAccessToken());
                         this.setResult(RESULT_OK);
                         this.finish();
                         return;
                     }
                     SessionStore.get().save(login);
                     AccountStore.activate(login.getAccountId());
+                    StaffRoleSync.refresh(this, login.getAccountId(), login.getAccessToken());
                     Toast.makeText(this, R.string.login_success, Toast.LENGTH_SHORT).show();
-                    Intent intent = new Intent(this, HomeActivity.class);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    this.startActivity(intent);
+                    this.setResult(RESULT_OK);
                     this.finish();
                 } else {
                     this.showAuthError(result.getError());

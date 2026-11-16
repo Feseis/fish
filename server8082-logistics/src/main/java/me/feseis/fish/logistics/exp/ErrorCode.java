@@ -14,6 +14,7 @@ public enum ErrorCode {
     WAYBILL_NOT_FOUND(HttpStatus.NOT_FOUND, "运单不存在"),
     WAYBILL_STATUS_INVALID(HttpStatus.CONFLICT, "运单当前状态不允许该操作"),
     PAYMENT_REQUIRED(HttpStatus.CONFLICT, "运单尚未支付"),
+    PICKUP_CODE_INVALID(HttpStatus.UNPROCESSABLE_ENTITY, "发货码不正确"),
     HANDOVER_NOT_FOUND(HttpStatus.NOT_FOUND, "交接单不存在"),
     HANDOVER_STATUS_INVALID(HttpStatus.CONFLICT, "交接单当前状态不允许该操作"),
     ROUTE_MISSING(HttpStatus.UNPROCESSABLE_ENTITY, "运单没有可用的下一跳线路"),

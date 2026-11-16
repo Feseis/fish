@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一待办入口之一）
 用途：认证服务未完成事项；接任务前读，完成即删。
-更新时间：2026-11-13
+更新时间：2026-11-16
 
 编号：`S-` 安全、`F-` 功能、`E-` 工程、`L-` 长期。
 
@@ -32,9 +32,6 @@
 
 - [ ] `F-07` 登录日志清理与查询：`auth_login_log` 只写不读，无归档、无后台查询接口。
 
-- [ ] `F-08` 用户资料读写接口：`GET /auth/profile`、`PUT /auth/profile`。
-      表 `auth_user_profile` 已建，注册时已插入空资料行；当前只缺读写接口。
-
 - [ ] `F-09` 内部接口鉴权：`/auth/internal/**` 目前无鉴权方案。
       候选：固定 `X-Internal-Token`、服务间签名、网络隔离，三项未选。
 
@@ -43,6 +40,10 @@
 
 - [ ] `F-11` 头像上传：`auth_user_profile.avatar_url` 列已存在且只存 URL；
       存储位置、大小限制、格式校验未定。
+
+- [ ] `F-12` 姓名变更同步：编辑 `real_name` 后写 `auth_outbox`（`event_type=1`），
+      由 logistics 消费更新 `logistics_staff.staff_name` 与 `staff_training.trainee_name`；
+      当前 `auth_outbox` 无生产者与消费者。
 
 ## C 工程与长期
 

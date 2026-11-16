@@ -163,6 +163,11 @@ public final class AccountStore {
         });
     }
 
+    /** 缓存物流岗位，供账号切换页直接展示，避免逐账号拉 staff/me。 */
+    public static synchronized void updateStaffRole(String accountId, int staffRole) {
+        update(accountId, account -> account.staffRole = staffRole);
+    }
+
     /** 退出登录时只移除指定账号，其他账号保留。 */
     public static synchronized void remove(String accountId) {
         if (prefs == null || accountId == null || accountId.isEmpty()) {
@@ -222,6 +227,7 @@ public final class AccountStore {
                 account.phone = json.optString("phone", "");
                 account.loginPhone = json.optString("loginPhone", "");
                 account.roles = roles(json.optJSONArray("roles"));
+                account.staffRole = json.optInt("staffRole", 0);
                 account.accessToken = json.optString("accessToken", "");
                 account.accessExpiresAt = json.optString("accessExpiresAt", "");
                 account.refreshToken = json.optString("refreshToken", "");
@@ -248,6 +254,7 @@ public final class AccountStore {
                 json.put("phone", account.phone);
                 json.put("loginPhone", account.loginPhone);
                 json.put("roles", new JSONArray(account.roles));
+                json.put("staffRole", account.staffRole);
                 json.put("accessToken", account.accessToken);
                 json.put("accessExpiresAt", account.accessExpiresAt);
                 json.put("refreshToken", account.refreshToken);
@@ -287,6 +294,7 @@ public final class AccountStore {
         private String accessExpiresAt;
         private String refreshToken;
         private long updatedAt;
+        private int staffRole;
         private boolean expired;
         private String expiredReason;
 
@@ -298,6 +306,7 @@ public final class AccountStore {
             this.accessToken = "";
             this.accessExpiresAt = "";
             this.refreshToken = "";
+            this.staffRole = 0;
             this.expiredReason = "";
         }
 
@@ -316,6 +325,11 @@ public final class AccountStore {
 
         public List<Integer> getRoles() {
             return Collections.unmodifiableList(this.roles);
+        }
+
+        /** 物流岗位：1快递员 2客服 3司机；0 表示未缓存。 */
+        public int getStaffRole() {
+            return this.staffRole;
         }
 
         public String getAccessToken() {

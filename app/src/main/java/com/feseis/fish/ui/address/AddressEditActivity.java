@@ -92,7 +92,7 @@ public class AddressEditActivity extends AppCompatActivity {
         this.api = LogisticsApiProvider.get(this);
         LoginResult session = SessionStore.get().getSession();
         if (session == null) {
-            Toast.makeText(this, R.string.address_error_unauthorized, Toast.LENGTH_SHORT).show();
+            com.feseis.fish.ui.auth.LoginGate.start(this);
             this.finish();
             return;
         }

@@ -7,6 +7,7 @@
     <color name="fish_bg_bottom">#FFF8FBFF</color>
     <color name="fish_text_primary">#FF17233D</color>
     <color name="fish_text_secondary">#FF6B7A91</color>
+    <color name="fish_text_muted">#FF9AA6B2</color>
     <color name="fish_card_stroke">#FFE5EDF8</color>
     <color name="fish_success">#FF18A058</color>
     <color name="fish_warning">#FFB76E00</color>

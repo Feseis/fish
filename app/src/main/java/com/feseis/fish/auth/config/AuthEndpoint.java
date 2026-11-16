@@ -7,7 +7,7 @@ import android.net.Uri;
 import java.util.regex.Pattern;
 
 /**
- * 认证服务地址。开发调试阶段由用户在首页手动填写 IP，端口固定为 8081。
+ * 认证服务地址。开发调试阶段由用户在「我的 → 设置 → 连接服务」填写 IP，端口固定为 8081。
  * 地址变化对每次请求即时生效。
  */
 public final class AuthEndpoint {

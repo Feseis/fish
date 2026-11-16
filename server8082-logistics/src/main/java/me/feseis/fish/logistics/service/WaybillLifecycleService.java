@@ -7,10 +7,13 @@ import me.feseis.fish.logistics.support.StaffGuard;
 import me.feseis.fish.logistics.support.WaybillStatusGuard;
 import me.feseis.fish.logistics.vo.waybill.WaybillDeliverReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillOperationRespVO;
+import me.feseis.fish.logistics.vo.waybill.WaybillPickupVerifyReqVO;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
+import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import org.springframework.stereotype.Service;
@@ -29,7 +32,9 @@ public class WaybillLifecycleService {
     private static final int STATUS_DELIVERED = 5;
 
     private static final int PAY_STATUS_PAID = 1;
-    private static final int PAY_STATUS_NOT_REQUIRED = 2;
+
+    private static final int STAFF_ROLE_COURIER = 1;
+    private static final int SITE_TYPE_BUSINESS = 1;
 
     private static final int OP_STAFF = 2;
     private static final int TRACE_PICKUP = 1;
@@ -39,19 +44,29 @@ public class WaybillLifecycleService {
 
     private final WaybillMapper waybillMapper;
     private final RoutingMapper routingMapper;
+    private final SiteMapper siteMapper;
     private final WaybillTraceService traceService;
     private final WaybillStatusGuard statusGuard;
     private final StaffGuard staffGuard;
 
     @Transactional
-    public WaybillOperationRespVO pickup(String accountId, String waybillId) {
+    public WaybillOperationRespVO verifyPickup(String accountId, WaybillPickupVerifyReqVO req) {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
-        WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
+        SiteOptionRow site = siteMapper.findById(staff.getLogisticsSiteId())
+                .orElseThrow(() -> BizException.of(ErrorCode.SITE_NOT_FOUND));
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持揽收");
+        }
+
+        WaybillRow waybill = waybillMapper.findByNoForUpdate(req.waybillNo().trim())
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_PENDING_PICKUP);
-        if (!Integer.valueOf(PAY_STATUS_PAID).equals(waybill.getPayStatus())
-                && !Integer.valueOf(PAY_STATUS_NOT_REQUIRED).equals(waybill.getPayStatus())) {
+        if (!Integer.valueOf(PAY_STATUS_PAID).equals(waybill.getPayStatus())) {
             throw BizException.of(ErrorCode.PAYMENT_REQUIRED, "该运单尚未支付，不能揽收");
+        }
+        if (waybill.getPickupCode() == null || !waybill.getPickupCode().equals(req.pickupCode().trim())) {
+            throw BizException.of(ErrorCode.PICKUP_CODE_INVALID);
         }
 
         String siteId = routingMapper.findCoveringSiteId(waybill.getSenderAdcode())
@@ -61,14 +76,14 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点");
         }
 
-        int updated = waybillMapper.markPicked(waybillId, siteId, LocalDateTime.now());
+        int updated = waybillMapper.markPicked(waybill.getWaybillId(), siteId, LocalDateTime.now());
         if (updated != 1) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
         }
-        traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
-                TRACE_PICKUP, STATUS_PICKED);
+        traceService.write(waybill.getWaybillId(), OP_STAFF, staff.getLogisticsStaffId(),
+                staff.getStaffName(), TRACE_PICKUP, STATUS_PICKED);
 
-        return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), STATUS_PICKED);
+        return new WaybillOperationRespVO(waybill.getWaybillId(), waybill.getWaybillNo(), STATUS_PICKED);
     }
 
     @Transactional

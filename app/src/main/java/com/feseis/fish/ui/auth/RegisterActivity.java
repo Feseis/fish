@@ -24,7 +24,7 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
-import com.feseis.fish.ui.main.HomeActivity;
+import com.feseis.fish.logistics.api.StaffRoleSync;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.snackbar.Snackbar;
@@ -73,6 +73,7 @@ public class RegisterActivity extends AppCompatActivity {
     private AuthApi authApi;
     private int remainingSeconds;
     private boolean countdownRunning;
+    private boolean addAccount;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -85,11 +86,18 @@ public class RegisterActivity extends AppCompatActivity {
             return insets;
         });
         this.authApi = AuthApiProvider.get();
+        this.addAccount = this.getIntent()
+                .getBooleanExtra(LoginActivity.EXTRA_ADD_ACCOUNT, false);
         this.bindViews();
         this.setupInputs();
         this.setupSendCode();
         this.setupRegister();
-        this.findViewById(R.id.tv_back_login).setOnClickListener(v -> this.finish());
+        this.findViewById(R.id.tv_back_login).setOnClickListener(v -> {
+            Intent intent = new Intent(this, LoginActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            this.startActivity(intent);
+            this.finish();
+        });
     }
 
     @Override
@@ -176,12 +184,13 @@ public class RegisterActivity extends AppCompatActivity {
                 if (result.isSuccess()) {
                     LoginResult login = result.getData();
                     AccountStore.setLoginPhone(login.getAccountId(), this.phone());
-                    SessionStore.get().save(login);
-                    AccountStore.activate(login.getAccountId());
+                    if (!this.addAccount) {
+                        SessionStore.get().save(login);
+                        AccountStore.activate(login.getAccountId());
+                        StaffRoleSync.refresh(this, login.getAccountId(), login.getAccessToken());
+                    }
                     Toast.makeText(this, R.string.register_success, Toast.LENGTH_SHORT).show();
-                    Intent intent = new Intent(this, HomeActivity.class);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                    this.startActivity(intent);
+                    this.setResult(RESULT_OK);
                     this.finish();
                 } else {
                     this.showAuthError(result.getError());

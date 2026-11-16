@@ -16,22 +16,27 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentManager;
 import androidx.fragment.app.FragmentTransaction;
 
+import com.feseis.fish.auth.api.TokenRefresher;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.AccountStore;
+import com.feseis.fish.auth.store.PersistentSessionStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.ui.home.HomeFragment;
-import com.feseis.fish.ui.launch.MainActivity;
 import com.feseis.fish.ui.orders.OrdersFragment;
 import com.feseis.fish.ui.profile.ProfileFragment;
 import com.feseis.fish.ui.staff.StaffPickupFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
 /**
- * 登录后的主容器：底部导航 + 三个页面。
- * 订单页暂为占位；我的页含「成为员工」入口。
+ * App 唯一入口：底部导航 + 首页/订单/物流/我的。
+ * 未登录时以访客态展示首页；存在本地会话时后台静默恢复。
  */
 public class HomeActivity extends AppCompatActivity {
+
+    /** 重建首页时保留当前 tab。 */
+    public static final String EXTRA_TAB = "extra_tab";
 
     private static final String TAG_HOME = "home";
     private static final String TAG_ORDERS = "orders";
@@ -40,6 +45,8 @@ public class HomeActivity extends AppCompatActivity {
 
     private BottomNavigationView bottomNav;
     private String displayedAccountId = "";
+    private boolean displayedLoggedIn;
+    private boolean resumed;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -75,33 +82,93 @@ public class HomeActivity extends AppCompatActivity {
         });
 
         if (savedInstanceState == null) {
-            this.bottomNav.setSelectedItemId(R.id.nav_home);
+            int tab = this.getIntent().getIntExtra(EXTRA_TAB, R.id.nav_home);
+            if (tab == R.id.nav_work && !this.canShowWorkTab()) {
+                tab = R.id.nav_home;
+            }
+            this.bottomNav.setSelectedItemId(tab);
         }
+
         LoginResult session = SessionStore.get().getSession();
+        this.displayedLoggedIn = session != null;
         this.displayedAccountId = session == null ? "" : session.getAccountId();
+
+        if (!this.displayedLoggedIn && this.hasRestorableSession()) {
+            this.restoreSessionSilently();
+        }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        this.resumed = true;
         LoginResult session = SessionStore.get().getSession();
-        if (session == null) {
-            Intent intent = new Intent(this, MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            this.startActivity(intent);
-            this.finish();
-            return;
-        }
-        // 切号页会停留在前台，返回首页时在这里按新账号重建，避免沿用旧账号页面
-        if (!this.displayedAccountId.isEmpty()
-                && !session.getAccountId().equals(this.displayedAccountId)) {
-            Intent intent = new Intent(this, HomeActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            this.startActivity(intent);
-            this.finish();
+        boolean loggedIn = session != null;
+        String accountId = session == null ? "" : session.getAccountId();
+        // 登录、退出、静默恢复、切号都会在这里统一重建首页
+        if (loggedIn != this.displayedLoggedIn
+                || !accountId.equals(this.displayedAccountId)) {
+            this.restartHome();
             return;
         }
         this.refreshStaffEntry();
+    }
+
+    @Override
+    protected void onPause() {
+        this.resumed = false;
+        super.onPause();
+    }
+
+    /** Profile 的“我的订单”等入口切 tab 使用。 */
+    public void selectTab(int itemId) {
+        if (this.bottomNav != null) {
+            this.bottomNav.setSelectedItemId(itemId);
+        }
+    }
+
+    private boolean hasRestorableSession() {
+        AccountStore.Account active = AccountStore.getActive();
+        if (active != null && active.isExpired()) {
+            return false;
+        }
+        if (PersistentSessionStore.hasSession()) {
+            return true;
+        }
+        return active != null && active.getRefreshToken() != null
+                && !active.getRefreshToken().isEmpty();
+    }
+
+    /** 有本地会话时后台恢复；失败保持访客，不阻塞首页展示。 */
+    private void restoreSessionSilently() {
+        TokenRefresher.restore(result -> {
+            if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            if (result == TokenRefresher.RESULT_OK
+                    && SessionStore.get().isLoggedIn() && this.resumed) {
+                this.restartHome();
+            }
+        });
+    }
+
+    private void restartHome() {
+        int tab = this.bottomNav == null
+                ? R.id.nav_home : this.bottomNav.getSelectedItemId();
+        if (tab == R.id.nav_work && !this.canShowWorkTab()) {
+            tab = R.id.nav_home;
+        }
+        Intent intent = new Intent(this, HomeActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        intent.putExtra(EXTRA_TAB, tab);
+        this.startActivity(intent);
+        this.finish();
+    }
+
+    /** 物流 tab 只对 auth 角色含 2 的账号开放；员工记录由 refreshStaffEntry 二次校验。 */
+    private boolean canShowWorkTab() {
+        LoginResult session = SessionStore.get().getSession();
+        return session != null && session.getRoles().contains(2);
     }
 
     /** auth 角色只做预筛，最终以 logistics 的员工记录为准。 */
@@ -122,6 +189,9 @@ public class HomeActivity extends AppCompatActivity {
                 return;
             }
             StaffMe me = result.isSuccess() ? result.getData() : null;
+            if (me != null) {
+                AccountStore.updateStaffRole(accountId, me.getStaffRole());
+            }
             this.setWorkEntryVisible(me != null
                     && me.getStaffRole() == 1 && me.getSiteType() == 1);
         });

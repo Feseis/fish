@@ -1,5 +1,6 @@
 package me.feseis.fish.logistics.service;
 
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,6 +19,7 @@ import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,6 +38,10 @@ public class WaybillService {
     private static final int PAY_STATUS_UNPAID = 0;
     private static final int PAY_STATUS_NOT_REQUIRED = 2;
     private static final int BIZ_TYPE_WAYBILL = 1;
+
+    private static final int PICKUP_CODE_BOUND = 1_000_000;
+    private static final int PICKUP_CODE_MAX_ATTEMPTS = 5;
+    private static final SecureRandom PICKUP_CODE_RANDOM = new SecureRandom();
 
     private final RoutingMapper routingMapper;
     private final WaybillMapper waybillMapper;
@@ -131,15 +137,28 @@ public class WaybillService {
                 saved.getCreatedAt());
     }
 
-    /** 支付成功回写：来源为 payment 的 outbox 投递，条件更新保证幂等。 */
+    /** 支付成功回写：来源为 payment 的 outbox 投递，条件更新保证幂等；首次成功时生成发货码。 */
+    @Transactional
     public void markPaid(String waybillId) {
-        waybillMapper.markPaid(waybillId);
+        if (waybillMapper.markPaid(waybillId) != 1) {
+            return;
+        }
+        for (int attempt = 0; attempt < PICKUP_CODE_MAX_ATTEMPTS; attempt++) {
+            String code = String.format("%06d", PICKUP_CODE_RANDOM.nextInt(PICKUP_CODE_BOUND));
+            try {
+                waybillMapper.updatePickupCode(waybillId, code);
+                return;
+            } catch (DuplicateKeyException ignored) {
+                // 6 位码撞车，重新生成
+            }
+        }
+        throw BizException.of(ErrorCode.INTERNAL, "发货码生成失败，请重试");
     }
 
     public WaybillDetailRespVO detail(String accountId, String waybillId) {
         WaybillRow row = waybillMapper.findOwned(waybillId, accountId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
-        return toDetail(row);
+        return toDetail(row, row.getPickupCode());
     }
 
     public List<WaybillDetailRespVO> list(String accountId, int page, int size) {
@@ -147,7 +166,7 @@ public class WaybillService {
         int safePage = Math.max(page, 1);
         return waybillMapper.listByAccount(accountId, (safePage - 1) * safeSize, safeSize)
                 .stream()
-                .map(WaybillService::toDetail)
+                .map(row -> toDetail(row, null))
                 .toList();
     }
 
@@ -170,7 +189,7 @@ public class WaybillService {
                 .toList();
     }
 
-    static WaybillDetailRespVO toDetail(WaybillRow row) {
+    static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
                 row.getWaybillNo(),
@@ -198,7 +217,8 @@ public class WaybillService {
                 row.getRemark(),
                 row.getPickedAt(),
                 row.getDeliveredAt(),
-                row.getCreatedAt());
+                row.getCreatedAt(),
+                pickupCode);
     }
 
     private static String statusName(Integer status) {

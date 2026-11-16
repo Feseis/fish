@@ -2,8 +2,11 @@ package com.feseis.fish.ui.orders;
 
 import com.feseis.fish.R;
 
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -18,6 +21,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
@@ -53,6 +57,8 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private TextView noView;
     private TextView statusView;
     private TextView payView;
+    private View pickupCodeRow;
+    private TextView pickupCodeView;
     private TextView senderView;
     private TextView senderContactView;
     private TextView receiverView;
@@ -87,6 +93,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
             return insets;
         });
 
+        if (!SessionStore.get().isLoggedIn()) {
+            com.feseis.fish.ui.auth.LoginGate.start(this);
+            this.finish();
+            return;
+        }
         this.api = LogisticsApiProvider.get(this);
         this.waybillId = this.getIntent().getStringExtra(EXTRA_WAYBILL_ID);
         this.bindViews();
@@ -103,6 +114,8 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.noView = this.findViewById(R.id.tv_detail_no);
         this.statusView = this.findViewById(R.id.tv_detail_status);
         this.payView = this.findViewById(R.id.tv_detail_pay);
+        this.pickupCodeRow = this.findViewById(R.id.row_detail_pickup_code);
+        this.pickupCodeView = this.findViewById(R.id.tv_detail_pickup_code);
         this.senderView = this.findViewById(R.id.tv_detail_sender);
         this.senderContactView = this.findViewById(R.id.tv_detail_sender_contact);
         this.receiverView = this.findViewById(R.id.tv_detail_receiver);
@@ -120,6 +133,26 @@ public class WaybillDetailActivity extends AppCompatActivity {
 
         this.payButton.setOnClickListener(v -> this.openPayment());
         this.cancelButton.setOnClickListener(v -> this.showCancelDialog());
+        this.noView.setOnClickListener(v -> this.copyToClipboard(
+                this.getString(R.string.waybill_detail_waybill_no),
+                this.waybill == null ? "" : this.waybill.getWaybillNo()));
+        this.pickupCodeView.setOnClickListener(v -> this.copyToClipboard(
+                this.getString(R.string.waybill_detail_pickup_code),
+                this.waybill == null ? "" : this.waybill.getPickupCode()));
+    }
+
+    private void copyToClipboard(String label, String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        ClipboardManager manager = (ClipboardManager) this.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (manager == null) {
+            return;
+        }
+        manager.setPrimaryClip(ClipData.newPlainText(label, text));
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Toast.makeText(this, R.string.waybill_detail_copy_success, Toast.LENGTH_SHORT).show();
+        }
     }
 
     @Override
@@ -156,6 +189,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.noView.setText(this.waybill.getWaybillNo());
         this.statusView.setText(this.waybill.getStatusName());
         this.payView.setText(WaybillUi.payText(this, this.waybill.getPayStatus()));
+
+        String pickupCode = this.waybill.getPickupCode();
+        boolean hasPickupCode = pickupCode != null && !pickupCode.isEmpty();
+        this.pickupCodeRow.setVisibility(hasPickupCode ? View.VISIBLE : View.GONE);
+        this.pickupCodeView.setText(hasPickupCode ? pickupCode : "");
 
         this.senderView.setText(this.waybill.getSender().fullAddress());
         this.senderContactView.setText(this.contactOf(this.waybill.getSender()));

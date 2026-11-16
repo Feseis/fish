@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-13
+更新时间：2026-11-16
 
 ## 1 身份与调用方式
 
@@ -35,7 +35,7 @@
 | `/logistics/waybill/{id}/exception` | POST | 已实现 | 标记异常，仅在职员工 |
 | `/logistics/waybill/{id}/exception/resolve` | POST | 已实现 | 解除异常，仅在职员工 |
 | `/logistics/waybill/{id}/trace` | GET | 已实现 | 轨迹列表，归属人或在职员工可见 |
-| `/logistics/waybill/{id}/pickup` | POST | 已实现 | 揽收，`1 → 2` |
+| `/logistics/waybill/pickup/verify` | POST | 已实现 | 核验揽收：运单号 + 6 位发货码，`1 → 2`；原 `/{id}/pickup` 已删除 |
 | `/logistics/waybill/{id}/deliver` | POST | 已实现 | 签收，`4 → 5`，支持他人代收 |
 | `/logistics/waybill/{id}/deliver/fail` | POST | 已实现 | 投递失败，状态不变 |
 | `/logistics/handover` | POST | 已实现 | 创建交接单（待发） |
@@ -193,7 +193,7 @@
 
 运单号规则 `FF + yyMMdd + 6 位日序号`，由数据库 `biz_seq` 表生成。
 
-`payMethod=1`（寄付）时，本事务内同步调 payment `POST /payment/internal/orders` 建支付单；调用失败整笔回滚，返回 502 `PAYMENT_UNAVAILABLE`。`payMethod=2`（到付）下单不建单，等运单进入 `4派送中` 再建。
+`payMethod=1`（寄付）时，本事务内同步调 payment `POST /payment/internal/orders` 建支付单；调用失败整笔回滚，返回 502 `PAYMENT_UNAVAILABLE`。`payMethod=2`（到付）下单不建单，等运单进入 `4派送中` 再建；到付当前暂不支持（App 入口未开放，见待办）。
 
 错误码：`DELIVERY_AREA_UNCOVERED` 422（寄件或收件 adcode 无营业网点覆盖）、`PRICE_RULE_MISSING` 422、`INSURANCE_LIMIT_EXCEEDED` 422。
 
@@ -204,6 +204,8 @@
 `GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表，按 `created_at` 倒序。`size` 上限 50。
 
 详情与列表共用 `WaybillDetailRespVO`，含 `status` / `statusName`（主状态名）与 `payStatus`（`0未支付 1已支付 2无需支付`）。
+
+`pickupCode`：6 位发货码，仅详情接口返回（仅运单归属人可见），列表与员工侧返回 `null`；未支付时为 `null`，支付成功后生成且不再变化。
 
 不属于当前账号或不存在返回 404 `WAYBILL_NOT_FOUND`。
 
@@ -253,9 +255,27 @@
 
 `actionId` 对应 `trace_action` 字典，`actionName` 由后端 join 返回。运单归属人或在职员工可见，否则 404。
 
-## 11 揽收与签收
+## 11 核验揽收与签收
 
-`POST /logistics/waybill/{id}/pickup`：`1 → 2`，写 `picked_at` 与 `current_site_id`（寄件 adcode 归属网点）；员工所属网点必须与之一致，否则 403。
+`POST /logistics/waybill/pickup/verify`，需员工 `Authorization: Bearer`。
+
+```json
+{"waybillNo":"FF251116000001","pickupCode":"042817"}
+```
+
+处理规则（单事务、按运单行加锁）：
+
+1. 调用者必须是在职、`staffRole=1` 且所属网点 `siteType=1`，否则 403 `STAFF_FORBIDDEN`。
+2. 按 `waybillNo` 查运单，不存在返回 404 `WAYBILL_NOT_FOUND`。
+3. 状态必须为 `1待揽收`，否则 409 `WAYBILL_STATUS_INVALID`。
+4. `pay_status` 必须为 `1已支付`，否则 409 `PAYMENT_REQUIRED`。
+5. `pickupCode` 必须与运单发货码一致，否则 422 `PICKUP_CODE_INVALID`。
+6. 寄件 adcode 归属网点必须等于员工所属网点，否则 403 `STAFF_FORBIDDEN`。
+7. 通过后 `1 → 2`，写 `picked_at` 与 `current_site_id`，轨迹动作码 1。
+
+返回 `{"waybillId":"...","waybillNo":"FF...","status":2}`。
+
+发货码由支付成功回写时生成：6 位数字、一单一码、不变化、不过期；重复支付回调不换码。
 
 `POST /logistics/waybill/{id}/deliver`
 
@@ -406,7 +426,7 @@ POST /logistics/handover/{id}/load
 - 只对 `staffRole=1` 且 `siteType=1` 的在职员工开放。
 - 按员工所属营业网点过滤：`waybill.sender_adcode` 经 `logistics_site_area` 映射到网点。
 - 只返回 `status=1待揽收` 且 `pay_status IN (1已支付, 2无需支付)` 的运单，按创建时间升序。
-- 响应结构与 `GET /logistics/waybill` 列表一致。
+- 响应结构与 `GET /logistics/waybill` 列表一致；`pickupCode` 恒为 `null`。App 列表只展示上门地址，不展示运单号。
 - 非营业网点快递员返回 403 `STAFF_FORBIDDEN`。
 
 ## 15 内部支付回写
@@ -419,7 +439,9 @@ POST /logistics/handover/{id}/load
 
 `UPDATE waybill SET pay_status = 1 WHERE waybill_id = ? AND pay_status = 0`，条件更新保证重复投递只生效一次。到付运单 `pay_status=2` 不受影响。
 
-揽收接口对 `pay_status=0` 的运单返回 409 `PAYMENT_REQUIRED`。
+首次回写成功时同事务生成 6 位 `pickup_code`；重复投递不覆盖已有码。
+
+核验揽收接口对 `pay_status=0` 的运单返回 409 `PAYMENT_REQUIRED`。
 
 ## 16 物品类别字典
 

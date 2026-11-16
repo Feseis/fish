@@ -8,7 +8,9 @@ import com.feseis.fish.core.api.ApiResult;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.HealthResult;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.model.ProfileDraft;
 import com.feseis.fish.auth.model.RefreshResult;
+import com.feseis.fish.auth.model.UserProfile;
 import com.feseis.fish.auth.model.VerifyResult;
 
 import java.text.SimpleDateFormat;
@@ -163,6 +165,29 @@ public final class MockAuthApi implements AuthApi {
         }
         this.reply(ApiResult.success(new VerifyResult(MOCK_SESSION_ID, this.current.getAccountId(),
                 this.current.getRoles())), callback);
+    }
+
+    @Override
+    public void getProfile(ApiCallback<UserProfile> callback) {
+        if (this.current == null) {
+            this.reply(MockAuthApi.<UserProfile>failure(AuthError.TOKEN_EXPIRED, "登录已失效"), callback);
+            return;
+        }
+        this.reply(ApiResult.success(new UserProfile(
+                this.current.getAccountId(), this.current.getPhone(),
+                "测试用户", "飞鱼用户", "", 0, "", "")), callback);
+    }
+
+    @Override
+    public void updateProfile(ProfileDraft draft, ApiCallback<UserProfile> callback) {
+        if (this.current == null) {
+            this.reply(MockAuthApi.<UserProfile>failure(AuthError.TOKEN_EXPIRED, "登录已失效"), callback);
+            return;
+        }
+        this.reply(ApiResult.success(new UserProfile(
+                this.current.getAccountId(), this.current.getPhone(),
+                draft.getRealName(), draft.getNickname(), "", draft.getGender(),
+                draft.getBirthday(), draft.getEmail())), callback);
     }
 
     @Override

@@ -25,16 +25,7 @@
             android:name="com.amap.api.v2.apikey"
             android:value="${amapKey}" />
 
-        <activity
-            android:name=".ui.launch.MainActivity"
-            android:exported="true"
-            android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
 
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
         <activity
             android:name=".ui.auth.LoginActivity"
             android:exported="false"
@@ -49,8 +40,14 @@
             android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".ui.main.HomeActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".ui.staff.StaffApplyActivity"
             android:exported="false"
@@ -82,8 +79,15 @@
             android:name=".ui.settings.SettingsActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.settings.AccountProfileActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.settings.AccountSwitchActivity"
             android:exported="false" />
+        <activity
+            android:name=".ui.settings.ConnectServiceActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 
 </manifest>

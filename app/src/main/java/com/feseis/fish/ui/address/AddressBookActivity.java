@@ -27,6 +27,7 @@ import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.store.DefaultAddressStore;
+import com.feseis.fish.ui.auth.LoginGate;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 
@@ -78,7 +79,7 @@ public class AddressBookActivity extends AppCompatActivity implements AddressAda
         this.api = LogisticsApiProvider.get(this);
         LoginResult session = SessionStore.get().getSession();
         if (session == null) {
-            Toast.makeText(this, R.string.address_error_unauthorized, Toast.LENGTH_SHORT).show();
+            LoginGate.start(this);
             this.finish();
             return;
         }

@@ -71,7 +71,8 @@ public final class HttpPaymentApi implements PaymentApi {
         String host = AuthEndpoint.host(this.context);
         if (host.isEmpty()) {
             this.mainHandler.post(() -> callback.onResult(ApiResult.<T>failure(
-                    new AuthError(AuthError.ENDPOINT_MISSING, "请先填写服务地址"))));
+                    new AuthError(AuthError.ENDPOINT_MISSING,
+                            AuthError.ENDPOINT_MISSING_MESSAGE))));
             return;
         }
         String base = "http://" + host + ":" + PAYMENT_PORT;

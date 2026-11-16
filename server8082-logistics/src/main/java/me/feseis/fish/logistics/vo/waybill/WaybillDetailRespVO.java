@@ -25,7 +25,8 @@ public record WaybillDetailRespVO(
         String remark,
         LocalDateTime pickedAt,
         LocalDateTime deliveredAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        String pickupCode
 ) {
 
     public record AddressView(

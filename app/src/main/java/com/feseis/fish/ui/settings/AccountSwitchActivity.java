@@ -20,6 +20,7 @@ import com.feseis.fish.auth.api.TokenRefresher;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.logistics.api.StaffRoleSync;
 import com.feseis.fish.logistics.store.ShipmentDraftStore;
 import com.feseis.fish.ui.auth.LoginActivity;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
@@ -143,6 +144,7 @@ public class AccountSwitchActivity extends AppCompatActivity implements AccountA
                 target.getRoles(), target.getAccessToken(), target.getAccessExpiresAt()));
         ShipmentDraftStore.get().clear();
         this.loadAccounts();
+        StaffRoleSync.refresh(this, accountId, target.getAccessToken(), this::loadAccounts);
         Toast.makeText(this, R.string.account_switch_success, Toast.LENGTH_SHORT).show();
     }
 

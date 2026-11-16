@@ -31,10 +31,12 @@ import com.amap.api.maps.LocationSource;
 import com.amap.api.maps.TextureMapView;
 import com.amap.api.maps.model.LatLng;
 import com.amap.api.maps.model.MyLocationStyle;
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.store.ShipmentDraftStore;
 import com.feseis.fish.ui.address.AddressBookActivity;
 import com.feseis.fish.ui.address.AddressEntryActivity;
+import com.feseis.fish.ui.auth.LoginGate;
 import com.feseis.fish.ui.order.OrderCreateActivity;
 
 /**
@@ -141,34 +143,65 @@ public class HomeFragment extends Fragment implements LocationSource, AMapLocati
         this.receiverContactView = view.findViewById(R.id.tv_home_receiver_contact);
         this.shipmentButton = view.findViewById(R.id.btn_home_shipment);
 
-        view.findViewById(R.id.row_home_sender).setOnClickListener(v ->
-                this.startActivity(AddressEntryActivity.newIntent(
-                        requireContext(), AddressBookActivity.TARGET_SENDER)));
-        view.findViewById(R.id.row_home_receiver).setOnClickListener(v ->
-                this.startActivity(AddressEntryActivity.newIntent(
-                        requireContext(), AddressBookActivity.TARGET_RECEIVER)));
-        view.findViewById(R.id.tv_home_sender_book).setOnClickListener(v ->
-                this.addressPickerLauncher.launch(AddressBookActivity.newPickIntent(
-                        requireContext(), AddressBookActivity.TARGET_SENDER)));
-        view.findViewById(R.id.tv_home_receiver_book).setOnClickListener(v ->
-                this.addressPickerLauncher.launch(AddressBookActivity.newPickIntent(
-                        requireContext(), AddressBookActivity.TARGET_RECEIVER)));
+        view.findViewById(R.id.row_home_sender).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.startActivity(AddressEntryActivity.newIntent(
+                    requireContext(), AddressBookActivity.TARGET_SENDER));
+        });
+        view.findViewById(R.id.row_home_receiver).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.startActivity(AddressEntryActivity.newIntent(
+                    requireContext(), AddressBookActivity.TARGET_RECEIVER));
+        });
+        view.findViewById(R.id.tv_home_sender_book).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.addressPickerLauncher.launch(AddressBookActivity.newPickIntent(
+                    requireContext(), AddressBookActivity.TARGET_SENDER));
+        });
+        view.findViewById(R.id.tv_home_receiver_book).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.addressPickerLauncher.launch(AddressBookActivity.newPickIntent(
+                    requireContext(), AddressBookActivity.TARGET_RECEIVER));
+        });
         view.findViewById(R.id.btn_home_swap).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
             this.draft.swap();
             this.renderAddresses();
         });
-        this.shipmentButton.setOnClickListener(v ->
-                this.startActivity(new Intent(requireContext(), OrderCreateActivity.class)));
+        this.shipmentButton.setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.startActivity(new Intent(requireContext(), OrderCreateActivity.class));
+        });
 
         this.renderAddresses();
     }
 
     private void renderAddresses() {
+        boolean guest = !SessionStore.get().isLoggedIn();
         this.renderRow(this.senderAddressView, this.senderContactView,
-                this.draft.getSender(), R.string.home_pickup_hint);
+                guest ? null : this.draft.getSender(), R.string.home_pickup_hint);
         this.renderRow(this.receiverAddressView, this.receiverContactView,
-                this.draft.getReceiver(), R.string.home_delivery_hint);
-        this.shipmentButton.setVisibility(this.draft.isComplete() ? View.VISIBLE : View.GONE);
+                guest ? null : this.draft.getReceiver(), R.string.home_delivery_hint);
+        this.shipmentButton.setVisibility(guest || !this.draft.isComplete()
+                ? View.GONE : View.VISIBLE);
     }
 
     private void renderRow(TextView addressView, TextView contactView,

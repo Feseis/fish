@@ -10,7 +10,9 @@ import com.feseis.fish.core.api.ApiResult;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.HealthResult;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.model.ProfileDraft;
 import com.feseis.fish.auth.model.RefreshResult;
+import com.feseis.fish.auth.model.UserProfile;
 import com.feseis.fish.auth.model.VerifyResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.PersistentSessionStore;
@@ -113,6 +115,7 @@ public final class HttpAuthApi implements AuthApi {
                     AccountStore.remove(AccountStore.getActiveId());
                     SessionStore.get().clear();
                     PersistentSessionStore.clear();
+                    TokenRefresher.resetReuseWindow();
                     callback.onResult(result);
                 });
     }
@@ -137,6 +140,30 @@ public final class HttpAuthApi implements AuthApi {
     }
 
     @Override
+    public void getProfile(ApiCallback<UserProfile> callback) {
+        this.call("GET", "/auth/profile", null, true, false,
+                HttpAuthApi::toUserProfile, callback);
+    }
+
+    @Override
+    public void updateProfile(ProfileDraft draft, ApiCallback<UserProfile> callback) {
+        JSONObject body = new JSONObject();
+        put(body, "realName", emptyToNull(draft.getRealName()));
+        put(body, "nickname", emptyToNull(draft.getNickname()));
+        put(body, "birthday", emptyToNull(draft.getBirthday()));
+        put(body, "email", emptyToNull(draft.getEmail()));
+        try {
+            if (draft.getGender() > 0) {
+                body.put("gender", draft.getGender());
+            }
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        this.call("PUT", "/auth/profile", body, true, false,
+                HttpAuthApi::toUserProfile, callback);
+    }
+
+    @Override
     public void checkHealth(ApiCallback<HealthResult> callback) {
         // 依赖未就绪时后端返回 503 但响应体仍是 HealthStatus，需要照常解析。
         this.call("GET", "/auth/health", null, false, true, json -> new HealthResult(
@@ -149,7 +176,8 @@ public final class HttpAuthApi implements AuthApi {
         String base = AuthEndpoint.get(this.context);
         if (base.isEmpty()) {
             this.mainHandler.post(() -> callback.onResult(ApiResult.failure(
-                    new AuthError(AuthError.ENDPOINT_MISSING, "请先在首页填写认证服务地址"))));
+                    new AuthError(AuthError.ENDPOINT_MISSING,
+                            AuthError.ENDPOINT_MISSING_MESSAGE))));
             return;
         }
         this.executor.execute(() -> {
@@ -329,6 +357,23 @@ public final class HttpAuthApi implements AuthApi {
             }
             return out.toString(StandardCharsets.UTF_8.name());
         }
+    }
+
+    /** 空串按清空处理，避免空日期与空邮箱触发服务端格式校验。 */
+    private static String emptyToNull(String value) {
+        return value == null || value.trim().isEmpty() ? null : value;
+    }
+
+    private static UserProfile toUserProfile(JSONObject json) {
+        return new UserProfile(
+                json.optString("accountId", ""),
+                json.optString("phone", ""),
+                json.optString("realName", ""),
+                json.optString("nickname", ""),
+                json.optString("avatarUrl", ""),
+                json.optInt("gender", 0),
+                json.optString("birthday", ""),
+                json.optString("email", ""));
     }
 
     private static void put(JSONObject body, String key, String value) {

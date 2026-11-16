@@ -181,11 +181,14 @@
     <string name="orders_load_failed">加载失败：%1$s</string>
     <string name="staff_pickup_empty">暂无待揽收</string>
     <string name="staff_pickup_load_failed">加载失败：%1$s</string>
-    <string name="staff_pickup_action">揽收</string>
-    <string name="staff_pickup_confirm_title">确认揽收</string>
-    <string name="staff_pickup_confirm_message">确认揽收运单 %1$s？</string>
+    <string name="staff_pickup_action">核验揽收</string>
+    <string name="staff_pickup_verify_title">核验揽收</string>
+    <string name="staff_pickup_verify_confirm">核验</string>
+    <string name="staff_pickup_verify_waybill_hint">运单号</string>
+    <string name="staff_pickup_verify_code_hint">发货码（6 位数字）</string>
+    <string name="staff_pickup_verify_missing">请填写运单号与发货码</string>
     <string name="staff_pickup_success">揽收成功</string>
-    <string name="staff_pickup_failed">揽收失败：%1$s</string>
+    <string name="staff_pickup_failed">核验失败：%1$s</string>
     <string name="waybill_pay_pending">待支付</string>
     <string name="waybill_pay_paid">已支付</string>
     <string name="waybill_pay_not_required">无需支付</string>
@@ -209,6 +212,9 @@
     <string name="waybill_detail_declared_format">申报价值 %1$s</string>
     <string name="waybill_detail_remark_format">备注：%1$s</string>
     <string name="waybill_detail_no_remark">无备注</string>
+    <string name="waybill_detail_pickup_code">发货码</string>
+    <string name="waybill_detail_waybill_no">运单号</string>
+    <string name="waybill_detail_copy_success">已复制</string>
     <string name="waybill_detail_load_failed">加载失败：%1$s</string>
     <string name="waybill_trace_dot">●</string>
 
@@ -236,6 +242,30 @@
 
     <string name="settings_title">设置</string>
     <string name="settings_account_profile">账号资料</string>
+    <string name="profile_phone_label">手机号</string>
+    <string name="profile_field_nickname">昵称</string>
+    <string name="profile_field_real_name">真实姓名</string>
+    <string name="profile_field_gender">性别</string>
+    <string name="profile_field_birthday">生日</string>
+    <string name="profile_field_email">邮箱</string>
+    <string name="profile_empty_value">未填写</string>
+    <string name="profile_gender_male">男</string>
+    <string name="profile_gender_female">女</string>
+    <string name="profile_readonly_note">手机号与头像暂不支持修改</string>
+    <string name="profile_load_failed">加载失败，点击重试</string>
+    <string name="profile_action_edit">编辑</string>
+    <string name="profile_action_save">保存</string>
+    <string name="profile_action_saving">保存中…</string>
+    <string name="profile_action_cancel">取消</string>
+    <string name="profile_gender_unset">未填写</string>
+    <string name="profile_birthday_clear">清除</string>
+    <string name="profile_birthday_future">生日不能晚于今天</string>
+    <string name="profile_input_too_long">不能超过 32 个字符</string>
+    <string name="profile_email_too_long">邮箱不得超过 64 个字符</string>
+    <string name="profile_email_invalid">邮箱格式不正确</string>
+    <string name="profile_save_success">已保存</string>
+    <string name="profile_save_failed">保存失败：%1$s</string>
+    <string name="profile_edit_note">真实姓名用于员工入职；修改后物流员工档案暂不同步。</string>
     <string name="settings_switch_account">账号切换</string>
     <string name="settings_logout">退出登录</string>
     <string name="settings_coming_soon">暂未开放</string>
@@ -253,5 +283,18 @@
     <string name="account_switch_success">已切换账号</string>
     <string name="account_switch_ack">知道了</string>
     <string name="account_frozen">账号已冻结，请联系管理员</string>
+    <string name="occupation_normal">普通</string>
+    <string name="occupation_staff">物流人员</string>
+    <string name="occupation_courier">快递员</string>
+    <string name="occupation_service">客服</string>
+    <string name="occupation_driver">司机</string>
     <string name="account_closed">账号已注销</string>
+
+    <string name="settings_connect_service">连接服务</string>
+    <string name="connect_service_title">连接服务</string>
+    <string name="connect_service_note">端口固定 8081；手机与电脑需在同一局域网。</string>
+    <string name="profile_guest">未登录</string>
+    <string name="profile_guest_hint">点击注册</string>
+    <string name="orders_guest">登录后查看订单</string>
+    <string name="orders_go_login">去登录</string>
 </resources>

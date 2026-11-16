@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-13
+更新时间：2026-11-16
 
 ## 1 身份与调用方式
 
@@ -35,6 +35,8 @@
 | `/auth/internal/accounts` | POST | 已实现 | 内部接口：建账号（演示初始化），不校验验证码，幂等 |
 | `/auth/internal/roles/grant` | POST | 已实现 | 内部接口：授予角色，幂等；入职流程同步调用 |
 | `/auth/verify` | POST | 已实现 | 对外接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`；供 App 使用 |
+| `/auth/profile` | GET | 已实现 | 当前账号资料，手机号脱敏；账号由 access token 换取 |
+| `/auth/profile` | PUT | 已实现 | 全量更新当前账号资料；空字段表示清空 |
 
 `/auth/internal/verify` 与 `/auth/verify` 入参相同，令牌放在 `Authorization: Bearer <accessToken>`，与 `/auth/logout` 一致；
 两者分开是为了让内部响应与对外响应各自演进。令牌无效或已登出返回 401 `TOKEN_EXPIRED`。该校验只读 Redis 与角色表，
@@ -73,6 +75,59 @@
 - access 无效、会话非活跃、账号冻结/注销、密码版本不一致：按现有错误码返回 401/403。
 - 会话过期定时任务在 refresh 过期后保留一个 access 有效期（24h）的宽限期才落 `4 过期`，保证自动续期窗口存在。
 - 响应仍统一带 `Cache-Control: no-store`。
+
+### 2.3 账号资料
+
+`GET /auth/profile`，需 `Authorization: Bearer <accessToken>`；不接受客户端传 `accountId`。
+
+成功返回 200：
+
+```json
+{
+  "accountId": "e80dcf76-1f68-4731-8c13-78b0c0d1dbdf",
+  "phone": "158****0028",
+  "realName": "杨浚铠",
+  "nickname": null,
+  "avatarUrl": null,
+  "gender": 1,
+  "birthday": "1999-01-01",
+  "email": null
+}
+```
+
+| 字段 | 说明 |
+| --- | --- |
+| `phone` | 已脱敏，只读 |
+| `realName` | `auth_user_profile.real_name`，权威姓名；申请员工前必须补齐 |
+| `nickname` | App 展示用昵称，可为空 |
+| `avatarUrl` | 头像地址，当前无上传能力，只存 URL |
+| `gender` | 1男 2女；`null` 未填写 |
+| `birthday` | `yyyy-MM-dd`；`null` 未填写 |
+| `email` | 邮箱，只记录不验证 |
+
+资料行缺失时按空字段返回，不返回 404。令牌无效或未携带返回 401 `TOKEN_EXPIRED`；账号不存在返回 404 `ACCOUNT_NOT_FOUND`。
+
+`PUT /auth/profile`，请求体：
+
+```json
+{
+  "realName": "杨浚铠",
+  "nickname": "小鱼",
+  "gender": 1,
+  "birthday": "1999-01-01",
+  "email": "fish@example.com"
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `realName` | 否 | ≤32；空表示清空 |
+| `nickname` | 否 | ≤32；空表示清空 |
+| `gender` | 否 | 1男 2女；`null`/缺省表示未填写 |
+| `birthday` | 否 | `yyyy-MM-dd`；`null`/缺省表示清空；不得晚于今天 |
+| `email` | 否 | ≤64，格式校验；空表示清空 |
+
+全量覆盖：缺省或空串按清空处理。手机号与头像不在入参。成功返回 200 与更新后的资料（结构同 GET）；参数不合法返回 400 `INVALID_PARAM`；未带令牌或失效返回 401 `TOKEN_EXPIRED`。真实姓名只写 auth，跨服务同步见待办 `F-12`。
 
 ## 3 响应约定
 

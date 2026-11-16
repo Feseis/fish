@@ -61,11 +61,14 @@ public interface LogisticsApi {
     /** 当前账号的在职员工信息；无员工记录时返回 STAFF_FORBIDDEN。 */
     void getStaffMe(ApiCallback<StaffMe> callback);
 
+    /** 按指定账号的 access 查询员工信息，不依赖当前会话。 */
+    void getStaffMe(String accessToken, ApiCallback<StaffMe> callback);
+
     /** 本网点待揽收列表，按创建时间升序。 */
     void listPickupWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
 
-    /** 揽收运单。 */
-    void pickupWaybill(String waybillId, ApiCallback<Void> callback);
+    /** 核验揽收：运单号 + 用户发货码。 */
+    void verifyPickup(String waybillNo, String pickupCode, ApiCallback<Void> callback);
 
     /** 取消原因字典，公开接口。 */
     void listCancelReasons(ApiCallback<List<CancelReason>> callback);

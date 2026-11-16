@@ -17,6 +17,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
@@ -88,6 +89,11 @@ public class OrderCreateActivity extends AppCompatActivity {
             return insets;
         });
 
+        if (!SessionStore.get().isLoggedIn()) {
+            com.feseis.fish.ui.auth.LoginGate.start(this);
+            this.finish();
+            return;
+        }
         this.api = LogisticsApiProvider.get(this);
         ShipmentDraftStore draft = ShipmentDraftStore.get();
         this.sender = draft.getSender();

@@ -21,6 +21,9 @@ public final class AuthError {
     public static final String INTERNAL = "INTERNAL";
     public static final String NETWORK = "NETWORK";
     public static final String ENDPOINT_MISSING = "ENDPOINT_MISSING";
+    /** 未配置服务地址时的统一提示，指向「设置 → 连接服务」。 */
+    public static final String ENDPOINT_MISSING_MESSAGE =
+            "请先在「设置 → 连接服务」配置认证服务地址";
 
     private final String code;
     private final String message;

@@ -52,6 +52,11 @@ public class StaffApplyActivity extends AppCompatActivity {
             return insets;
         });
 
+        if (!SessionStore.get().isLoggedIn()) {
+            com.feseis.fish.ui.auth.LoginGate.start(this);
+            this.finish();
+            return;
+        }
         this.voucherLayout = this.findViewById(R.id.til_staff_voucher);
         this.voucherInput = this.findViewById(R.id.et_staff_voucher);
         this.remarkInput = this.findViewById(R.id.et_staff_remark);
@@ -90,6 +95,10 @@ public class StaffApplyActivity extends AppCompatActivity {
                 if (SessionStore.get().getSession() != null) {
                     PersistentSessionStore.saveRoles(SessionStore.get().getSession().getRoles());
                     AccountStore.syncFromSession(SessionStore.get().getSession());
+                    if (data != null) {
+                        AccountStore.updateStaffRole(SessionStore.get().getSession().getAccountId(),
+                                data.getStaffRole());
+                    }
                 }
                 Toast.makeText(this,
                         this.getString(R.string.staff_apply_success_format,

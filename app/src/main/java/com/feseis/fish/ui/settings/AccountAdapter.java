@@ -1,6 +1,11 @@
 package com.feseis.fish.ui.settings;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -8,6 +13,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.R;
@@ -80,13 +86,46 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         int color = AVATAR_COLORS[(account.getAccountId().hashCode() & 0x7fffffff)
                 % AVATAR_COLORS.length];
         accountHolder.avatar.setBackgroundTintList(ColorStateList.valueOf(color));
-        accountHolder.phone.setText(account.getPhone());
+        accountHolder.phone.setText(phoneWithOccupation(accountHolder.phone.getContext(), account));
         accountHolder.status.setText(statusText(account));
         accountHolder.status.setVisibility(account.isExpired() ? View.VISIBLE : View.GONE);
         accountHolder.check.setVisibility(account.getAccountId().equals(this.activeId)
                 ? View.VISIBLE : View.GONE);
         holder.itemView.setAlpha(account.isExpired() ? 0.55f : 1f);
         holder.itemView.setOnClickListener(v -> this.listener.onAccountClick(account));
+    }
+
+    /** 手机号后追加淡灰色小号职业标签。 */
+    private static CharSequence phoneWithOccupation(Context context, AccountStore.Account account) {
+        String phone = account.getPhone() == null ? "" : account.getPhone();
+        String occupation = occupationLabel(context, account);
+        SpannableStringBuilder builder = new SpannableStringBuilder(phone)
+                .append("  ")
+                .append(occupation);
+        int start = phone.length();
+        int end = builder.length();
+        builder.setSpan(new RelativeSizeSpan(0.75f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        builder.setSpan(new ForegroundColorSpan(
+                        ContextCompat.getColor(context, R.color.fish_text_muted)),
+                start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return builder;
+    }
+
+    /** auth 角色不含物流员工显示普通；含 2 时按本地缓存的具体岗位显示。 */
+    private static String occupationLabel(Context context, AccountStore.Account account) {
+        if (!account.getRoles().contains(2)) {
+            return context.getString(R.string.occupation_normal);
+        }
+        switch (account.getStaffRole()) {
+            case 1:
+                return context.getString(R.string.occupation_courier);
+            case 2:
+                return context.getString(R.string.occupation_service);
+            case 3:
+                return context.getString(R.string.occupation_driver);
+            default:
+                return context.getString(R.string.occupation_staff);
+        }
     }
 
     /** 失效原因文案：过期、冻结、注销分别提示。 */
