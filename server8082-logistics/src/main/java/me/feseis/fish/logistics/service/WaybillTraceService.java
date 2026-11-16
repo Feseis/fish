@@ -23,6 +23,18 @@ public class WaybillTraceService {
                       String operatorName,
                       int traceActionId,
                       int statusAfter) {
+        write(waybillId, operatorType, operatorId, operatorName,
+                traceActionId, statusAfter, null, LocalDateTime.now());
+    }
+
+    public void write(String waybillId,
+                      int operatorType,
+                      String operatorId,
+                      String operatorName,
+                      int traceActionId,
+                      int statusAfter,
+                      String logisticsSiteId,
+                      LocalDateTime occurredAt) {
         WaybillTraceRow row = new WaybillTraceRow();
         row.setWaybillId(waybillId);
         row.setOperatorType(operatorType);
@@ -30,7 +42,8 @@ public class WaybillTraceService {
         row.setOperatorName(operatorName);
         row.setTraceActionId(traceActionId);
         row.setStatusAfter(statusAfter);
-        row.setOccurredAt(LocalDateTime.now());
+        row.setLogisticsSiteId(logisticsSiteId);
+        row.setOccurredAt(occurredAt == null ? LocalDateTime.now() : occurredAt);
         waybillTraceMapper.insert(row);
     }
 

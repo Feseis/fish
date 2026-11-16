@@ -1,0 +1,63 @@
+package me.feseis.fish.logistics.service;
+
+import java.time.LocalDateTime;
+
+import lombok.RequiredArgsConstructor;
+import me.feseis.fish.logistics.exp.BizException;
+import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
+import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import me.feseis.fish.logistics.vo.waybill.WaybillInboundRespVO;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * 单票入站事务。独立 Bean + REQUIRES_NEW，保证一票失败不拖累同批其他票。
+ */
+@Service
+@RequiredArgsConstructor
+public class WaybillInboundTxService {
+
+    private static final int STATUS_PICKED = 2;
+    private static final int STATUS_IN_TRANSIT = 3;
+    private static final int STATUS_INBOUND = 10;
+
+    private static final int OP_SYSTEM = 1;
+    private static final int TRACE_INBOUND = 14;
+
+    private final WaybillMapper waybillMapper;
+    private final WaybillTraceService traceService;
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public WaybillInboundRespVO.Accepted inboundOne(SiteOptionRow site,
+                                                     String waybillNo,
+                                                     LocalDateTime occurredAt) {
+        WaybillRow waybill = waybillMapper.findByNoForUpdate(waybillNo)
+                .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+        if (waybill.getCurrentSiteId() == null) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单尚未揽收");
+        }
+        if (!waybill.getCurrentSiteId().equals(site.getSiteId())) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单不在该网点");
+        }
+
+        int status = waybill.getStatus();
+        if (status == STATUS_INBOUND) {
+            return new WaybillInboundRespVO.Accepted(
+                    waybill.getWaybillNo(), waybill.getWaybillId(), STATUS_INBOUND, true);
+        }
+        if (status != STATUS_PICKED && status != STATUS_IN_TRANSIT) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单当前状态不允许入站");
+        }
+        if (waybillMapper.updateStatus(waybill.getWaybillId(), status, STATUS_INBOUND) != 1) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
+        }
+        traceService.write(waybill.getWaybillId(), OP_SYSTEM, null, "系统",
+                TRACE_INBOUND, STATUS_INBOUND, site.getSiteId(), occurredAt);
+
+        return new WaybillInboundRespVO.Accepted(
+                waybill.getWaybillNo(), waybill.getWaybillId(), STATUS_INBOUND, false);
+    }
+}

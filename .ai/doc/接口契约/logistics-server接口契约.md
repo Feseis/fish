@@ -46,6 +46,8 @@
 | `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，忽略 `next_retry_at`，`limit` 默认 50、上限 100；`EventOutboxJob` 每 60 秒按到期时间自动投递 |
 | `/logistics/internal/sites` | GET | 已实现 | 内部接口：全部网点列表，不过滤启用状态与类型 |
 | `/logistics/internal/waybills/paid` | POST | 已实现 | 内部接口：支付成功回写运单 `pay_status` |
+| `/logistics/internal/waybills/{waybillNo}/site` | GET | 已实现 | 内部接口：查询运单当前所在网点，供入站脚本定位 |
+| `/logistics/internal/site/waybills/inbound` | POST | 已实现 | 内部接口：网点扫描机批量入站，`2/3 → 10` |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
 | `/logistics/staff/me` | GET | 已实现 | 当前账号在职员工信息；无记录返回 403 `STAFF_FORBIDDEN` |
@@ -250,10 +252,11 @@
 
 ```json
 [{"traceId":1,"actionId":8,"actionName":"取消","statusAfter":6,"operatorType":4,
-  "operatorName":"张三","occurredAt":"2026-11-10T10:00:00"}]
+  "operatorName":"张三","occurredAt":"2026-11-10T10:00:00",
+  "siteCode":"XM-HL","siteName":"厦门湖里营业网点"}]
 ```
 
-`actionId` 对应 `trace_action` 字典，`actionName` 由后端 join 返回。运单归属人或在职员工可见，否则 404。
+`actionId` 对应 `trace_action` 字典，`actionName` 由后端 join 返回。`siteCode/siteName` 为事件发生网点，旧轨迹或未写网点时为空。运单归属人或在职员工可见，否则 404。
 
 ## 11 核验揽收与签收
 
@@ -468,5 +471,55 @@ App 下单页进入时拉取并动态渲染选项；接口失败时允许不传 
 ```
 
 App 取消运单时弹窗单选，提交 `cancelReasonId`。
+
+## 18 网点机器入站
+
+### 18.1 查询运单当前网点
+
+`GET /logistics/internal/waybills/{waybillNo}/site`，内部接口，不鉴权。
+
+```json
+{"waybillNo":"FF261116000001","status":2,
+ "siteCode":"XM-HL","siteName":"厦门湖里营业网点"}
+```
+
+- 运单不存在 → 404 `WAYBILL_NOT_FOUND`。
+- 未揽收、`current_site_id` 为空时 `siteCode/siteName` 返回 `null`。
+- 已入站（`status=10`）照常返回当前网点。
+
+### 18.2 批量入站
+
+`POST /logistics/internal/site/waybills/inbound`，内部接口，不鉴权，供传送带扫码机或网点系统调用。
+
+```json
+{"siteCode":"XM-HL","occurredAt":"2026-11-16T17:30:00",
+ "waybillNos":["FF261116000001"]}
+```
+
+- `siteCode` 必填，网点不存在 → 404 `SITE_NOT_FOUND`。
+- `occurredAt` 可空，为空取当前时间。
+- `waybillNos` 非空、自动去重、最多 100，否则 400 `INVALID_PARAM`。
+- 逐票独立事务，单票失败不影响同批其他票。
+
+单票规则：
+
+| 当前状态 | 条件 | 结果 |
+| --- | --- | --- |
+| 2 已揽收 / 3 运输中 | `current_site_id` = 入站网点 | 置 `10已入站`，`current_site_id` 不变 |
+| 10 已入站 | 同网点 | 返回 `already=true`，不写轨迹 |
+| 其他 | — | 拒绝 `WAYBILL_STATUS_INVALID` |
+| 任意 | 单号不存在 | 拒绝 `WAYBILL_NOT_FOUND` |
+| 任意 | 跨网点 | 拒绝 `WAYBILL_STATUS_INVALID` |
+
+接受票写轨迹：动作 14「进入网点/转运中心」、`operator_type=1`、`operator_id=null`、`operator_name="系统"`、`logistics_site_id`=入站网点、`occurred_at`=请求时间。
+
+响应：
+
+```json
+{"siteCode":"XM-HL",
+ "accepted":[{"waybillNo":"FF261116000001","waybillId":"...","status":10,"already":false}],
+ "rejected":[{"waybillNo":"FF000000000000","code":"WAYBILL_NOT_FOUND","message":"运单不存在"}]}
+```
+
 
 

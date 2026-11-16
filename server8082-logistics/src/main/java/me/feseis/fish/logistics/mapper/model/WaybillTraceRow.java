@@ -13,6 +13,9 @@ public class WaybillTraceRow {
     private Integer traceActionId;
     private String actionName;
     private Integer statusAfter;
+    private String logisticsSiteId;
+    private String siteCode;
+    private String siteName;
     private LocalDateTime occurredAt;
     private LocalDateTime createdAt;
 }

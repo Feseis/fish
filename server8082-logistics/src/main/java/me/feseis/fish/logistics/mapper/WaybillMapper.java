@@ -48,6 +48,9 @@ public interface WaybillMapper {
     @Select("SELECT * FROM waybill WHERE waybill_id = #{waybillId} FOR UPDATE")
     Optional<WaybillRow> findByIdForUpdate(@Param("waybillId") String waybillId);
 
+    @Select("SELECT * FROM waybill WHERE waybill_no = #{waybillNo}")
+    Optional<WaybillRow> findByNo(@Param("waybillNo") String waybillNo);
+
     @Select("SELECT * FROM waybill WHERE waybill_no = #{waybillNo} FOR UPDATE")
     Optional<WaybillRow> findByNoForUpdate(@Param("waybillNo") String waybillNo);
 

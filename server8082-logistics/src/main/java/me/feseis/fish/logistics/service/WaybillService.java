@@ -185,7 +185,9 @@ public class WaybillService {
                         t.getStatusAfter(),
                         t.getOperatorType(),
                         t.getOperatorName(),
-                        t.getOccurredAt()))
+                        t.getOccurredAt(),
+                        t.getSiteCode(),
+                        t.getSiteName()))
                 .toList();
     }
 
@@ -244,6 +246,8 @@ public class WaybillService {
                 return "退回中";
             case 9:
                 return "已退回";
+            case 10:
+                return "已入站";
             default:
                 return "未知";
         }

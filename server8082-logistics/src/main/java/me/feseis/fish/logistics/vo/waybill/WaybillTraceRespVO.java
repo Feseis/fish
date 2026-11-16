@@ -12,6 +12,8 @@ public record WaybillTraceRespVO(
         Integer statusAfter,
         Integer operatorType,
         String operatorName,
-        LocalDateTime occurredAt
+        LocalDateTime occurredAt,
+        String siteCode,
+        String siteName
 ) {
 }
