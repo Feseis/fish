@@ -1,15 +1,15 @@
 package me.feseis.fish.logistics.vo.handover;
 
-import java.util.List;
-
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 /**
- * 装车。可分批提交，已在本交接单内的运单会被幂等跳过。
+ * 装车：逐票扫描，一次一个运单号，必须在本交接单清单内。
  */
 public record HandoverLoadReqVO(
 
-        @NotEmpty(message = "运单列表不能为空")
-        List<String> waybillIds
+        @NotBlank(message = "运单号不能为空")
+        @Size(max = 20, message = "运单号过长")
+        String waybillNo
 ) {
 }

@@ -4,7 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import me.feseis.fish.logistics.mapper.model.HandoverItemRow;
 import me.feseis.fish.logistics.mapper.model.HandoverRow;
+import me.feseis.fish.logistics.mapper.model.StaffHandoverRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -46,6 +48,78 @@ public interface HandoverMapper {
     @Select("SELECT waybill_id FROM handover_item WHERE handover_id = #{handoverId} ORDER BY loaded_at ASC")
     List<String> listItemWaybillIds(@Param("handoverId") String handoverId);
 
-    @Select("SELECT COUNT(*) FROM handover_item WHERE handover_id = #{handoverId} AND waybill_id = #{waybillId}")
-    int countItem(@Param("handoverId") String handoverId, @Param("waybillId") String waybillId);
+    @Select("SELECT hi.handover_item_id, hi.handover_id, hi.waybill_id, w.waybill_no, hi.loaded_at "
+            + "FROM handover_item hi JOIN waybill w ON w.waybill_id = hi.waybill_id "
+            + "WHERE hi.handover_id = #{handoverId} ORDER BY w.waybill_no ASC")
+    List<HandoverItemRow> listItems(@Param("handoverId") String handoverId);
+
+    @Select("SELECT handover_item_id, handover_id, waybill_id, loaded_at "
+            + "FROM handover_item WHERE handover_id = #{handoverId} AND waybill_id = #{waybillId}")
+    Optional<HandoverItemRow> findItem(@Param("handoverId") String handoverId,
+                                       @Param("waybillId") String waybillId);
+
+    @Update("UPDATE handover_item SET loaded_at = #{loadedAt} "
+            + "WHERE handover_id = #{handoverId} AND waybill_id = #{waybillId} AND loaded_at IS NULL")
+    int markItemLoaded(@Param("handoverId") String handoverId,
+                       @Param("waybillId") String waybillId,
+                       @Param("loadedAt") LocalDateTime loadedAt);
+
+    @Select("SELECT COUNT(*) FROM handover_item WHERE handover_id = #{handoverId} AND loaded_at IS NULL")
+    int countUnloadedItems(@Param("handoverId") String handoverId);
+
+    /** 运单是否已被未完成的交接单占用，防止同一票重复进入两张清单。 */
+    @Select("SELECT COUNT(*) FROM handover_item hi JOIN handover h ON h.handover_id = hi.handover_id "
+            + "WHERE hi.waybill_id = #{waybillId} AND h.status IN (0, 1)")
+    int countActiveItem(@Param("waybillId") String waybillId);
+
+    /** 运单已装车且所在交接单未到达；此时包裹不在网点，不能再次入站。 */
+    @Select("SELECT COUNT(*) FROM handover_item hi JOIN handover h ON h.handover_id = hi.handover_id "
+            + "WHERE hi.waybill_id = #{waybillId} AND hi.loaded_at IS NOT NULL AND h.status IN (0, 1)")
+    int countLoadedActiveItem(@Param("waybillId") String waybillId);
+
+    @Select("SELECT COUNT(*) FROM handover WHERE driver_staff_id = #{staffId} AND status IN (0, 1)")
+    int countActiveByDriver(@Param("staffId") String staffId);
+
+    @Select("SELECT COUNT(*) FROM handover WHERE vehicle_id = #{vehicleId} AND status IN (0, 1)")
+    int countActiveByVehicle(@Param("vehicleId") String vehicleId);
+
+    @Select("SELECT hi.handover_item_id, hi.handover_id, h.handover_no, hi.waybill_id, hi.loaded_at "
+            + "FROM handover_item hi JOIN handover h ON h.handover_id = hi.handover_id "
+            + "WHERE hi.waybill_id = #{waybillId} AND h.status IN (0, 1) "
+            + "ORDER BY hi.handover_item_id LIMIT 1")
+    Optional<HandoverItemRow> findActiveItem(@Param("waybillId") String waybillId);
+
+    @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
+            + "h.from_site_id, fs.site_name AS from_site_name, "
+            + "h.to_site_id, ts.site_name AS to_site_name, h.status, "
+            + "COALESCE(h.vehicle_plate, v.plate_no) AS vehicle_plate, "
+            + "h.driver_name, h.departed_at, h.arrived_at, "
+            + "(SELECT COUNT(*) FROM handover_item hi WHERE hi.handover_id = h.handover_id) AS total_items, "
+            + "(SELECT COUNT(*) FROM handover_item hi WHERE hi.handover_id = h.handover_id "
+            + " AND hi.loaded_at IS NOT NULL) AS loaded_items "
+            + "FROM handover h "
+            + "JOIN transport_line l ON l.transport_line_id = h.transport_line_id "
+            + "JOIN logistics_site fs ON fs.logistics_site_id = h.from_site_id "
+            + "JOIN logistics_site ts ON ts.logistics_site_id = h.to_site_id "
+            + "LEFT JOIN vehicle v ON v.vehicle_id = h.vehicle_id "
+            + "WHERE h.driver_staff_id = #{staffId} AND h.status IN (0, 1) "
+            + "ORDER BY h.created_at DESC")
+    List<StaffHandoverRow> listActiveByDriver(@Param("staffId") String staffId);
+
+    @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
+            + "h.from_site_id, fs.site_name AS from_site_name, "
+            + "h.to_site_id, ts.site_name AS to_site_name, h.status, "
+            + "COALESCE(h.vehicle_plate, v.plate_no) AS vehicle_plate, "
+            + "h.driver_name, h.departed_at, h.arrived_at, "
+            + "(SELECT COUNT(*) FROM handover_item hi WHERE hi.handover_id = h.handover_id) AS total_items, "
+            + "(SELECT COUNT(*) FROM handover_item hi WHERE hi.handover_id = h.handover_id "
+            + " AND hi.loaded_at IS NOT NULL) AS loaded_items "
+            + "FROM handover h "
+            + "JOIN transport_line l ON l.transport_line_id = h.transport_line_id "
+            + "JOIN logistics_site fs ON fs.logistics_site_id = h.from_site_id "
+            + "JOIN logistics_site ts ON ts.logistics_site_id = h.to_site_id "
+            + "LEFT JOIN vehicle v ON v.vehicle_id = h.vehicle_id "
+            + "WHERE h.handover_id = #{handoverId} AND h.driver_staff_id = #{staffId}")
+    Optional<StaffHandoverRow> findActiveByDriver(@Param("handoverId") String handoverId,
+                                                  @Param("staffId") String staffId);
 }

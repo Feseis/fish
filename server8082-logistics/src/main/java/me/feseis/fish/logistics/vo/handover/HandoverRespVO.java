@@ -15,6 +15,14 @@ public record HandoverRespVO(
         LocalDateTime departedAt,
         LocalDateTime arrivedAt,
         Integer status,
-        List<String> waybillIds
+        List<Item> items
 ) {
+
+    /** 清单条目；loadedAt 为空表示待装车。 */
+    public record Item(
+            String waybillId,
+            String waybillNo,
+            LocalDateTime loadedAt
+    ) {
+    }
 }

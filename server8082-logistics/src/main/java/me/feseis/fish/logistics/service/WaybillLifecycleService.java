@@ -3,6 +3,7 @@ package me.feseis.fish.logistics.service;
 import java.time.LocalDateTime;
 
 import lombok.RequiredArgsConstructor;
+import me.feseis.fish.logistics.client.LogisticsSmsClient;
 import me.feseis.fish.logistics.support.StaffGuard;
 import me.feseis.fish.logistics.support.WaybillStatusGuard;
 import me.feseis.fish.logistics.vo.waybill.WaybillDeliverReqVO;
@@ -18,6 +19,8 @@ import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 运单末端动作：揽收、签收、投递失败。全部要求在职员工。
@@ -30,6 +33,7 @@ public class WaybillLifecycleService {
     private static final int STATUS_PICKED = 2;
     private static final int STATUS_DELIVERING = 4;
     private static final int STATUS_DELIVERED = 5;
+    private static final int STATUS_INBOUND = 10;
 
     private static final int PAY_STATUS_PAID = 1;
 
@@ -38,6 +42,7 @@ public class WaybillLifecycleService {
 
     private static final int OP_STAFF = 2;
     private static final int TRACE_PICKUP = 1;
+    private static final int TRACE_DELIVERING = 4;
     private static final int TRACE_DELIVER_FAIL = 5;
     private static final int TRACE_SIGN_SELF = 6;
     private static final int TRACE_SIGN_OTHER = 11;
@@ -48,6 +53,7 @@ public class WaybillLifecycleService {
     private final WaybillTraceService traceService;
     private final WaybillStatusGuard statusGuard;
     private final StaffGuard staffGuard;
+    private final LogisticsSmsClient smsClient;
 
     @Transactional
     public WaybillOperationRespVO verifyPickup(String accountId, WaybillPickupVerifyReqVO req) {
@@ -86,6 +92,40 @@ public class WaybillLifecycleService {
         return new WaybillOperationRespVO(waybill.getWaybillId(), waybill.getWaybillNo(), STATUS_PICKED);
     }
 
+    /** 到件开始派送：本站覆盖收件地且运单在本站暂存，10 → 4。 */
+    @Transactional
+    public WaybillOperationRespVO startDelivery(String accountId, String waybillId) {
+        StaffRow staff = staffGuard.requireOnDuty(accountId);
+        SiteOptionRow site = siteMapper.findById(staff.getLogisticsSiteId())
+                .orElseThrow(() -> BizException.of(ErrorCode.SITE_NOT_FOUND));
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持派送");
+        }
+
+        WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
+                .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+        statusGuard.require(waybill.getStatus(), STATUS_INBOUND);
+        if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
+        }
+        String coveringSiteId = routingMapper.findCoveringSiteId(waybill.getReceiverAdcode())
+                .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
+                        "收件地址暂无网点覆盖"));
+        if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
+        }
+
+        int updated = waybillMapper.updateStatus(waybillId, STATUS_INBOUND, STATUS_DELIVERING);
+        if (updated != 1) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
+        }
+        traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
+                TRACE_DELIVERING, STATUS_DELIVERING, staff.getLogisticsSiteId(), LocalDateTime.now());
+
+        return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), STATUS_DELIVERING);
+    }
+
     @Transactional
     public WaybillOperationRespVO deliver(String accountId, String waybillId, WaybillDeliverReqVO req) {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
@@ -108,6 +148,23 @@ public class WaybillLifecycleService {
         traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
                 action, STATUS_DELIVERED);
 
+        String senderPhone = waybill.getSenderPhone();
+        String receiverPhone = waybill.getReceiverPhone();
+        String signerName = req.signName();
+        int signMode = signType;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sendSignNotices(senderPhone, receiverPhone, signerName, signMode,
+                            waybill.getWaybillNo(), waybillId);
+                }
+            });
+        } else {
+            sendSignNotices(senderPhone, receiverPhone, signerName, signMode,
+                    waybill.getWaybillNo(), waybillId);
+        }
+
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), STATUS_DELIVERED);
     }
 
@@ -123,6 +180,14 @@ public class WaybillLifecycleService {
                 TRACE_DELIVER_FAIL, STATUS_DELIVERING);
 
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), STATUS_DELIVERING);
+    }
+
+    private void sendSignNotices(String senderPhone, String receiverPhone, String signerName,
+                                 int signType, String waybillNo, String waybillId) {
+        smsClient.sendSignNotice(senderPhone, waybillNo, waybillId);
+        if (signType == 2 && signerName != null && !signerName.isBlank()) {
+            smsClient.sendProxySignNotice(receiverPhone, waybillNo, signerName, waybillId);
+        }
     }
 
     private static boolean isBlank(String value) {

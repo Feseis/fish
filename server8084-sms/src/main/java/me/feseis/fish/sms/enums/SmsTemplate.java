@@ -18,7 +18,9 @@ public enum SmsTemplate {
     PAY_REMIND("NOTICE", "您的到付快件 {1} 应付 {2} 元，请在 {3} 前完成支付：{4}", 4, -1, 3),
     PAY_REMIND_FINAL("NOTICE", "您的到付快件 {1} 应付 {2} 元，已逾期，请联系快递员处理", 2, -1, -1),
     ARREARS_REMIND("NOTICE", "您的快件 {1} 退回运费 {2} 元尚未支付，请及时结清：{3}", 3, -1, 2),
-    ARRIVAL_NOTICE("NOTICE", "您的快件 {1} 已到达 {2}，请及时领取", 2, -1, -1);
+    ARRIVAL_NOTICE("NOTICE", "您的快件 {1} 已到达 {2}，请及时领取", 2, -1, -1),
+    SIGN_NOTICE("NOTICE", "您的快件 {1} 已签收，感谢使用飞鱼速递", 1, -1, -1),
+    PROXY_SIGN_NOTICE("NOTICE", "您的快件 {1} 已由 {2} 代收，如有疑问请联系快递员", 2, -1, -1);
 
     private static final String SIGN_PREFIX = "【飞鱼速递】";
     private static final String MASKED = "******";

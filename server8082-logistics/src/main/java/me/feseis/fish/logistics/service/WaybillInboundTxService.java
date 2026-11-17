@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
@@ -27,6 +28,7 @@ public class WaybillInboundTxService {
     private static final int OP_SYSTEM = 1;
     private static final int TRACE_INBOUND = 14;
 
+    private final HandoverMapper handoverMapper;
     private final WaybillMapper waybillMapper;
     private final WaybillTraceService traceService;
 
@@ -41,6 +43,10 @@ public class WaybillInboundTxService {
         }
         if (!waybill.getCurrentSiteId().equals(site.getSiteId())) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单不在该网点");
+        }
+        if (handoverMapper.countLoadedActiveItem(waybill.getWaybillId()) > 0) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
+                    "运单已装车或已发车，尚未到达，不能入站");
         }
 
         int status = waybill.getStatus();

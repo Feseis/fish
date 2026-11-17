@@ -44,4 +44,16 @@ public class LogisticsBeanConfig {
                 .requestFactory(factory)
                 .build();
     }
+
+    /** sms 服务客户端：签收通知旁路发送，超时压短。 */
+    @Bean
+    public RestClient smsRestClient(LogisticsProperties props) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(1500);
+        factory.setReadTimeout(3000);
+        return RestClient.builder()
+                .baseUrl(props.sms().baseUrl())
+                .requestFactory(factory)
+                .build();
+    }
 }

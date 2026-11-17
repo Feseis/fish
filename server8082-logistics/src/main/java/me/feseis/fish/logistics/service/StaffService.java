@@ -59,6 +59,22 @@ public class StaffService {
                 .toList();
     }
 
+    public List<WaybillDetailRespVO> deliveryList(String accountId, int page, int size) {
+        StaffRow staff = this.requireStaff(accountId);
+        SiteOptionRow site = this.requireSite(staff.getLogisticsSiteId());
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持派送");
+        }
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 1);
+        return waybillMapper.listDeliveryBySitePaged(staff.getLogisticsSiteId(),
+                        (safePage - 1) * safeSize, safeSize)
+                .stream()
+                .map(row -> WaybillService.toDetail(row, null))
+                .toList();
+    }
+
     private StaffRow requireStaff(String accountId) {
         return staffMapper.findOnDutyByAccountId(accountId)
                 .orElseThrow(() -> BizException.of(ErrorCode.STAFF_FORBIDDEN));

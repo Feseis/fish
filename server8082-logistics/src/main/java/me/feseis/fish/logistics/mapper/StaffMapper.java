@@ -1,11 +1,14 @@
 package me.feseis.fish.logistics.mapper;
 
+import java.util.List;
 import java.util.Optional;
 
+import me.feseis.fish.logistics.mapper.model.StaffOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 public interface StaffMapper {
 
@@ -22,8 +25,34 @@ public interface StaffMapper {
     Optional<StaffRow> findByAccountId(@Param("accountId") String accountId);
 
     @Insert("INSERT INTO logistics_staff (logistics_staff_id, auth_account_id, staff_no, staff_name, "
-            + "staff_phone, staff_role, logistics_site_id, enabled, hired_at) VALUES ("
+            + "staff_phone, staff_role, logistics_site_id, current_site_id, enabled, hired_at) VALUES ("
             + "#{logisticsStaffId}, #{authAccountId}, #{staffNo}, #{staffName}, "
-            + "#{staffPhone}, #{staffRole}, #{logisticsSiteId}, #{enabled}, #{hiredAt})")
+            + "#{staffPhone}, #{staffRole}, #{logisticsSiteId}, #{logisticsSiteId}, #{enabled}, #{hiredAt})")
     void insert(StaffRow row);
+
+    @Select("SELECT st.logistics_staff_id AS staff_id, st.staff_name, st.staff_phone, st.staff_role, "
+            + "st.logistics_site_id AS site_id, hs.site_code, hs.site_name, "
+            + "st.current_site_id, cs.site_code AS current_site_code, cs.site_name AS current_site_name "
+            + "FROM logistics_staff st "
+            + "JOIN logistics_site hs ON hs.logistics_site_id = st.logistics_site_id "
+            + "LEFT JOIN logistics_site cs ON cs.logistics_site_id = st.current_site_id "
+            + "WHERE st.enabled = 1 AND st.staff_role = #{staffRole} "
+            + "AND NOT EXISTS (SELECT 1 FROM handover h WHERE h.driver_staff_id = st.logistics_staff_id "
+            + " AND h.status IN (0, 1)) "
+            + "ORDER BY cs.site_code, st.staff_name")
+    List<StaffOptionRow> listOnDutyByRole(@Param("staffRole") int staffRole);
+
+    @Select("SELECT st.logistics_staff_id AS staff_id, st.staff_name, st.staff_phone, st.staff_role, "
+            + "st.logistics_site_id AS site_id, hs.site_code, hs.site_name, "
+            + "st.current_site_id, cs.site_code AS current_site_code, cs.site_name AS current_site_name "
+            + "FROM logistics_staff st "
+            + "JOIN logistics_site hs ON hs.logistics_site_id = st.logistics_site_id "
+            + "LEFT JOIN logistics_site cs ON cs.logistics_site_id = st.current_site_id "
+            + "WHERE st.logistics_staff_id = #{staffId} AND st.enabled = 1")
+    Optional<StaffOptionRow> findOnDutyById(@Param("staffId") String staffId);
+
+    @Update("UPDATE logistics_staff SET current_site_id = #{siteId} "
+            + "WHERE logistics_staff_id = #{staffId}")
+    int updateCurrentSite(@Param("staffId") String staffId,
+                          @Param("siteId") String siteId);
 }

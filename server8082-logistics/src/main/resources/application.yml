@@ -34,6 +34,8 @@ logistics:
     base-url: ${AUTH_SERVICE_URL}
   payment:
     base-url: ${PAYMENT_SERVICE_URL}
+  sms:
+    base-url: ${SMS_SERVICE_URL:http://localhost:8084}
   schedule:
     initial-delay-ms: 30000
     outbox-delay-ms: 60000

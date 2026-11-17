@@ -101,6 +101,13 @@ public class WaybillController {
         return waybillLifecycleService.verifyPickup(accountId, req);
     }
 
+    @PostMapping("/{waybillId}/deliver/start")
+    public WaybillOperationRespVO startDelivery(
+            @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @PathVariable String waybillId) {
+        return waybillLifecycleService.startDelivery(accountId, waybillId);
+    }
+
     @PostMapping("/{waybillId}/deliver")
     public WaybillOperationRespVO deliver(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,

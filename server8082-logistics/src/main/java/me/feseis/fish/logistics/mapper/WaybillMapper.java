@@ -85,6 +85,31 @@ public interface WaybillMapper {
                                    @Param("offset") int offset,
                                    @Param("limit") int limit);
 
+    /** 本站已入站、尚未到终点的运单，供交接单生成清单。 */
+    @Select("SELECT w.* FROM waybill w WHERE w.status = 10 AND w.current_site_id = #{siteId} "
+            + "AND NOT EXISTS (SELECT 1 FROM logistics_site_area a "
+            + "WHERE a.adcode = w.receiver_adcode AND a.logistics_site_id = w.current_site_id) "
+            + "ORDER BY w.created_at ASC, w.waybill_id ASC")
+    List<WaybillRow> listInboundBySite(@Param("siteId") String siteId);
+
+    /** 本站待派送：已入站且收件 adcode 由本站覆盖。 */
+    @Select("SELECT w.* FROM waybill w "
+            + "JOIN logistics_site_area a ON a.adcode = w.receiver_adcode "
+            + "WHERE w.status = 10 AND w.current_site_id = #{siteId} "
+            + "AND a.logistics_site_id = #{siteId} "
+            + "ORDER BY w.created_at ASC, w.waybill_id ASC")
+    List<WaybillRow> listDeliveryBySite(@Param("siteId") String siteId);
+
+    @Select("SELECT w.* FROM waybill w "
+            + "JOIN logistics_site_area a ON a.adcode = w.receiver_adcode "
+            + "WHERE w.status IN (10, 4) AND w.current_site_id = #{siteId} "
+            + "AND a.logistics_site_id = #{siteId} "
+            + "ORDER BY w.status DESC, w.created_at ASC, w.waybill_id ASC "
+            + "LIMIT #{limit} OFFSET #{offset}")
+    List<WaybillRow> listDeliveryBySitePaged(@Param("siteId") String siteId,
+                                             @Param("offset") int offset,
+                                             @Param("limit") int limit);
+
     /** 员工揽收工作台：按寄件 adcode 归属网点查询待揽收且无需补款的运单。 */
     @Select("SELECT w.* FROM waybill w "
             + "JOIN logistics_site_area a ON a.adcode = w.sender_adcode "

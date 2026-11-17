@@ -1,0 +1,37 @@
+package me.feseis.fish.logistics.mapper;
+
+import java.util.List;
+import java.util.Optional;
+
+import me.feseis.fish.logistics.mapper.model.VehicleOptionRow;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+public interface VehicleMapper {
+
+    @Select("SELECT v.vehicle_id, v.plate_no, v.vehicle_type, v.load_weight, "
+            + "v.logistics_site_id AS site_id, hs.site_code, hs.site_name, "
+            + "v.current_site_id, cs.site_code AS current_site_code, cs.site_name AS current_site_name "
+            + "FROM vehicle v "
+            + "JOIN logistics_site hs ON hs.logistics_site_id = v.logistics_site_id "
+            + "LEFT JOIN logistics_site cs ON cs.logistics_site_id = v.current_site_id "
+            + "WHERE v.status = 1 "
+            + "AND NOT EXISTS (SELECT 1 FROM handover h WHERE h.vehicle_id = v.vehicle_id "
+            + " AND h.status IN (0, 1)) "
+            + "ORDER BY cs.site_code, v.plate_no")
+    List<VehicleOptionRow> listAvailable();
+
+    @Select("SELECT v.vehicle_id, v.plate_no, v.vehicle_type, v.load_weight, "
+            + "v.logistics_site_id AS site_id, hs.site_code, hs.site_name, "
+            + "v.current_site_id, cs.site_code AS current_site_code, cs.site_name AS current_site_name "
+            + "FROM vehicle v "
+            + "JOIN logistics_site hs ON hs.logistics_site_id = v.logistics_site_id "
+            + "LEFT JOIN logistics_site cs ON cs.logistics_site_id = v.current_site_id "
+            + "WHERE v.vehicle_id = #{vehicleId} AND v.status = 1")
+    Optional<VehicleOptionRow> findAvailableById(@Param("vehicleId") String vehicleId);
+
+    @Update("UPDATE vehicle SET current_site_id = #{siteId} WHERE vehicle_id = #{vehicleId}")
+    int updateCurrentSite(@Param("vehicleId") String vehicleId,
+                          @Param("siteId") String siteId);
+}

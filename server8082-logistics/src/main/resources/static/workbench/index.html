@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 网点工作台</title>
+<style>
+    :root {
+        --primary: #2563eb;
+        --primary-soft: #eff6ff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --bg: #f1f5f9;
+        --card: #ffffff;
+        --success: #16a34a;
+        --danger: #dc2626;
+        --warning: #d97706;
+    }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    button {
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--text);
+        border-radius: 10px;
+        padding: 9px 16px;
+        font-size: 14px;
+        cursor: pointer;
+    }
+    button:hover { border-color: #cbd5e1; }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    button.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+        color: #fff;
+    }
+    button.primary:hover { background: #1d4ed8; }
+    .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 28px;
+        background: var(--card);
+        border-bottom: 1px solid var(--line);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+    }
+    .brand { font-size: 18px; font-weight: 700; }
+    .brand span { color: var(--muted); font-weight: 500; margin-left: 8px; font-size: 14px; }
+    main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+    .hidden { display: none !important; }
+    .section-head, .detail-head {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-bottom: 18px;
+        flex-wrap: wrap;
+    }
+    .section-head h1, .detail-head h1 { font-size: 22px; margin: 0; }
+    .detail-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    .detail-actions { margin-left: auto; display: flex; gap: 10px; }
+    .site-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+        gap: 14px;
+    }
+    .site-card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 18px;
+        cursor: pointer;
+        transition: border-color .15s, transform .15s;
+    }
+    .site-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+    .site-card .code { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    .site-card .name { font-size: 16px; font-weight: 600; }
+    .site-card .meta { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+        display: inline-block;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 12px;
+        background: var(--primary-soft);
+        color: var(--primary);
+    }
+    .badge.gray { background: #f1f5f9; color: var(--muted); }
+    .badge.warn { background: #fffbeb; color: var(--warning); }
+    .badge.ok { background: #f0fdf4; color: var(--success); }
+    .card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 18px;
+        margin-bottom: 16px;
+    }
+    .group-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 14px;
+    }
+    .group-head .line { font-size: 16px; font-weight: 700; }
+    .group-head .route { color: var(--muted); font-size: 13px; }
+    .resource-row {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+    }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+    select {
+        width: 100%;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fff;
+        font-size: 13px;
+        color: var(--text);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    tr:last-child td { border-bottom: none; }
+    td.mono { font-family: Consolas, monospace; }
+    .empty { color: var(--muted); text-align: center; padding: 28px 0; }
+    .banner {
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin-bottom: 16px;
+        font-size: 13px;
+        line-height: 1.7;
+    }
+    .banner.ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; }
+    .banner.error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .muted { color: var(--muted); }
+    .toast {
+        position: fixed;
+        right: 24px;
+        bottom: 24px;
+        background: #0f172a;
+        color: #fff;
+        padding: 10px 16px;
+        border-radius: 10px;
+        font-size: 13px;
+        opacity: 0;
+        transform: translateY(8px);
+        transition: all .2s;
+        pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    @media (max-width: 640px) {
+        main { padding: 16px; }
+        .topbar { padding: 14px 16px; }
+        .detail-actions { width: 100%; margin-left: 0; }
+        table { display: block; overflow-x: auto; }
+    }
+</style>
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">飞鱼速递<span>网点工作台</span></div>
+</header>
+<main>
+    <section id="viewSites">
+        <div class="section-head">
+            <h1>网点列表</h1>
+            <div class="detail-actions">
+                <button id="btnReloadSites">刷新</button>
+            </div>
+        </div>
+        <div id="siteList" class="site-grid"></div>
+    </section>
+
+    <section id="viewDetail" class="hidden">
+        <div class="detail-head">
+            <button id="btnBack">← 返回网点</button>
+            <div>
+                <h1 id="detailTitle"></h1>
+                <p id="detailSub"></p>
+            </div>
+            <div class="detail-actions">
+                <button id="btnReloadDetail">刷新</button>
+                <button id="btnHandover" class="primary">立即交接</button>
+            </div>
+        </div>
+        <div id="resultBanner" class="banner hidden"></div>
+        <div id="deliveryBox" class="card hidden"></div>
+        <div id="groupList"></div>
+        <div id="unroutedBox" class="card hidden"></div>
+    </section>
+</main>
+<div id="toast" class="toast"></div>
+
+<script>
+const API = {
+    sites: '/logistics/internal/sites',
+    stored: (code) => `/logistics/internal/sites/${encodeURIComponent(code)}/stored-waybills`,
+    resources: '/logistics/internal/handover-resources',
+    handovers: (code) => `/logistics/internal/sites/${encodeURIComponent(code)}/handovers`
+};
+
+const state = {
+    sites: [],
+    siteCode: null,
+    site: null,
+    groups: [],
+    delivery: [],
+    unrouted: [],
+    drivers: [],
+    vehicles: []
+};
+
+function $(id) { return document.getElementById(id); }
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function shortTime(value) {
+    if (!value) return '';
+    return String(value).replace('T', ' ').slice(0, 16);
+}
+
+function siteTypeName(type) {
+    return type === 1 ? '营业网点' : type === 2 ? '转运中心' : type === 3 ? '驿站' : '未知类型';
+}
+
+function toast(message) {
+    const el = $('toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+async function api(path, options) {
+    const response = await fetch(path, options);
+    const text = await response.text();
+    let data = null;
+    if (text) {
+        try { data = JSON.parse(text); } catch (_) { data = text; }
+    }
+    if (!response.ok) {
+        const message = data && (data.detail || data.message || data.title)
+            ? (data.detail || data.message || data.title)
+            : `请求失败（${response.status}）`;
+        throw new Error(message);
+    }
+    return data;
+}
+
+async function loadSites() {
+    try {
+        state.sites = (await api(API.sites)) || [];
+        renderSites();
+    } catch (e) {
+        $('siteList').innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+    }
+}
+
+function renderSites() {
+    const list = $('siteList');
+    if (!state.sites.length) {
+        list.innerHTML = '<div class="empty">暂无网点</div>';
+        return;
+    }
+    list.innerHTML = state.sites.map(site => `
+        <div class="site-card" data-code="${escapeHtml(site.siteCode)}">
+            <div class="code">${escapeHtml(site.siteCode)}</div>
+            <div class="name">${escapeHtml(site.siteName)}</div>
+            <div class="meta">
+                <span class="badge ${site.siteType === 1 ? '' : 'gray'}">${siteTypeName(site.siteType)}</span>
+                <span class="badge ${site.enabled === 1 ? 'ok' : 'warn'}">${site.enabled === 1 ? '启用' : '停用'}</span>
+            </div>
+        </div>`).join('');
+    list.querySelectorAll('.site-card').forEach(card => {
+        card.addEventListener('click', () => openSite(card.dataset.code));
+    });
+}
+
+async function openSite(code) {
+    state.siteCode = code;
+    $('viewSites').classList.add('hidden');
+    $('viewDetail').classList.remove('hidden');
+    $('resultBanner').classList.add('hidden');
+    $('detailTitle').textContent = code;
+    $('detailSub').textContent = '加载中…';
+    $('groupList').innerHTML = '';
+    $('deliveryBox').classList.add('hidden');
+    $('unroutedBox').classList.add('hidden');
+    await loadDetail();
+}
+
+function showSites() {
+    state.siteCode = null;
+    $('viewDetail').classList.add('hidden');
+    $('viewSites').classList.remove('hidden');
+}
+
+async function loadDetail() {
+    if (!state.siteCode) return;
+    $('btnReloadDetail').disabled = true;
+    try {
+        const [stored, resources] = await Promise.all([
+            api(API.stored(state.siteCode)),
+            api(API.resources)
+        ]);
+        state.site = stored;
+        state.groups = stored.groups || [];
+        state.delivery = stored.deliveryWaybills || [];
+        state.unrouted = stored.unrouted || [];
+        state.drivers = resources.drivers || [];
+        state.vehicles = resources.vehicles || [];
+        renderDetail();
+    } catch (e) {
+        $('detailSub').textContent = '';
+        $('groupList').innerHTML = `<div class="card empty">加载失败：${escapeHtml(e.message)}</div>`;
+    } finally {
+        $('btnReloadDetail').disabled = false;
+    }
+}
+
+function optionList(items, valueKey, labelFn, group) {
+    const order = group.resourceSiteIds || [];
+    const sorted = items.slice().sort((a, b) => {
+        const ia = order.indexOf(a.currentSiteId);
+        const ib = order.indexOf(b.currentSiteId);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    return sorted.map(item => {
+        const value = item[valueKey];
+        return `<option value="${escapeHtml(value)}">${escapeHtml(labelFn(item))}</option>`;
+    }).join('');
+}
+
+function driverLabel(driver) {
+    return `${driver.staffName}（${driver.currentSiteCode || driver.siteCode}）`;
+}
+
+function vehicleLabel(vehicle) {
+    const type = vehicle.vehicleType === 1 ? '面包车'
+        : vehicle.vehicleType === 2 ? '厢式货车'
+        : vehicle.vehicleType === 3 ? '卡车' : '车辆';
+    return `${vehicle.plateNo} · ${type} · ${vehicle.currentSiteCode || vehicle.siteCode}`;
+}
+
+function renderDetail() {
+    $('detailTitle').textContent = state.site.siteName || state.site.siteCode;
+    const handoverCount = state.groups.reduce((n, g) => n + g.waybills.length, 0);
+    $('detailSub').textContent = `${state.site.siteCode} · 待交接 ${handoverCount} 票 · 待派送 ${state.delivery.length} 票`;
+
+    const container = $('groupList');
+    if (!state.groups.length) {
+        container.innerHTML = '<div class="card empty">暂无待交接运单</div>';
+    } else {
+        container.innerHTML = state.groups.map((group, index) => renderGroup(group, index)).join('');
+        container.querySelectorAll('.group-card').forEach(card => {
+            const group = state.groups[Number(card.dataset.index)];
+            const pending = group.waybills.filter(w => !w.handoverNo);
+            if (!pending.length) return;
+            const driverSelect = card.querySelector('.driver-select');
+            const vehicleSelect = card.querySelector('.vehicle-select');
+            driverSelect.value = driverSelect.dataset.preferred || driverSelect.options[0]?.value || '';
+            vehicleSelect.value = vehicleSelect.dataset.preferred || vehicleSelect.options[0]?.value || '';
+            card.dataset.driver = driverSelect.value;
+            card.dataset.vehicle = vehicleSelect.value;
+            driverSelect.addEventListener('change', () => card.dataset.driver = driverSelect.value);
+            vehicleSelect.addEventListener('change', () => card.dataset.vehicle = vehicleSelect.value);
+        });
+    }
+    renderDelivery();
+    renderUnrouted();
+}
+
+function renderDelivery() {
+    const box = $('deliveryBox');
+    if (!state.delivery.length) {
+        box.classList.add('hidden');
+        return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="group-head">
+            <span class="line">待派送</span>
+            <span class="route">收件地由本站覆盖，等待快递员派送</span>
+            <span class="badge ok">${state.delivery.length} 票</span>
+        </div>
+        <table>
+            <thead><tr><th>运单号</th><th>寄件人</th><th>收件地</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
+            <tbody>${state.delivery.map(w => `
+                <tr>
+                    <td class="mono">${escapeHtml(w.waybillNo)}</td>
+                    <td>${escapeHtml(w.senderName)}<div class="muted">${escapeHtml(w.senderCity || '')}${escapeHtml(w.senderDistrict || '')}</div></td>
+                    <td>${escapeHtml(w.receiverCity || '')}${escapeHtml(w.receiverDistrict || '')}</td>
+                    <td>${escapeHtml(w.itemName)}<div class="muted">${escapeHtml(w.itemWeight)} kg</div></td>
+                    <td>${escapeHtml(shortTime(w.createdAt))}</td>
+                    <td><span class="badge ok">待派送</span></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>
+        <div class="muted" style="margin-top:10px;font-size:12px;">此区域不参与交接单，由快递员在 App「物流」页开始派送。</div>`;
+}
+
+function renderGroup(group, index) {
+    const pending = group.waybills.filter(w => !w.handoverNo).length;
+    const rows = group.waybills.map(w => `
+        <tr>
+            <td class="mono">${escapeHtml(w.waybillNo)}</td>
+            <td>${escapeHtml(w.senderName)}<div class="muted">${escapeHtml(w.senderCity || '')}${escapeHtml(w.senderDistrict || '')}</div></td>
+            <td>${escapeHtml(w.receiverCity || '')}${escapeHtml(w.receiverDistrict || '')}</td>
+            <td>${escapeHtml(w.itemName)}<div class="muted">${escapeHtml(w.itemWeight)} kg</div></td>
+            <td>${escapeHtml(shortTime(w.createdAt))}</td>
+            <td>${w.handoverNo
+                ? `<span class="badge warn">已封单 ${escapeHtml(w.handoverNo)}</span>`
+                : '<span class="badge ok">待交接</span>'}</td>
+        </tr>`).join('');
+
+    const resourceSiteIds = group.resourceSiteIds || [];
+    const driverCandidates = state.drivers.filter(
+        driver => resourceSiteIds.includes(driver.currentSiteId));
+    const vehicleCandidates = state.vehicles.filter(
+        vehicle => resourceSiteIds.includes(vehicle.currentSiteId));
+    const drivers = optionList(driverCandidates, 'staffId', driverLabel, group);
+    const vehicles = optionList(vehicleCandidates, 'vehicleId', vehicleLabel, group);
+    const preferredDriver = driverCandidates[0];
+    const preferredVehicle = vehicleCandidates[0];
+    const missingResources = !driverCandidates.length || !vehicleCandidates.length;
+
+    return `
+    <div class="card group-card" data-index="${index}" data-line="${escapeHtml(group.transportLineId)}" data-missing="${missingResources}">
+        <div class="group-head">
+            <span class="line">${escapeHtml(group.lineCode)}</span>
+            <span class="route">→ ${escapeHtml(group.toSiteCode || '')} ${escapeHtml(group.toSiteName || '')}</span>
+            <span class="badge ${pending ? '' : 'gray'}">${pending ? `待交接 ${pending} 票` : '已全部封单'}</span>
+            ${missingResources ? '<span class="badge warn">无可用司机/车辆</span>' : ''}
+        </div>
+        <div class="resource-row">
+            <div class="field">
+                <label>司机</label>
+                <select class="driver-select" data-preferred="${escapeHtml(preferredDriver ? preferredDriver.staffId : '')}" ${pending && !missingResources ? '' : 'disabled'}>
+                    ${drivers}
+                </select>
+            </div>
+            <div class="field">
+                <label>车辆</label>
+                <select class="vehicle-select" data-preferred="${escapeHtml(preferredVehicle ? preferredVehicle.vehicleId : '')}" ${pending && !missingResources ? '' : 'disabled'}>
+                    ${vehicles}
+                </select>
+            </div>
+        </div>
+        <table>
+            <thead><tr><th>运单号</th><th>寄件人</th><th>收件地</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
+            <tbody>${rows}</tbody>
+        </table>
+    </div>`;
+}
+
+function renderUnrouted() {
+    const box = $('unroutedBox');
+    if (!state.unrouted.length) {
+        box.classList.add('hidden');
+        return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="group-head"><span class="line">无法交接</span>
+            <span class="route">没有可用的下一跳线路</span></div>
+        <table><thead><tr><th>运单号</th><th>寄件人</th><th>入站时间</th></tr></thead><tbody>
+        ${state.unrouted.map(w => `<tr>
+            <td class="mono">${escapeHtml(w.waybillNo)}</td>
+            <td>${escapeHtml(w.senderName)}</td>
+            <td>${escapeHtml(shortTime(w.createdAt))}</td>
+        </tr>`).join('')}
+        </tbody></table>`;
+}
+
+async function submitHandovers() {
+    const cards = [...document.querySelectorAll('.group-card')];
+    const assignments = [];
+    for (const card of cards) {
+        const group = state.groups[Number(card.dataset.index)];
+        const pending = group.waybills.filter(w => !w.handoverNo);
+        if (!pending.length) continue;
+        if (card.dataset.missing === 'true') {
+            toast(`${group.lineCode} 没有可用的司机或车辆`);
+            return;
+        }
+        const driver = card.dataset.driver || card.querySelector('.driver-select').value;
+        const vehicle = card.dataset.vehicle || card.querySelector('.vehicle-select').value;
+        if (!driver || !vehicle) {
+            toast('请为每条线路选择司机和车辆');
+            return;
+        }
+        assignments.push({
+            transportLineId: group.transportLineId,
+            driverStaffId: driver,
+            vehicleId: vehicle
+        });
+    }
+    if (!assignments.length) {
+        toast('没有可交接的运单');
+        return;
+    }
+
+    $('btnHandover').disabled = true;
+    $('btnHandover').textContent = '提交中…';
+    try {
+        const result = await api(API.handovers(state.siteCode), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ assignments })
+        });
+        renderResults(result.results || []);
+        await loadDetail();
+    } catch (e) {
+        showBanner('error', escapeHtml(e.message));
+    } finally {
+        $('btnHandover').disabled = false;
+        $('btnHandover').textContent = '立即交接';
+    }
+}
+
+function renderResults(results) {
+    const lines = results.map(r => {
+        if (r.success) {
+            return `<div>成功：${escapeHtml(r.lineCode || r.transportLineId)}，已生成 ${escapeHtml(r.handoverNo)}，共 ${r.waybillCount} 票</div>`;
+        }
+        return `<div>失败：${escapeHtml(r.lineCode || r.transportLineId)}，${escapeHtml(r.message || '建单失败')}</div>`;
+    }).join('');
+    const anySuccess = results.some(r => r.success);
+    showBanner(anySuccess ? 'ok' : 'error', `<strong>交接结果</strong>${lines}`);
+    toast(anySuccess ? '交接单已生成，等待司机装车' : '交接失败，请查看结果');
+}
+
+function showBanner(type, html) {
+    const banner = $('resultBanner');
+    banner.className = `banner ${type}`;
+    banner.innerHTML = html;
+    banner.classList.remove('hidden');
+}
+
+$('btnReloadSites').addEventListener('click', loadSites);
+$('btnReloadDetail').addEventListener('click', loadDetail);
+$('btnBack').addEventListener('click', showSites);
+$('btnHandover').addEventListener('click', submitHandovers);
+
+loadSites();
+</script>
+</body>
+</html>
