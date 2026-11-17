@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-16
+更新时间：2026-11-17
 
 ## 1 身份与调用方式
 
@@ -38,20 +38,27 @@
 | `/logistics/waybill/pickup/verify` | POST | 已实现 | 核验揽收：运单号 + 6 位发货码，`1 → 2`；原 `/{id}/pickup` 已删除 |
 | `/logistics/waybill/{id}/deliver` | POST | 已实现 | 签收，`4 → 5`，支持他人代收 |
 | `/logistics/waybill/{id}/deliver/fail` | POST | 已实现 | 投递失败，状态不变 |
-| `/logistics/handover` | POST | 已实现 | 创建交接单（待发） |
-| `/logistics/handover/{id}/load` | POST | 已实现 | 装车，可分批 |
-| `/logistics/handover/{id}/depart` | POST | 已实现 | 发车，`0 → 1` |
-| `/logistics/handover/{id}/arrive` | POST | 已实现 | 到达，`1 → 2` |
+| `/logistics/waybill/{id}/deliver/start` | POST | 已实现 | 到件开始派送，`10 → 4`，仅本网点快递员 |
+| `/logistics/handover` | POST | 已实现 | 创建交接单并生成清单（封单） |
+| `/logistics/handover/{id}/load` | POST | 已实现 | 逐票装车，校验清单归属，`10 → 3` |
+| `/logistics/handover/{id}/depart` | POST | 已实现 | 发车，`0 → 1`，要求清单全部装车 |
+| `/logistics/handover/{id}/arrive` | POST | 已实现 | 到达，`1 → 2`，只更新当前网点，不自动派送 |
 | `/logistics/handover/{id}` | GET | 已实现 | 交接单详情与明细 |
 | `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，忽略 `next_retry_at`，`limit` 默认 50、上限 100；`EventOutboxJob` 每 60 秒按到期时间自动投递 |
 | `/logistics/internal/sites` | GET | 已实现 | 内部接口：全部网点列表，不过滤启用状态与类型 |
 | `/logistics/internal/waybills/paid` | POST | 已实现 | 内部接口：支付成功回写运单 `pay_status` |
 | `/logistics/internal/waybills/{waybillNo}/site` | GET | 已实现 | 内部接口：查询运单当前所在网点，供入站脚本定位 |
 | `/logistics/internal/site/waybills/inbound` | POST | 已实现 | 内部接口：网点扫描机批量入站，`2/3 → 10` |
+| `/logistics/internal/sites/{siteCode}/stored-waybills` | GET | 已实现 | 内部接口：网点暂存运单，按下一跳线路分组 |
+| `/logistics/internal/handover-resources` | GET | 已实现 | 内部接口：可选司机与车辆 |
+| `/logistics/internal/sites/{siteCode}/handovers` | POST | 已实现 | 内部接口：网点工作台批量建待发交接单 |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
 | `/logistics/staff/me` | GET | 已实现 | 当前账号在职员工信息；无记录返回 403 `STAFF_FORBIDDEN` |
 | `/logistics/staff/waybills/pickup` | GET | 已实现 | 本网点待揽收列表，`page`/`size` 分页；仅营业网点快递员 |
+| `/logistics/staff/waybills/delivery` | GET | 已实现 | 本网点派送任务（`10待派送` / `4派送中`），`page`/`size` 分页；仅营业网点快递员 |
+| `/logistics/staff/handovers` | GET | 已实现 | 司机待装车/在途交接单列表 |
+| `/logistics/staff/handovers/{id}` | GET | 已实现 | 司机交接单详情与清单 |
 
 ## 3 运费试算
 
@@ -280,6 +287,12 @@
 
 发货码由支付成功回写时生成：6 位数字、一单一码、不变化、不过期；重复支付回调不换码。
 
+`POST /logistics/waybill/{id}/deliver/start`
+
+到件开始派送：运单须为 `10已入站`、当前网点等于员工网点、收件 adcode 由该网点覆盖；否则 403 `STAFF_FORBIDDEN` 或 422 `WAYBILL_STATUS_INVALID`。成功置 `4派送中`，写轨迹动作 4「派送中」，`logistics_site_id` 为当前网点。
+
+`GET /logistics/staff/waybills/delivery?page=1&size=20`：返回本网点 `10待派送` 与 `4派送中` 的运单，按状态倒序（`10` 在前），仅营业网点快递员。
+
 `POST /logistics/waybill/{id}/deliver`
 
 ```json
@@ -293,9 +306,13 @@
 
 `4 → 5`，写 `delivered_at`、`sign_type`、`sign_name`、`sign_phone`，轨迹动作码 6 或 11。
 
+签收事务提交成功后发送短信：寄件人固定一条 `SIGN_NOTICE`「已签收」；`signType=2` 他人代收时，再给收件人一条 `PROXY_SIGN_NOTICE`「由 {signName} 代收」。短信走 8084 `/sms/internal/send`，失败只记日志，不影响签收结果。
+
 `POST /logistics/waybill/{id}/deliver/fail`：状态保持 4，只写轨迹动作码 5。
 
 ## 12 交接单
+
+### 12.1 建单即封单
 
 ```text
 POST /logistics/handover
@@ -304,22 +321,37 @@ POST /logistics/handover
 
 `from_site_id`/`to_site_id` 由线路带出，创建后 `status=0` 待发、`departed_at` 为 NULL。
 
-```text
-POST /logistics/handover/{id}/load
-{"waybillIds":["...","..."]}
+创建时生成清单：取本站 `status=10已入站`、`RouteResolver` 下一跳等于所选线路、且未被其他 `status in (0,1)` 交接单占用的运单，写入 `handover_item`，`loaded_at=NULL`。建单后新入站的包裹进入下一批。没有可装运单返回 409 `HANDOVER_STATUS_INVALID`。
+
+响应：
+
+```json
+{"handoverId":"...","handoverNo":"HO...","transportLineId":"...",
+ "fromSiteId":"...","toSiteId":"...","status":0,
+ "items":[{"waybillId":"...","waybillNo":"FF...","loadedAt":null}]}
 ```
 
-可分批提交，已在单内的运单幂等跳过。每票校验：
+### 12.2 逐票装车
 
-1. 运单状态为 `2已揽收`；
-2. `current_site_id` 等于交接单 `from_site_id`；
-3. `RouteResolver` 算出的下一跳线路等于本次交接单线路。
+```text
+POST /logistics/handover/{id}/load
+{"waybillNo":"FF261116000001"}
+```
 
-通过后写 `handover_item`、运单 `2 → 3`、轨迹动作码 3「离开」。
+校验：
 
-`POST /logistics/handover/{id}/depart`：`0 → 1`，写 `departed_at`；无装车运单时 409。
+1. 交接单为 `0待发`；
+2. 运单必须在本单清单内，否则 409；
+3. 已装过则幂等返回，不重复写轨迹；
+4. 运单状态为 `10已入站`，`current_site_id` 等于交接单 `from_site_id`。
 
-`POST /logistics/handover/{id}/arrive`：`1 → 2`，写 `arrived_at`；每票 `current_site_id` 更新为 `to_site_id`、轨迹动作码 2；若到达网点覆盖收件 adcode，运单自动 `3 → 4`，并写动作码 4。
+通过后写 `loaded_at`、运单 `10 → 3`、轨迹动作码 3「离开」，`logistics_site_id=from_site_id`。
+
+### 12.3 发车与到达
+
+`POST /logistics/handover/{id}/depart`：`0 → 1`，写 `departed_at`；清单存在未装车票时 409 并提示剩余票数。发车不写运单轨迹。
+
+`POST /logistics/handover/{id}/arrive`：`1 → 2`，写 `arrived_at`；每票 `current_site_id` 更新为 `to_site_id`，状态保持 `3运输中`，轨迹动作码 2，`logistics_site_id=to_site_id`。同事务把该交接单的车辆、司机 `current_site_id` 更新为 `to_site_id`（空值跳过）。到达后需再次入站才进入下一段。
 
 全部接口要求在职员工，否则 403。
 
@@ -432,6 +464,32 @@ POST /logistics/handover/{id}/load
 - 响应结构与 `GET /logistics/waybill` 列表一致；`pickupCode` 恒为 `null`。App 列表只展示上门地址，不展示运单号。
 - 非营业网点快递员返回 403 `STAFF_FORBIDDEN`。
 
+### 14.3 司机交接单
+
+`GET /logistics/staff/handovers`，需 `Authorization: Bearer`，只对在职 `staffRole=3` 开放。
+
+返回分配给当前司机的 `status in (0待发, 1在途)` 交接单，按创建时间倒序：
+
+```json
+[{"handoverId":"...","handoverNo":"HO261116000001","lineCode":"ZL-XM-HL-ZZ",
+  "fromSiteId":"...","fromSiteName":"厦门湖里营业网点",
+  "toSiteId":"...","toSiteName":"厦门转运中心",
+  "status":0,"statusName":"待发车","vehiclePlate":"闽D12345","driverName":"李明",
+  "departedAt":null,"arrivedAt":null,"totalItems":1,"loadedItems":0,"items":[]}]
+```
+
+`GET /logistics/staff/handovers/{handoverId}` 返回详情，`items` 为清单：
+
+```json
+{"handoverId":"...","items":[
+  {"waybillId":"...","waybillNo":"FF261116000001","loadedAt":null}]}
+```
+
+- 非司机返回 403 `STAFF_FORBIDDEN`。
+- 交接单不属于当前司机返回 404 `HANDOVER_NOT_FOUND`。
+- 装车、发车、到达复用 §12 的 `load` / `depart` / `arrive`。
+- App 物流 tab：快递员（`staffRole=1` 且营业网点）进入揽收页，司机（`staffRole=3`）进入交接单页。
+
 ## 15 内部支付回写
 
 `POST /logistics/internal/waybills/paid`，内部接口，当前不鉴权。
@@ -505,11 +563,15 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 | 当前状态 | 条件 | 结果 |
 | --- | --- | --- |
-| 2 已揽收 / 3 运输中 | `current_site_id` = 入站网点 | 置 `10已入站`，`current_site_id` 不变 |
-| 10 已入站 | 同网点 | 返回 `already=true`，不写轨迹 |
+| 2 已揽收 | `current_site_id` = 入站网点 | 置 `10已入站`，`current_site_id` 不变 |
+| 3 运输中 | `current_site_id` = 入站网点，且未装车 | 置 `10已入站`，`current_site_id` 不变 |
+| 3 运输中 | 已装车且交接单待发/在途 | 拒绝 `WAYBILL_STATUS_INVALID`：尚未到达，不能入站 |
+| 10 已入站 | 同网点，且无已装车未到达的交接单 | 返回 `already=true`，不写轨迹 |
 | 其他 | — | 拒绝 `WAYBILL_STATUS_INVALID` |
 | 任意 | 单号不存在 | 拒绝 `WAYBILL_NOT_FOUND` |
 | 任意 | 跨网点 | 拒绝 `WAYBILL_STATUS_INVALID` |
+
+「已装车」指 `handover_item.loaded_at` 非空且交接单 `status in (0,1)`；只进入清单、尚未装车的票仍视为在网点，重复入站保持幂等。
 
 接受票写轨迹：动作 14「进入网点/转运中心」、`operator_type=1`、`operator_id=null`、`operator_name="系统"`、`logistics_site_id`=入站网点、`occurred_at`=请求时间。
 
@@ -520,6 +582,83 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
  "accepted":[{"waybillNo":"FF261116000001","waybillId":"...","status":10,"already":false}],
  "rejected":[{"waybillNo":"FF000000000000","code":"WAYBILL_NOT_FOUND","message":"运单不存在"}]}
 ```
+
+## 19 网点工作台
+
+内部接口，当前不鉴权，仅限局域网演示；页面地址 `http://localhost:8082/workbench/`。
+
+### 19.1 暂存运单
+
+`GET /logistics/internal/sites/{siteCode}/stored-waybills`
+
+返回该网点 `status=10` 的运单，拆成两部分：
+
+- `groups`：收件地不由本站覆盖、仍需下一跳的运单，按线路分组；已封单票带交接单号，无线路票放 `unrouted`。
+- `deliveryWaybills`：收件 adcode 由本站覆盖的到件，等待快递员派送，不参与交接单。
+
+每组带 `resourceSiteIds`，表示该线路可用的司机/车辆当前位置集合。
+
+```json
+{"siteCode":"XM-HL","siteName":"厦门湖里营业网点",
+ "groups":[{"transportLineId":"...","lineCode":"ZL-XM-HL-ZZ",
+   "toSiteId":"...","toSiteCode":"XM-ZZ","toSiteName":"厦门转运中心",
+   "resourceSiteIds":["...XM-HL...","...XM-ZZ..."],
+   "waybills":[{"waybillId":"...","waybillNo":"FF261116000001",
+     "senderName":"屈志飞","senderCity":"厦门市","senderDistrict":"集美区",
+     "senderDetailAddr":"...","receiverCity":"杭州市","receiverDistrict":"临平区",
+     "itemName":"鼠标","itemWeight":0.05,"createdAt":"2026-11-16T11:20:00",
+     "handoverId":null,"handoverNo":null,"loadedAt":null}]}],
+ "deliveryWaybills":[],
+ "unrouted":[]}
+```
+
+### 19.2 可选司机与车辆
+
+`GET /logistics/internal/handover-resources`
+
+```json
+{"drivers":[{"staffId":"...","staffName":"李明","staffPhone":"13803304779",
+  "siteId":"...","siteCode":"XM-ZZ","siteName":"厦门转运中心",
+  "currentSiteId":"...","currentSiteCode":"XM-ZZ","currentSiteName":"厦门转运中心"}],
+ "vehicles":[{"vehicleId":"...","plateNo":"闽D12345","vehicleType":2,
+  "loadWeight":5000.000,"siteId":"...","siteCode":"XM-ZZ","siteName":"厦门转运中心",
+  "currentSiteId":"...","currentSiteCode":"XM-ZZ","currentSiteName":"厦门转运中心"}]}
+```
+
+- 司机只返回在职 `staff_role=3`；车辆只返回 `status=1`。
+- `siteId/siteCode/siteName` 是归属网点；`currentSiteId/currentSiteCode/currentSiteName` 是当前位置。
+- 已进入 `status in (0,1)` 交接单的司机和车辆不再出现在候选列表。
+
+候选当前位置按线路类型：
+
+| 线路 | 方向 | 可用资源当前位置 |
+| --- | --- | --- |
+| 干线 `line_type=2` | 枢纽 → 枢纽 | 起点枢纽 |
+| 支线 `line_type=1` | 营业网点 → 枢纽 | 起点营业网点或目的枢纽 |
+| 支线 `line_type=1` | 枢纽 → 营业网点 | 起点枢纽 |
+
+### 19.3 批量建待发交接单
+
+`POST /logistics/internal/sites/{siteCode}/handovers`
+
+```json
+{"assignments":[
+  {"transportLineId":"...","driverStaffId":"...","vehicleId":"..."}
+]}
+```
+
+- 每条线路独立事务；线路起点必须是该网点，司机必须是在职司机，车辆必须启用。
+- 司机/车辆当前位置必须在上表的候选网点内，且不能已在其他 `status in (0,1)` 交接单中。
+- 同一线路只能提交一次。
+- 只生成 `status=0待发` 交接单与冻结清单，**不装车、不发车**。
+- 没有可装运单的线路返回失败结果，不影响其他线路。
+
+```json
+{"siteCode":"XM-HL","results":[
+  {"transportLineId":"...","lineCode":"ZL-XM-HL-ZZ","handoverId":"...",
+   "handoverNo":"HO...","waybillCount":1,"success":true,"message":null}]}
+```
+
 
 
 

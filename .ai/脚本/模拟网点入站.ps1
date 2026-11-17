@@ -11,23 +11,63 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $BaseUrl = $BaseUrl.TrimEnd('/')
 
-function Get-ErrorMessage($err) {
-    if ($err.ErrorDetails -and $err.ErrorDetails.Message) {
-        try {
-            $problem = $err.ErrorDetails.Message | ConvertFrom-Json
-            if ($problem.detail) { return $problem.detail }
-            if ($problem.title) { return $problem.title }
-        } catch {
-            return $err.ErrorDetails.Message
-        }
-        return $err.ErrorDetails.Message
+function Invoke-Utf8Json {
+    param(
+        [string]$Method,
+        [string]$Uri,
+        [hashtable]$Headers = @{},
+        $Body = $null
+    )
+    $request = @{
+        Method          = $Method
+        Uri             = $Uri
+        UseBasicParsing = $true
     }
-    return $err.Exception.Message
+    if ($Headers.Count -gt 0) { $request.Headers = $Headers }
+    if ($null -ne $Body) {
+        $request.ContentType = "application/json; charset=utf-8"
+        $request.Body = $Body
+    }
+    $response = Invoke-WebRequest @request
+    $text = [System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return ($text | ConvertFrom-Json)
+}
+
+function Get-HttpErrorBody {
+    param($ErrorRecord)
+    try {
+        $response = $ErrorRecord.Exception.Response
+        if ($null -ne $response) {
+            $stream = $response.GetResponseStream()
+            if ($null -ne $stream) {
+                $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+                $body = $reader.ReadToEnd()
+                if ($body) { return $body }
+            }
+        }
+    } catch {
+    }
+    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
+        return $ErrorRecord.ErrorDetails.Message
+    }
+    return $ErrorRecord.Exception.Message
+}
+
+function Get-ErrorMessage($err) {
+    $body = Get-HttpErrorBody $err
+    try {
+        $problem = $body | ConvertFrom-Json
+        if ($problem.detail) { return $problem.detail }
+        if ($problem.title) { return $problem.title }
+    } catch {
+    }
+    return $body
 }
 
 function Invoke-Locate([string]$waybillNo) {
     $uri = "$BaseUrl/logistics/internal/waybills/{0}/site" -f [uri]::EscapeDataString($waybillNo)
-    return Invoke-RestMethod -Method Get -Uri $uri
+    return Invoke-Utf8Json -Method Get -Uri $uri
 }
 
 function Invoke-Inbound([string]$waybillNo, [string]$siteCode) {
@@ -36,9 +76,8 @@ function Invoke-Inbound([string]$waybillNo, [string]$siteCode) {
         occurredAt = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ss")
         waybillNos = @($waybillNo)
     } | ConvertTo-Json -Depth 3
-    return Invoke-RestMethod -Method Post `
+    return Invoke-Utf8Json -Method Post `
         -Uri "$BaseUrl/logistics/internal/site/waybills/inbound" `
-        -ContentType "application/json; charset=utf-8" `
         -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
 }
 

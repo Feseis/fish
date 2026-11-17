@@ -11,6 +11,49 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $BaseUrl = $BaseUrl.TrimEnd('/')
 
+function Invoke-Utf8Json {
+    param(
+        [string]$Method,
+        [string]$Uri,
+        [hashtable]$Headers = @{},
+        $Body = $null
+    )
+    $request = @{
+        Method          = $Method
+        Uri             = $Uri
+        UseBasicParsing = $true
+    }
+    if ($Headers.Count -gt 0) { $request.Headers = $Headers }
+    if ($null -ne $Body) {
+        $request.ContentType = "application/json; charset=utf-8"
+        $request.Body = $Body
+    }
+    $response = Invoke-WebRequest @request
+    $text = [System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return ($text | ConvertFrom-Json)
+}
+
+function Get-HttpErrorBody {
+    param($ErrorRecord)
+    try {
+        $response = $ErrorRecord.Exception.Response
+        if ($null -ne $response) {
+            $stream = $response.GetResponseStream()
+            if ($null -ne $stream) {
+                $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+                $body = $reader.ReadToEnd()
+                if ($body) { return $body }
+            }
+        }
+    } catch {
+    }
+    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
+        return $ErrorRecord.ErrorDetails.Message
+    }
+    return $ErrorRecord.Exception.Message
+}
+
 $Password = "123456"
 
 $Accounts = @(
@@ -49,16 +92,14 @@ foreach ($account in $Accounts) {
     } | ConvertTo-Json -Depth 3
 
     try {
-        $response = Invoke-RestMethod -Method Post `
+        $response = Invoke-Utf8Json -Method Post `
             -Uri "$BaseUrl/auth/internal/accounts" `
-            -ContentType "application/json; charset=utf-8" `
             -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
         $success++
         Write-Host ("{0}  {1}  accountId={2}" -f $account.phone, $displayName, $response.accountId)
     } catch {
         $failed++
-        $detail = $_.ErrorDetails.Message
-        if (-not $detail) { $detail = $_.Exception.Message }
+        $detail = Get-HttpErrorBody $_
         Write-Host ("{0}  {1}  失败：{2}" -f $account.phone, $displayName, $detail) -ForegroundColor Red
     }
 }

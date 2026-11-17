@@ -15,6 +15,49 @@ $ErrorActionPreference = "Stop"
 $AuthBaseUrl = $AuthBaseUrl.TrimEnd('/')
 $LogisticsBaseUrl = $LogisticsBaseUrl.TrimEnd('/')
 
+function Invoke-Utf8Json {
+    param(
+        [string]$Method,
+        [string]$Uri,
+        [hashtable]$Headers = @{},
+        $Body = $null
+    )
+    $request = @{
+        Method          = $Method
+        Uri             = $Uri
+        UseBasicParsing = $true
+    }
+    if ($Headers.Count -gt 0) { $request.Headers = $Headers }
+    if ($null -ne $Body) {
+        $request.ContentType = "application/json; charset=utf-8"
+        $request.Body = $Body
+    }
+    $response = Invoke-WebRequest @request
+    $text = [System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return ($text | ConvertFrom-Json)
+}
+
+function Get-HttpErrorBody {
+    param($ErrorRecord)
+    try {
+        $response = $ErrorRecord.Exception.Response
+        if ($null -ne $response) {
+            $stream = $response.GetResponseStream()
+            if ($null -ne $stream) {
+                $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+                $body = $reader.ReadToEnd()
+                if ($body) { return $body }
+            }
+        }
+    } catch {
+    }
+    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
+        return $ErrorRecord.ErrorDetails.Message
+    }
+    return $ErrorRecord.Exception.Message
+}
+
 $Accounts = @(
     @{ phone = "13606666666"; realName = "屈志飞"; nickname = "志飞";     gender = 1; birthday = "1994-03-08"; email = "fish6666@example.com"; staffRole = 0; siteCode = $null },
     @{ phone = "13292197692"; realName = "王强";   nickname = "司机一号"; gender = 1; birthday = "1990-01-15"; email = "fish7692@example.com"; staffRole = 3; siteCode = "HZ-ZZ" },
@@ -45,8 +88,7 @@ function Invoke-JsonPost {
         [hashtable]$Headers = @{}
     )
     $json = ConvertTo-JsonBody $Body
-    return Invoke-RestMethod -Method Post -Uri $Uri -Headers $Headers `
-        -ContentType "application/json; charset=utf-8" `
+    return Invoke-Utf8Json -Method Post -Uri $Uri -Headers $Headers `
         -Body ([System.Text.Encoding]::UTF8.GetBytes($json))
 }
 
@@ -57,17 +99,13 @@ function Invoke-JsonPut {
         [hashtable]$Headers = @{}
     )
     $json = ConvertTo-JsonBody $Body
-    return Invoke-RestMethod -Method Put -Uri $Uri -Headers $Headers `
-        -ContentType "application/json; charset=utf-8" `
+    return Invoke-Utf8Json -Method Put -Uri $Uri -Headers $Headers `
         -Body ([System.Text.Encoding]::UTF8.GetBytes($json))
 }
 
 function Get-ErrorDetail {
     param($ErrorRecord)
-    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
-        return $ErrorRecord.ErrorDetails.Message
-    }
-    return $ErrorRecord.Exception.Message
+    return Get-HttpErrorBody $ErrorRecord
 }
 
 function Register-Driver {

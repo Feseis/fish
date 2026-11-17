@@ -11,6 +11,49 @@ $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $BaseUrl = $BaseUrl.TrimEnd('/')
 
+function Invoke-Utf8Json {
+    param(
+        [string]$Method,
+        [string]$Uri,
+        [hashtable]$Headers = @{},
+        $Body = $null
+    )
+    $request = @{
+        Method          = $Method
+        Uri             = $Uri
+        UseBasicParsing = $true
+    }
+    if ($Headers.Count -gt 0) { $request.Headers = $Headers }
+    if ($null -ne $Body) {
+        $request.ContentType = "application/json; charset=utf-8"
+        $request.Body = $Body
+    }
+    $response = Invoke-WebRequest @request
+    $text = [System.Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return ($text | ConvertFrom-Json)
+}
+
+function Get-HttpErrorBody {
+    param($ErrorRecord)
+    try {
+        $response = $ErrorRecord.Exception.Response
+        if ($null -ne $response) {
+            $stream = $response.GetResponseStream()
+            if ($null -ne $stream) {
+                $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
+                $body = $reader.ReadToEnd()
+                if ($body) { return $body }
+            }
+        }
+    } catch {
+    }
+    if ($ErrorRecord.ErrorDetails -and $ErrorRecord.ErrorDetails.Message) {
+        return $ErrorRecord.ErrorDetails.Message
+    }
+    return $ErrorRecord.Exception.Message
+}
+
 function Read-Phone {
     while ($true) {
         $phone = (Read-Host "请输入员工手机号").Trim()
@@ -33,7 +76,7 @@ function Read-Role {
 
 function Read-Site {
     try {
-        $sites = @(Invoke-RestMethod -Method Get -Uri "$BaseUrl/logistics/internal/sites")
+        $sites = @(Invoke-Utf8Json -Method Get -Uri "$BaseUrl/logistics/internal/sites")
     } catch {
         throw "拉取网点列表失败，请确认 logistics-server 已启动：$($_.Exception.Message)"
     }
@@ -73,18 +116,13 @@ $payload = @{
 } | ConvertTo-Json -Depth 3
 
 try {
-    $response = Invoke-RestMethod -Method Post `
+    $response = Invoke-Utf8Json -Method Post `
         -Uri "$BaseUrl/logistics/internal/staff-trainings" `
-        -ContentType "application/json; charset=utf-8" `
         -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
 } catch {
     Write-Host ""
     Write-Host "发证失败" -ForegroundColor Red
-    if ($_.ErrorDetails -and $_.ErrorDetails.Message) {
-        Write-Host $_.ErrorDetails.Message
-    } else {
-        Write-Host $_.Exception.Message
-    }
+    Write-Host (Get-HttpErrorBody $_)
     exit 1
 }
 
