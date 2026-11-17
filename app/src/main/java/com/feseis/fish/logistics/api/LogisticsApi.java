@@ -8,6 +8,7 @@ import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
 import com.feseis.fish.logistics.model.RegeoResult;
 import com.feseis.fish.logistics.model.StaffApplyResult;
+import com.feseis.fish.logistics.model.StaffHandover;
 import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.model.Waybill;
@@ -69,6 +70,34 @@ public interface LogisticsApi {
 
     /** 核验揽收：运单号 + 用户发货码。 */
     void verifyPickup(String waybillNo, String pickupCode, ApiCallback<Void> callback);
+
+    /** 本网点派送任务：待派送与派送中。 */
+    void listDeliveryWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
+
+    /** 开始派送：10 → 4。 */
+    void startDelivery(String waybillId, ApiCallback<Void> callback);
+
+    /** 签收：4 → 5。signType 1 本人，2 他人代收。 */
+    void deliver(String waybillId, int signType, String signName, String signPhone,
+                 ApiCallback<Void> callback);
+
+    /** 投递失败：状态保持 4，只写轨迹。 */
+    void deliverFail(String waybillId, ApiCallback<Void> callback);
+
+    /** 司机：分配给我的待发/在途交接单。 */
+    void listStaffHandovers(ApiCallback<List<StaffHandover>> callback);
+
+    /** 司机：交接单详情与清单。 */
+    void getStaffHandover(String handoverId, ApiCallback<StaffHandover> callback);
+
+    /** 司机：逐票装车。 */
+    void loadHandover(String handoverId, String waybillNo, ApiCallback<Void> callback);
+
+    /** 司机：发车。 */
+    void departHandover(String handoverId, ApiCallback<Void> callback);
+
+    /** 司机：到达。 */
+    void arriveHandover(String handoverId, ApiCallback<Void> callback);
 
     /** 取消原因字典，公开接口。 */
     void listCancelReasons(ApiCallback<List<CancelReason>> callback);

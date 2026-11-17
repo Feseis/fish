@@ -26,6 +26,7 @@ import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.ui.home.HomeFragment;
 import com.feseis.fish.ui.orders.OrdersFragment;
 import com.feseis.fish.ui.profile.ProfileFragment;
+import com.feseis.fish.ui.staff.StaffHandoverFragment;
 import com.feseis.fish.ui.staff.StaffPickupFragment;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 
@@ -47,6 +48,7 @@ public class HomeActivity extends AppCompatActivity {
     private String displayedAccountId = "";
     private boolean displayedLoggedIn;
     private boolean resumed;
+    private int staffRole;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -71,7 +73,7 @@ public class HomeActivity extends AppCompatActivity {
                 return true;
             }
             if (id == R.id.nav_work) {
-                this.show(TAG_WORK, new StaffPickupFragment());
+                this.show(TAG_WORK, this.workFragment());
                 return true;
             }
             if (id == R.id.nav_profile) {
@@ -92,6 +94,8 @@ public class HomeActivity extends AppCompatActivity {
         LoginResult session = SessionStore.get().getSession();
         this.displayedLoggedIn = session != null;
         this.displayedAccountId = session == null ? "" : session.getAccountId();
+        AccountStore.Account active = AccountStore.getActive();
+        this.staffRole = active == null ? 0 : active.getStaffRole();
 
         if (!this.displayedLoggedIn && this.hasRestorableSession()) {
             this.restoreSessionSilently();
@@ -174,7 +178,7 @@ public class HomeActivity extends AppCompatActivity {
     /** auth 角色只做预筛，最终以 logistics 的员工记录为准。 */
     private void refreshStaffEntry() {
         LoginResult session = SessionStore.get().getSession();
-        if (session == null || !session.getRoles().contains(2)) {
+        if (session == null) {
             this.setWorkEntryVisible(false);
             return;
         }
@@ -190,11 +194,36 @@ public class HomeActivity extends AppCompatActivity {
             }
             StaffMe me = result.isSuccess() ? result.getData() : null;
             if (me != null) {
+                this.staffRole = me.getStaffRole();
                 AccountStore.updateStaffRole(accountId, me.getStaffRole());
+                AccountStore.addRole(accountId, 2);
+                SessionStore.get().addRole(2);
             }
-            this.setWorkEntryVisible(me != null
-                    && me.getStaffRole() == 1 && me.getSiteType() == 1);
+            boolean canWork = me != null
+                    && ((me.getStaffRole() == 1 && me.getSiteType() == 1) || me.getStaffRole() == 3);
+            this.setWorkEntryVisible(canWork);
+            this.refreshWorkFragment();
         });
+    }
+
+    /** 岗位晚于页面缓存到达时，替换成对应的物流页面。 */
+    private void refreshWorkFragment() {
+        if (this.bottomNav == null || this.bottomNav.getSelectedItemId() != R.id.nav_work) {
+            return;
+        }
+        Fragment existing = this.getSupportFragmentManager().findFragmentByTag(TAG_WORK);
+        boolean needHandover = this.staffRole == 3;
+        if (needHandover && existing instanceof StaffPickupFragment) {
+            this.getSupportFragmentManager().beginTransaction().remove(existing).commitNow();
+            this.show(TAG_WORK, new StaffHandoverFragment());
+        } else if (!needHandover && existing instanceof StaffHandoverFragment) {
+            this.getSupportFragmentManager().beginTransaction().remove(existing).commitNow();
+            this.show(TAG_WORK, new StaffPickupFragment());
+        }
+    }
+
+    private Fragment workFragment() {
+        return this.staffRole == 3 ? new StaffHandoverFragment() : new StaffPickupFragment();
     }
 
     private void setWorkEntryVisible(boolean visible) {

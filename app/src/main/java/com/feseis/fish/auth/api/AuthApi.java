@@ -33,6 +33,9 @@ public interface AuthApi {
     /** 当前账号资料，手机号已脱敏。 */
     void getProfile(ApiCallback<UserProfile> callback);
 
+    /** 指定令牌读取资料，供账号切换页补齐昵称。 */
+    void getProfile(String accessToken, ApiCallback<UserProfile> callback);
+
     /** 全量保存资料；空字段表示清空。 */
     void updateProfile(ProfileDraft draft, ApiCallback<UserProfile> callback);
 

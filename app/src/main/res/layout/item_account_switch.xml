@@ -34,11 +34,24 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/tv_account_nickname"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/fish_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
                 android:id="@+id/tv_account_phone"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/fish_text_primary"
-                android:textSize="16sp" />
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/fish_text_secondary"
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/tv_account_status"

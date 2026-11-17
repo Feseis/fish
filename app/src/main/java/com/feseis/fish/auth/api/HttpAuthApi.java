@@ -146,6 +146,38 @@ public final class HttpAuthApi implements AuthApi {
     }
 
     @Override
+    public void getProfile(String accessToken, ApiCallback<UserProfile> callback) {
+        String base = AuthEndpoint.get(this.context);
+        if (base.isEmpty()) {
+            this.mainHandler.post(() -> callback.onResult(ApiResult.<UserProfile>failure(
+                    new AuthError(AuthError.ENDPOINT_MISSING,
+                            AuthError.ENDPOINT_MISSING_MESSAGE))));
+            return;
+        }
+        this.executor.execute(() -> {
+            try {
+                Response response = this.executeWithToken(
+                        "GET", base + "/auth/profile", accessToken);
+                if (response.status >= 200 && response.status < 300) {
+                    this.deliver(ApiResult.success(
+                            toUserProfile(parseJson(response.text))), callback);
+                } else {
+                    this.deliver(ApiResult.<UserProfile>failure(
+                            toError(response.status, response.text)), callback);
+                }
+            } catch (JSONException e) {
+                this.deliver(ApiResult.<UserProfile>failure(
+                        new AuthError(AuthError.INTERNAL, "响应解析失败")), callback);
+            } catch (Exception e) {
+                String reason = e.getMessage() == null
+                        ? e.getClass().getSimpleName() : e.getMessage();
+                this.deliver(ApiResult.<UserProfile>failure(
+                        new AuthError(AuthError.NETWORK, reason)), callback);
+            }
+        });
+    }
+
+    @Override
     public void updateProfile(ProfileDraft draft, ApiCallback<UserProfile> callback) {
         JSONObject body = new JSONObject();
         put(body, "realName", emptyToNull(draft.getRealName()));
@@ -235,6 +267,31 @@ public final class HttpAuthApi implements AuthApi {
                 if (needRefresh && !refreshToken.isEmpty()) {
                     connection.setRequestProperty("Cookie", "refresh_token=" + refreshToken);
                 }
+            }
+            int status = connection.getResponseCode();
+            String text = readAll(status >= 400
+                    ? connection.getErrorStream() : connection.getInputStream());
+            return new Response(status, text, connection.getHeaderFields());
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    /** 指定令牌的只读请求，不触发当前会话续期重放。 */
+    private Response executeWithToken(String method, String url,
+                                      String accessToken) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod(method);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setRequestProperty("Accept", "application/json");
+            if (accessToken != null && !accessToken.isEmpty()) {
+                connection.setRequestProperty(AuthHeaders.AUTHORIZATION,
+                        AuthHeaders.BEARER_PREFIX + accessToken);
             }
             int status = connection.getResponseCode();
             String text = readAll(status >= 400

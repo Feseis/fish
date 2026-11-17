@@ -16,6 +16,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.R;
+import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.auth.api.TokenRefresher;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
@@ -24,6 +25,9 @@ import com.feseis.fish.logistics.api.StaffRoleSync;
 import com.feseis.fish.logistics.store.ShipmentDraftStore;
 import com.feseis.fish.ui.auth.LoginActivity;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 账号切换：本地令牌有效时直接切换；access 过期时先按该账号 refresh 续期。
@@ -37,6 +41,7 @@ public class AccountSwitchActivity extends AppCompatActivity implements AccountA
     private AccountAdapter adapter;
     private CircularProgressIndicator progress;
     private boolean switching;
+    private final Set<String> nicknameRequested = new HashSet<>();
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -70,6 +75,44 @@ public class AccountSwitchActivity extends AppCompatActivity implements AccountA
         LoginResult session = SessionStore.get().getSession();
         String currentId = session == null ? "" : session.getAccountId();
         this.adapter.submit(AccountStore.list(), currentId);
+        this.loadNicknames();
+    }
+
+    /** 昵称缺失时按账号令牌补拉一次；失败静默回退「飞鱼用户 + 尾号」。 */
+    private void loadNicknames() {
+        for (AccountStore.Account account : AccountStore.list()) {
+            if (account.isExpired()) {
+                continue;
+            }
+            String nickname = account.getNickname();
+            if (nickname != null && !nickname.isEmpty()) {
+                continue;
+            }
+            String token = account.getAccessToken();
+            if (token == null || token.isEmpty()) {
+                continue;
+            }
+            String accountId = account.getAccountId();
+            if (!this.nicknameRequested.add(accountId)) {
+                continue;
+            }
+            AuthApiProvider.get().getProfile(token, result -> {
+                if (this.isFinishing() || this.isDestroyed()) {
+                    return;
+                }
+                if (!result.isSuccess() || result.getData() == null) {
+                    return;
+                }
+                String value = result.getData().getNickname();
+                if (value == null || value.isEmpty()) {
+                    return;
+                }
+                AccountStore.updateNickname(accountId, value);
+                LoginResult now = SessionStore.get().getSession();
+                this.adapter.submit(AccountStore.list(),
+                        now == null ? "" : now.getAccountId());
+            });
+        }
     }
 
     @Override

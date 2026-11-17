@@ -13,11 +13,13 @@ import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.AddressDraft;
 import com.feseis.fish.logistics.model.CancelReason;
+import com.feseis.fish.logistics.model.HandoverItem;
 import com.feseis.fish.logistics.model.ItemCategory;
 import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
 import com.feseis.fish.logistics.model.RegeoResult;
 import com.feseis.fish.logistics.model.StaffApplyResult;
+import com.feseis.fish.logistics.model.StaffHandover;
 import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.model.Waybill;
@@ -286,6 +288,79 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
+    public void listDeliveryWaybills(int page, int size, ApiCallback<List<Waybill>> callback) {
+        send("GET", "/logistics/staff/waybills/delivery?page=" + page + "&size=" + size, null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<Waybill> waybills = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                waybills.add(toWaybill(array.getJSONObject(i)));
+            }
+            return waybills;
+        }, callback);
+    }
+
+    @Override
+    public void startDelivery(String waybillId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/waybill/" + waybillId + "/deliver/start", null,
+                text -> null, callback);
+    }
+
+    @Override
+    public void deliver(String waybillId, int signType, String signName, String signPhone,
+                        ApiCallback<Void> callback) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("signType", signType);
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        put(body, "signName", signName);
+        put(body, "signPhone", signPhone);
+        send("POST", "/logistics/waybill/" + waybillId + "/deliver", body, text -> null, callback);
+    }
+
+    @Override
+    public void deliverFail(String waybillId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/waybill/" + waybillId + "/deliver/fail", null,
+                text -> null, callback);
+    }
+
+    @Override
+    public void listStaffHandovers(ApiCallback<List<StaffHandover>> callback) {
+        send("GET", "/logistics/staff/handovers", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<StaffHandover> handovers = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                handovers.add(toStaffHandover(array.getJSONObject(i)));
+            }
+            return handovers;
+        }, callback);
+    }
+
+    @Override
+    public void getStaffHandover(String handoverId, ApiCallback<StaffHandover> callback) {
+        send("GET", "/logistics/staff/handovers/" + handoverId, null,
+                text -> toStaffHandover(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void loadHandover(String handoverId, String waybillNo, ApiCallback<Void> callback) {
+        JSONObject body = new JSONObject();
+        put(body, "waybillNo", waybillNo);
+        send("POST", "/logistics/handover/" + handoverId + "/load", body, text -> null, callback);
+    }
+
+    @Override
+    public void departHandover(String handoverId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/handover/" + handoverId + "/depart", null, text -> null, callback);
+    }
+
+    @Override
+    public void arriveHandover(String handoverId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/handover/" + handoverId + "/arrive", null, text -> null, callback);
+    }
+
+    @Override
     public void listTraces(String waybillId, ApiCallback<List<WaybillTrace>> callback) {
         send("GET", "/logistics/waybill/" + waybillId + "/trace", null, text -> {
             JSONArray array = new JSONArray(text);
@@ -297,7 +372,9 @@ public final class HttpLogisticsApi implements LogisticsApi {
                         json.optString("actionName", ""),
                         json.optInt("statusAfter", 0),
                         json.optString("operatorName", ""),
-                        json.optString("occurredAt", "")));
+                        json.optString("occurredAt", ""),
+                        text(json, "siteCode"),
+                        text(json, "siteName")));
             }
             return traces;
         }, callback);
@@ -330,6 +407,43 @@ public final class HttpLogisticsApi implements LogisticsApi {
             }
             return reasons;
         }, callback);
+    }
+
+    private static String text(JSONObject json, String key) {
+        String value = json.optString(key, "");
+        return "null".equals(value) ? "" : value;
+    }
+
+    private static StaffHandover toStaffHandover(JSONObject json) {
+        JSONArray array = json.optJSONArray("items");
+        List<HandoverItem> items = new ArrayList<>();
+        if (array != null) {
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                items.add(new HandoverItem(
+                        text(item, "waybillId"),
+                        text(item, "waybillNo"),
+                        text(item, "loadedAt")));
+            }
+        }
+        return new StaffHandover(
+                text(json, "handoverId"),
+                text(json, "handoverNo"),
+                text(json, "lineCode"),
+                text(json, "fromSiteName"),
+                text(json, "toSiteName"),
+                json.optInt("status", 0),
+                text(json, "statusName"),
+                text(json, "vehiclePlate"),
+                text(json, "driverName"),
+                json.optInt("totalItems", 0),
+                json.optInt("loadedItems", 0),
+                text(json, "departedAt"),
+                text(json, "arrivedAt"),
+                items);
     }
 
     private static Waybill toWaybill(JSONObject json) {

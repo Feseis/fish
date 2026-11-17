@@ -2,11 +2,13 @@ package com.feseis.fish.logistics.api;
 
 import android.content.Context;
 
+import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
+import com.feseis.fish.auth.store.SessionStore;
 
 /**
  * 登录、注册、切号成功后主动刷新物流岗位缓存。
- * 账号切换页只读缓存，非物流账号直接跳过，不发请求。
+ * 后台授予物流员工角色后也能自愈，不必强制重新登录。
  */
 public final class StaffRoleSync {
 
@@ -21,7 +23,7 @@ public final class StaffRoleSync {
     public static void refresh(Context context, String accountId, String accessToken,
                                Runnable onFinished) {
         AccountStore.Account account = AccountStore.find(accountId);
-        if (account == null || !account.getRoles().contains(2)) {
+        if (account == null) {
             finish(onFinished);
             return;
         }
@@ -34,6 +36,11 @@ public final class StaffRoleSync {
         LogisticsApiProvider.get(context).getStaffMe(token, result -> {
             if (result.isSuccess() && result.getData() != null) {
                 AccountStore.updateStaffRole(accountId, result.getData().getStaffRole());
+                AccountStore.addRole(accountId, 2);
+                LoginResult session = SessionStore.get().getSession();
+                if (session != null && accountId.equals(session.getAccountId())) {
+                    SessionStore.get().addRole(2);
+                }
             }
             finish(onFinished);
         });

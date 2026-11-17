@@ -53,6 +53,13 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name=".ui.staff.StaffHandoverDetailActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".ui.staff.StaffHandoverManifestActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.address.AddressBookActivity"
             android:exported="false" />
         <activity

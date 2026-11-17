@@ -119,6 +119,9 @@ public class OrdersFragment extends Fragment {
                 Toast.makeText(requireContext(),
                         getString(R.string.orders_load_failed, describe(result.getError())),
                         Toast.LENGTH_SHORT).show();
+                if (refresh) {
+                    this.adapter.submit(null);
+                }
                 this.renderEmpty();
                 return;
             }

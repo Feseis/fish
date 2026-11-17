@@ -10,14 +10,19 @@ public final class WaybillTrace {
     private final int statusAfter;
     private final String operatorName;
     private final String occurredAt;
+    private final String siteCode;
+    private final String siteName;
 
     public WaybillTrace(int actionId, String actionName, int statusAfter,
-                        String operatorName, String occurredAt) {
+                        String operatorName, String occurredAt,
+                        String siteCode, String siteName) {
         this.actionId = actionId;
         this.actionName = actionName;
         this.statusAfter = statusAfter;
         this.operatorName = operatorName;
         this.occurredAt = occurredAt;
+        this.siteCode = siteCode;
+        this.siteName = siteName;
     }
 
     public int getActionId() {
@@ -38,5 +43,13 @@ public final class WaybillTrace {
 
     public String getOccurredAt() {
         return this.occurredAt;
+    }
+
+    public String getSiteCode() {
+        return this.siteCode;
+    }
+
+    public String getSiteName() {
+        return this.siteName;
     }
 }

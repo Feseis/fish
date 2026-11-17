@@ -168,6 +168,20 @@ public final class AccountStore {
         update(accountId, account -> account.staffRole = staffRole);
     }
 
+    /** 补写角色，用于后台授予物流员工后自愈本地缓存。 */
+    public static synchronized void addRole(String accountId, int role) {
+        update(accountId, account -> {
+            if (!account.roles.contains(role)) {
+                account.roles.add(role);
+            }
+        });
+    }
+
+    /** 缓存昵称，供账号切换页展示；空串表示未设置。 */
+    public static synchronized void updateNickname(String accountId, String nickname) {
+        update(accountId, account -> account.nickname = nickname == null ? "" : nickname);
+    }
+
     /** 退出登录时只移除指定账号，其他账号保留。 */
     public static synchronized void remove(String accountId) {
         if (prefs == null || accountId == null || accountId.isEmpty()) {
@@ -226,6 +240,7 @@ public final class AccountStore {
                 Account account = new Account(json.optString("accountId", ""));
                 account.phone = json.optString("phone", "");
                 account.loginPhone = json.optString("loginPhone", "");
+                account.nickname = json.optString("nickname", "");
                 account.roles = roles(json.optJSONArray("roles"));
                 account.staffRole = json.optInt("staffRole", 0);
                 account.accessToken = json.optString("accessToken", "");
@@ -253,6 +268,7 @@ public final class AccountStore {
                 json.put("accountId", account.accountId);
                 json.put("phone", account.phone);
                 json.put("loginPhone", account.loginPhone);
+                json.put("nickname", account.nickname);
                 json.put("roles", new JSONArray(account.roles));
                 json.put("staffRole", account.staffRole);
                 json.put("accessToken", account.accessToken);
@@ -289,6 +305,7 @@ public final class AccountStore {
         private final String accountId;
         private String phone;
         private String loginPhone;
+        private String nickname;
         private List<Integer> roles;
         private String accessToken;
         private String accessExpiresAt;
@@ -302,6 +319,7 @@ public final class AccountStore {
             this.accountId = accountId;
             this.phone = "";
             this.loginPhone = "";
+            this.nickname = "";
             this.roles = new ArrayList<>();
             this.accessToken = "";
             this.accessExpiresAt = "";
@@ -321,6 +339,10 @@ public final class AccountStore {
         /** 登录时输入的完整手机号；旧数据可能为空。 */
         public String getLoginPhone() {
             return this.loginPhone;
+        }
+
+        public String getNickname() {
+            return this.nickname;
         }
 
         public List<Integer> getRoles() {

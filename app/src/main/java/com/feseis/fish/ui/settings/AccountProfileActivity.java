@@ -19,6 +19,7 @@ import com.feseis.fish.R;
 import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.auth.model.ProfileDraft;
 import com.feseis.fish.auth.model.UserProfile;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.ui.auth.LoginGate;
@@ -142,6 +143,10 @@ public class AccountProfileActivity extends AppCompatActivity {
     private void render(UserProfile data) {
         this.profile = data;
         this.editing = false;
+        if (SessionStore.get().getSession() != null) {
+            AccountStore.updateNickname(
+                    SessionStore.get().getSession().getAccountId(), data.getNickname());
+        }
         this.avatarView.setText(label(data.getPhone()));
         this.phoneView.setText(this.value(data.getPhone()));
         this.nicknameView.setText(this.value(data.getNickname()));

@@ -240,6 +240,13 @@ public class WaybillDetailActivity extends AppCompatActivity {
                     ? this.getString(R.string.waybill_detail_unknown_action)
                     : trace.getActionName());
             String meta = WaybillUi.formatTime(trace.getOccurredAt());
+            String site = trace.getSiteName();
+            if (site == null || site.isEmpty()) {
+                site = trace.getSiteCode();
+            }
+            if (site != null && !site.isEmpty()) {
+                meta = meta + "  " + site;
+            }
             if (trace.getOperatorName() != null && !trace.getOperatorName().isEmpty()) {
                 meta = meta + "  " + trace.getOperatorName();
             }

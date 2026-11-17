@@ -86,7 +86,9 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         int color = AVATAR_COLORS[(account.getAccountId().hashCode() & 0x7fffffff)
                 % AVATAR_COLORS.length];
         accountHolder.avatar.setBackgroundTintList(ColorStateList.valueOf(color));
-        accountHolder.phone.setText(phoneWithOccupation(accountHolder.phone.getContext(), account));
+        accountHolder.nickname.setText(nicknameWithOccupation(
+                accountHolder.nickname.getContext(), account));
+        accountHolder.phone.setText(account.getPhone() == null ? "" : account.getPhone());
         accountHolder.status.setText(statusText(account));
         accountHolder.status.setVisibility(account.isExpired() ? View.VISIBLE : View.GONE);
         accountHolder.check.setVisibility(account.getAccountId().equals(this.activeId)
@@ -95,20 +97,32 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         holder.itemView.setOnClickListener(v -> this.listener.onAccountClick(account));
     }
 
-    /** 手机号后追加淡灰色小号职业标签。 */
-    private static CharSequence phoneWithOccupation(Context context, AccountStore.Account account) {
-        String phone = account.getPhone() == null ? "" : account.getPhone();
+    /** 昵称后追加淡灰色小号职业标签；昵称缺失时用「飞鱼用户 + 手机尾号」。 */
+    private static CharSequence nicknameWithOccupation(Context context,
+                                                       AccountStore.Account account) {
+        String name = displayName(context, account);
         String occupation = occupationLabel(context, account);
-        SpannableStringBuilder builder = new SpannableStringBuilder(phone)
+        SpannableStringBuilder builder = new SpannableStringBuilder(name)
                 .append("  ")
                 .append(occupation);
-        int start = phone.length();
+        int start = name.length();
         int end = builder.length();
         builder.setSpan(new RelativeSizeSpan(0.75f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         builder.setSpan(new ForegroundColorSpan(
                         ContextCompat.getColor(context, R.color.fish_text_muted)),
                 start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         return builder;
+    }
+
+    private static String displayName(Context context, AccountStore.Account account) {
+        String nickname = account.getNickname();
+        if (nickname != null && !nickname.isEmpty()) {
+            return nickname;
+        }
+        String phone = account.getPhone();
+        String suffix = phone != null && phone.length() >= 2
+                ? phone.substring(phone.length() - 2) : "";
+        return context.getString(R.string.profile_default_name) + suffix;
     }
 
     /** auth 角色不含物流员工显示普通；含 2 时按本地缓存的具体岗位显示。 */
@@ -150,6 +164,7 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     private static final class AccountHolder extends RecyclerView.ViewHolder {
         private final TextView avatar;
+        private final TextView nickname;
         private final TextView phone;
         private final TextView status;
         private final ImageView check;
@@ -157,6 +172,7 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         private AccountHolder(@NonNull View itemView) {
             super(itemView);
             this.avatar = itemView.findViewById(R.id.tv_account_avatar);
+            this.nickname = itemView.findViewById(R.id.tv_account_nickname);
             this.phone = itemView.findViewById(R.id.tv_account_phone);
             this.status = itemView.findViewById(R.id.tv_account_status);
             this.check = itemView.findViewById(R.id.iv_account_check);

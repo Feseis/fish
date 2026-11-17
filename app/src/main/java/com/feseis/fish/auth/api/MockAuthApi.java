@@ -179,6 +179,11 @@ public final class MockAuthApi implements AuthApi {
     }
 
     @Override
+    public void getProfile(String accessToken, ApiCallback<UserProfile> callback) {
+        this.getProfile(callback);
+    }
+
+    @Override
     public void updateProfile(ProfileDraft draft, ApiCallback<UserProfile> callback) {
         if (this.current == null) {
             this.reply(MockAuthApi.<UserProfile>failure(AuthError.TOKEN_EXPIRED, "登录已失效"), callback);
