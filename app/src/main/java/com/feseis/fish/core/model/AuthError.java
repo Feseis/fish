@@ -12,6 +12,8 @@ public final class AuthError {
     public static final String FROZEN = "FROZEN";
     public static final String CLOSED = "CLOSED";
     public static final String PHONE_EXISTS = "PHONE_EXISTS";
+    /** 手机号未在短信沙盒登记，短信通知无法送达。 */
+    public static final String PHONE_UNREGISTERED = "PHONE_UNREGISTERED";
     public static final String TOKEN_EXPIRED = "TOKEN_EXPIRED";
     public static final String UNAUTHORIZED = "UNAUTHORIZED";
     public static final String INVALID_PARAM = "INVALID_PARAM";

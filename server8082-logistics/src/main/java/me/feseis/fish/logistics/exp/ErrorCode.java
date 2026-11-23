@@ -28,6 +28,7 @@ public enum ErrorCode {
     INSURANCE_LIMIT_EXCEEDED(HttpStatus.UNPROCESSABLE_ENTITY, "申报价值超过保价上限"),
     AMAP_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "地址服务不可用"),
     AUTH_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "认证服务不可用"),
+    SMS_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "短信服务不可用"),
     ACCOUNT_NOT_FOUND(HttpStatus.NOT_FOUND, "账号不存在"),
     REAL_NAME_REQUIRED(HttpStatus.UNPROCESSABLE_ENTITY, "账号姓名未完善"),
     SITE_NOT_FOUND(HttpStatus.NOT_FOUND, "网点不存在"),

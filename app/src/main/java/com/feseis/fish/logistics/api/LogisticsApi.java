@@ -39,6 +39,9 @@ public interface LogisticsApi {
 
     void searchAddressPois(String keyword, String city, ApiCallback<List<Poi>> callback);
 
+    /** 手机号短信可达性：查询是否在短信沙盒登记。 */
+    void checkPhoneRegistered(String phone, ApiCallback<Boolean> callback);
+
     /** 运费试算。declaredValue 传 0 表示不保价。 */
     void quote(String senderAdcode, String receiverAdcode, double itemWeight,
                double declaredValue, ApiCallback<PriceQuote> callback);
@@ -49,8 +52,8 @@ public interface LogisticsApi {
     /** 物品类别字典，公开接口。 */
     void listItemCategories(ApiCallback<List<ItemCategory>> callback);
 
-    /** 当前账号运单列表，按创建时间倒序。 */
-    void listWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
+    /** 当前账号运单列表，按创建时间倒序；tab 见服务端 all/unpaid/pickup/shipping/completed/other。 */
+    void listWaybills(int page, int size, String tab, ApiCallback<List<Waybill>> callback);
 
     void getWaybill(String waybillId, ApiCallback<Waybill> callback);
 

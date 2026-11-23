@@ -142,6 +142,13 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
+    public void checkPhoneRegistered(String phone, ApiCallback<Boolean> callback) {
+        String path = "/logistics/phone/registered?phone=" + encode(phone);
+        send("GET", path, null, text -> new JSONObject(text).optBoolean("registered", false),
+                callback);
+    }
+
+    @Override
     public void quote(String senderAdcode, String receiverAdcode, double itemWeight,
                       double declaredValue, ApiCallback<PriceQuote> callback) {
         JSONObject body = new JSONObject();
@@ -211,8 +218,11 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void listWaybills(int page, int size, ApiCallback<List<Waybill>> callback) {
-        send("GET", "/logistics/waybill?page=" + page + "&size=" + size, null, text -> {
+    public void listWaybills(int page, int size, String tab,
+                             ApiCallback<List<Waybill>> callback) {
+        String filter = tab == null || tab.isEmpty() ? "all" : tab;
+        send("GET", "/logistics/waybill?page=" + page + "&size=" + size
+                + "&tab=" + filter, null, text -> {
             JSONArray array = new JSONArray(text);
             List<Waybill> waybills = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {

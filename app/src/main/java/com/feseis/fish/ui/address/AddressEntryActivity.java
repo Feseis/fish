@@ -25,6 +25,7 @@ import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.api.PhoneChecker;
 import com.feseis.fish.logistics.model.AddressDraft;
 import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.UserAddress;
@@ -33,8 +34,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.textfield.TextInputEditText;
-
-import java.util.regex.Pattern;
+import com.google.android.material.textfield.TextInputLayout;
 
 /**
  * 一次性地址填写页：手动选点或从地址簿回填，默认不写地址簿。
@@ -42,7 +42,6 @@ import java.util.regex.Pattern;
 public class AddressEntryActivity extends AppCompatActivity {
 
     private static final String EXTRA_TARGET = "extra_entry_target";
-    private static final Pattern PHONE_PATTERN = Pattern.compile("^1[3-9]\\d{9}$");
 
     private LogisticsApi api;
     private int target = AddressBookActivity.TARGET_SENDER;
@@ -52,6 +51,7 @@ public class AddressEntryActivity extends AppCompatActivity {
     private TextInputEditText detailInput;
     private TextInputEditText nameInput;
     private TextInputEditText phoneInput;
+    private TextInputLayout phoneLayout;
     private MaterialSwitch saveSwitch;
     private MaterialButton confirmButton;
     private CircularProgressIndicator progress;
@@ -117,6 +117,7 @@ public class AddressEntryActivity extends AppCompatActivity {
         this.detailInput = this.findViewById(R.id.et_entry_detail);
         this.nameInput = this.findViewById(R.id.et_entry_name);
         this.phoneInput = this.findViewById(R.id.et_entry_phone);
+        this.phoneLayout = this.findViewById(R.id.til_entry_phone);
         this.saveSwitch = this.findViewById(R.id.switch_entry_save);
         this.confirmButton = this.findViewById(R.id.btn_entry_confirm);
         this.progress = this.findViewById(R.id.progress_entry);
@@ -201,6 +202,8 @@ public class AddressEntryActivity extends AppCompatActivity {
         String name = text(this.nameInput);
         String phone = text(this.phoneInput);
 
+        this.phoneLayout.setError(null);
+
         if (this.poi == null) {
             Toast.makeText(this, R.string.address_error_pick_required, Toast.LENGTH_SHORT).show();
             return;
@@ -213,11 +216,37 @@ public class AddressEntryActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.address_error_name_required, Toast.LENGTH_SHORT).show();
             return;
         }
-        if (!PHONE_PATTERN.matcher(phone).matches()) {
-            Toast.makeText(this, R.string.address_error_phone_invalid, Toast.LENGTH_SHORT).show();
+
+        if (this.target != AddressBookActivity.TARGET_RECEIVER) {
+            // 寄件人手机号绑定注册账号，注册必经短信验证码，只需格式兜底。
+            if (!PhoneChecker.isValidFormat(phone)) {
+                this.showPhoneError(this.getString(R.string.address_error_phone_invalid));
+                return;
+            }
+            this.applyOrSave(detail, name, phone);
             return;
         }
 
+        // 收件人可能是站外用户，只能靠短信通知，先确认号码在短信沙盒登记。
+        this.setSaving(true);
+        PhoneChecker.check(this.api, phone, result -> {
+            if (this.isFinishing()) {
+                return;
+            }
+            this.setSaving(false);
+            if (!result.isSuccess()) {
+                AuthError error = result.getError();
+                this.showPhoneError(error == null || error.getMessage() == null
+                        ? this.getString(R.string.address_error_phone_invalid)
+                        : error.getMessage());
+                return;
+            }
+            this.applyOrSave(detail, name, phone);
+        });
+    }
+
+    /** 手机号校验通过后的实际提交：勾选则写地址簿，否则只回填本次草稿。 */
+    private void applyOrSave(String detail, String name, String phone) {
         if (!this.saveSwitch.isChecked()) {
             this.apply(null, detail, name, phone);
             return;
@@ -242,6 +271,11 @@ public class AddressEntryActivity extends AppCompatActivity {
             }
             Toast.makeText(this, this.describe(error), Toast.LENGTH_SHORT).show();
         });
+    }
+
+    private void showPhoneError(String message) {
+        this.phoneLayout.setError(message);
+        this.phoneInput.requestFocus();
     }
 
     /** saved 非空表示刚写入地址簿，带真实 ID；否则为仅本次使用的本地地址。 */
