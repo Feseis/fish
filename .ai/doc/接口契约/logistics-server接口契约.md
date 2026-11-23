@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-19
+更新时间：2026-11-23
 
 ## 1 身份与调用方式
 
@@ -13,7 +13,7 @@
 | 端口 | 8082 |
 | 直连调试地址 | `http://localhost:8082` |
 | 网关 | 暂无，客户端直连 |
-| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
+| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
 
 ## 2 接口列表
 
@@ -28,9 +28,10 @@
 | `/logistics/address/user` | POST | 已实现 | 新增地址；撞唯一键复活软删行 |
 | `/logistics/address/user/{id}` | PUT | 已实现 | 按 ID 更新地址 |
 | `/logistics/address/user/{id}` | DELETE | 已实现 | 软删除地址 |
+| `/logistics/phone/registered` | GET | 已实现 | 手机号短信可达性查询：是否在短信沙盒登记，需登录 |
 | `/logistics/waybill` | POST | 已实现 | 下单，返回运单号与金额快照；寄件人姓名/手机号绑定账号 |
 | `/logistics/waybill/{id}` | GET | 已实现 | 运单详情，归属人/收件人/在职员工可见 |
-| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表（我寄的 + 我收的），`page`/`size` 分页 |
+| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表（我寄的 + 我收的），`page`/`size` 分页，`tab` 分类（all/unpaid/pickup/shipping/completed/other） |
 | `/logistics/waybill/{id}/cancel` | POST | 已实现 | 取消运单，用户与员工共用 |
 | `/logistics/waybill/{id}/exception` | POST | 已实现 | 标记异常，仅在职员工 |
 | `/logistics/waybill/{id}/exception/resolve` | POST | 已实现 | 解除异常，仅在职员工 |
@@ -216,6 +217,17 @@
 `GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表（我寄的 + 我收的），按 `created_at` 倒序。`size` 上限 50。
 
 列表条件：`auth_account_id = 当前账号 OR receiver_phone = 账号手机号`；收件人按完整手机号匹配。
+
+`tab` 可选，默认 `all`；未知值返回 400 `INVALID_PARAM`：
+
+| tab | 附加条件 | 说明 |
+| --- | --- | --- |
+| `all` | 无 | 我寄的 + 我收的 |
+| `unpaid` | `status=1 AND pay_status=0 AND auth_account_id=当前账号` | 只看自己下的未支付单 |
+| `pickup` | `status=1 AND pay_status IN (1,2)` | 已支付/无需支付的待揽收 |
+| `shipping` | `status IN (2,3,4,10)` | 已揽收、运输中、派送中、已入站 |
+| `completed` | `status=5` | 已签收 |
+| `other` | `status IN (6,7,8,9)` | 已取消、异常、退回中、已退回 |
 
 详情与列表共用 `WaybillDetailRespVO`，含 `status` / `statusName`（主状态名）、`payStatus`（`0未支付 1已支付 2无需支付`）与 `owner`（`true` 当前账号是下单账号，`false` 为收件人视角）。
 
@@ -685,6 +697,32 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
  "driversSkipped":[],"vehiclesToReset":[],"vehiclesSkipped":[]}
 ```
 
+## 20 手机号短信可达性
 
+`GET /logistics/phone/registered?phone=13800138000`
 
+用途：判断号码能否收到短信。注册账号的手机号必经验证码，无需查询；收件人可能是站外用户、只能靠短信通知，故下单前用它确认可达性。
+
+入参：
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `phone` | String | 是 | 11 位中国大陆手机号 |
+
+出参：
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `phone` | String | 归一化（trim 后）的手机号 |
+| `registered` | Boolean | 是否已在短信沙盒登记 |
+
+错误：
+
+| HTTP | code | 场景 |
+| --- | --- | --- |
+| 400 | `INVALID_PARAM` | 手机号缺失或格式不正确 |
+| 401 | `UNAUTHORIZED` | 未登录或令牌失效 |
+| 502 | `SMS_UNAVAILABLE` | sms-server 不可用或返回异常 |
+
+`registered=false` 仍返回 200，由调用方决定是否阻断。当前 APP 在「填写收件地址」页点确认时阻断并提示；寄件人页不调用。
 
