@@ -79,10 +79,24 @@ public interface WaybillMapper {
                       @Param("signPhone") String signPhone,
                       @Param("deliveredAt") java.time.LocalDateTime deliveredAt);
 
-    @Select("SELECT * FROM waybill WHERE auth_account_id = #{accountId} OR receiver_phone = #{phone} "
-            + "ORDER BY created_at DESC, waybill_id DESC LIMIT #{limit} OFFSET #{offset}")
+    @Select("<script>"
+            + "SELECT * FROM waybill WHERE (auth_account_id = #{accountId} OR receiver_phone = #{phone}) "
+            + "<if test='ownerOnly'> AND auth_account_id = #{accountId} </if>"
+            + "<if test='statuses != null and statuses.size() > 0'>"
+            + " AND status IN "
+            + "<foreach collection='statuses' item='status' open='(' separator=',' close=')'>#{status}</foreach>"
+            + "</if>"
+            + "<if test='payStatuses != null and payStatuses.size() > 0'>"
+            + " AND pay_status IN "
+            + "<foreach collection='payStatuses' item='payStatus' open='(' separator=',' close=')'>#{payStatus}</foreach>"
+            + "</if>"
+            + " ORDER BY created_at DESC, waybill_id DESC LIMIT #{limit} OFFSET #{offset}"
+            + "</script>")
     List<WaybillRow> listByAccountOrReceiver(@Param("accountId") String accountId,
                                              @Param("phone") String phone,
+                                             @Param("statuses") List<Integer> statuses,
+                                             @Param("payStatuses") List<Integer> payStatuses,
+                                             @Param("ownerOnly") boolean ownerOnly,
                                              @Param("offset") int offset,
                                              @Param("limit") int limit);
 

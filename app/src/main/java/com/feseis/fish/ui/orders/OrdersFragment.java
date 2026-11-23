@@ -20,6 +20,7 @@ import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.ui.auth.LoginGate;
+import com.google.android.material.tabs.TabLayout;
 
 import java.util.List;
 
@@ -29,12 +30,21 @@ import java.util.List;
 public class OrdersFragment extends Fragment {
 
     private static final int PAGE_SIZE = 20;
+    private static final String TAB_ALL = "all";
+    private static final String TAB_UNPAID = "unpaid";
+    private static final String TAB_PICKUP = "pickup";
+    private static final String TAB_SHIPPING = "shipping";
+    private static final String TAB_COMPLETED = "completed";
+    private static final String TAB_OTHER = "other";
 
     private LogisticsApi api;
     private WaybillAdapter adapter;
     private RecyclerView recyclerView;
+    private TabLayout tabLayout;
     private View emptyView;
     private View guestView;
+    private String tab = TAB_ALL;
+    private int requestSeq;
     private int nextPage = 1;
     private boolean loading;
     private boolean hasMore = true;
@@ -52,12 +62,14 @@ public class OrdersFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         this.api = LogisticsApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_orders);
+        this.tabLayout = view.findViewById(R.id.tab_orders);
         this.emptyView = view.findViewById(R.id.empty_orders);
         this.guestView = view.findViewById(R.id.layout_orders_guest);
         view.findViewById(R.id.btn_orders_login).setOnClickListener(v -> LoginGate.start(this));
         this.adapter = new WaybillAdapter(this::openDetail);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
+        this.setupTabs();
         this.recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
@@ -76,8 +88,50 @@ public class OrdersFragment extends Fragment {
         this.renderSessionState();
     }
 
+    private void setupTabs() {
+        this.addTab(R.string.orders_tab_all, TAB_ALL);
+        this.addTab(R.string.orders_tab_unpaid, TAB_UNPAID);
+        this.addTab(R.string.orders_tab_pickup, TAB_PICKUP);
+        this.addTab(R.string.orders_tab_shipping, TAB_SHIPPING);
+        this.addTab(R.string.orders_tab_completed, TAB_COMPLETED);
+        this.addTab(R.string.orders_tab_other, TAB_OTHER);
+        this.tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
+            @Override
+            public void onTabSelected(TabLayout.Tab selected) {
+                OrdersFragment.this.selectTab((String) selected.getTag());
+            }
+
+            @Override
+            public void onTabUnselected(TabLayout.Tab selected) {
+            }
+
+            @Override
+            public void onTabReselected(TabLayout.Tab selected) {
+            }
+        });
+    }
+
+    private void addTab(int textRes, String tag) {
+        this.tabLayout.addTab(this.tabLayout.newTab().setText(textRes).setTag(tag));
+    }
+
+    private void selectTab(String newTab) {
+        if (newTab == null || newTab.equals(this.tab)) {
+            return;
+        }
+        this.tab = newTab;
+        this.loading = false;
+        this.hasMore = true;
+        this.nextPage = 1;
+        this.adapter.submit(null);
+        this.emptyView.setVisibility(View.GONE);
+        this.recyclerView.setVisibility(View.GONE);
+        this.loadFirstPage();
+    }
+
     private void renderSessionState() {
         boolean guest = !SessionStore.get().isLoggedIn();
+        this.tabLayout.setVisibility(guest ? View.GONE : View.VISIBLE);
         this.guestView.setVisibility(guest ? View.VISIBLE : View.GONE);
         if (guest) {
             this.recyclerView.setVisibility(View.GONE);
@@ -110,7 +164,11 @@ public class OrdersFragment extends Fragment {
     private void load(boolean refresh) {
         this.loading = true;
         int page = refresh ? 1 : this.nextPage;
-        this.api.listWaybills(page, PAGE_SIZE, result -> {
+        int seq = ++this.requestSeq;
+        this.api.listWaybills(page, PAGE_SIZE, this.tab, result -> {
+            if (seq != this.requestSeq) {
+                return;
+            }
             this.loading = false;
             if (!this.isAdded()) {
                 return;

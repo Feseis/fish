@@ -72,8 +72,9 @@ public class WaybillController {
             @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_PHONE, required = false)
                     String accountPhone,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return waybillService.list(accountId, accountPhone, page, size);
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "all") String tab) {
+        return waybillService.list(accountId, accountPhone, page, size, tab);
     }
 
     @PostMapping("/{waybillId}/cancel")

@@ -14,6 +14,7 @@ import me.feseis.fish.logistics.vo.waybill.WaybillCreateReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillDetailRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillCreateRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillTraceRespVO;
+import me.feseis.fish.logistics.enums.WaybillListTab;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
@@ -168,10 +169,13 @@ public class WaybillService {
         return toDetail(row, owner ? row.getPickupCode() : null, owner);
     }
 
-    public List<WaybillDetailRespVO> list(String accountId, String accountPhone, int page, int size) {
+    public List<WaybillDetailRespVO> list(String accountId, String accountPhone,
+                                          int page, int size, String tab) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
+        WaybillListTab filter = WaybillListTab.from(tab);
         return waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
+                        filter.statuses(), filter.payStatuses(), filter.ownerOnly(),
                         (safePage - 1) * safeSize, safeSize)
                 .stream()
                 .map(row -> toDetail(row, null, accountId.equals(row.getAuthAccountId())))
