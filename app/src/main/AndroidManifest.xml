@@ -36,15 +36,7 @@
         </provider>
 
         <activity
-            android:name=".ui.auth.LoginActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".ui.auth.RegisterActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize" />
-        <activity
-            android:name=".ui.auth.ForgotPasswordActivity"
+            android:name=".ui.auth.AuthActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
@@ -98,7 +90,7 @@
             android:name=".ui.settings.AccountProfileActivity"
             android:exported="false" />
         <activity
-            android:name=".ui.settings.AccountSwitchActivity"
+            android:name=".ui.account.AccountCenterActivity"
             android:exported="false" />
         <activity
             android:name=".ui.settings.ConnectServiceActivity"

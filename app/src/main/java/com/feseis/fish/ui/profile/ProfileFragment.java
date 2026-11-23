@@ -13,20 +13,20 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
-import com.feseis.fish.auth.config.AuthEndpoint;
+import com.feseis.fish.account.AccountFormat;
 import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.ui.account.AccountCenterActivity;
 import com.feseis.fish.ui.address.AddressBookActivity;
 import com.feseis.fish.ui.auth.LoginGate;
-import com.feseis.fish.ui.auth.RegisterActivity;
 import com.feseis.fish.ui.main.HomeActivity;
-import com.feseis.fish.ui.settings.AccountProfileActivity;
 import com.feseis.fish.ui.settings.SettingsActivity;
 import com.feseis.fish.ui.staff.StaffApplyActivity;
 
 /**
- * 我的：共用一套 UI。访客态左上角显示“未登录/点击注册”，点击进入注册；
- * 已登录点击进入账号资料页。消息、扫一扫暂不实现；齿轮进入设置页。
+ * 我的：访客态点击用户区进入登录页；已登录点击进入账号中心。
+ * 消息、扫一扫暂不实现；齿轮进入设置页。
  */
 public class ProfileFragment extends Fragment {
 
@@ -44,13 +44,16 @@ public class ProfileFragment extends Fragment {
         if (session == null) {
             nameView.setText(R.string.profile_guest);
             phoneView.setText(R.string.profile_guest_hint);
-            userBlock.setOnClickListener(v -> this.openRegister());
+            userBlock.setOnClickListener(v -> LoginGate.start(this));
         } else {
-            nameView.setText(R.string.profile_default_name);
-            phoneView.setText(maskPhone(session.getPhone()));
+            AccountStore.Account active = AccountStore.getActive();
+            nameView.setText(AccountFormat.displayName(requireContext(), active));
+            String phone = AccountFormat.maskPhone(session.getPhone());
+            phoneView.setText(active == null ? phone : AccountFormat.withOccupation(
+                    phone, AccountFormat.occupationLabel(requireContext(), active)));
             userBlock.setClickable(true);
             userBlock.setOnClickListener(v -> this.startActivity(
-                    new Intent(requireContext(), AccountProfileActivity.class)));
+                    new Intent(requireContext(), AccountCenterActivity.class)));
         }
 
         view.findViewById(R.id.entry_my_orders).setOnClickListener(v ->
@@ -72,22 +75,5 @@ public class ProfileFragment extends Fragment {
         view.findViewById(R.id.iv_settings).setOnClickListener(v ->
                 this.startActivity(new Intent(requireContext(), SettingsActivity.class)));
         return view;
-    }
-
-    /** 访客点头像进注册；服务地址未配置时先连接服务。 */
-    private void openRegister() {
-        if (AuthEndpoint.get(requireContext()).isEmpty()) {
-            LoginGate.start(this);
-            return;
-        }
-        this.startActivity(new Intent(requireContext(), RegisterActivity.class));
-    }
-
-    /** 11 位手机号隐藏中间 4 位，其余原样展示。 */
-    private static String maskPhone(String phone) {
-        if (phone == null || phone.length() != 11) {
-            return phone == null ? "" : phone;
-        }
-        return phone.substring(0, 3) + "****" + phone.substring(7);
     }
 }

@@ -299,6 +299,7 @@
     <string name="staff_apply_note">岗位与归属网点由培训凭证决定，凭证使用后即失效。</string>
 
     <string name="settings_title">设置</string>
+    <string name="settings_account_center">账号中心</string>
     <string name="settings_account_profile">账号资料</string>
     <string name="profile_phone_label">手机号</string>
     <string name="profile_field_nickname">昵称</string>
@@ -332,6 +333,17 @@
     <string name="settings_logout_cancel">取消</string>
     <string name="account_switch_title">账号切换</string>
     <string name="account_switch_hint">点击头像切换账号</string>
+    <string name="login_saved_accounts_title">已登录账号（%1$d）</string>
+    <string name="login_saved_accounts_hint">点击账号直接进入</string>
+    <string name="auth_switch_to_register">还没有账号？立即注册</string>
+    <string name="auth_switch_to_login_from_register">已有账号？返回登录</string>
+    <string name="auth_switch_to_login_from_reset">想起密码了？返回登录</string>
+    <string name="account_center_title">账号中心</string>
+    <string name="account_center_accounts_title">已登录账号（%1$d）</string>
+    <string name="account_center_accounts_hint">点击账号切换</string>
+    <string name="account_center_service">连接服务</string>
+    <string name="account_center_service_unset">未配置</string>
+    <string name="account_center_logout_note">退出只清除当前账号，其他已保存账号会保留</string>
     <string name="account_switch_add">添加账号</string>
     <string name="account_switch_add_success">账号已添加</string>
     <string name="account_switch_expired">登录已过期，请重新登录</string>
@@ -352,7 +364,13 @@
     <string name="connect_service_title">连接服务</string>
     <string name="connect_service_note">端口固定 8081；手机与电脑需在同一局域网。</string>
     <string name="profile_guest">未登录</string>
-    <string name="profile_guest_hint">点击注册</string>
+    <string name="profile_guest_hint">点击登录</string>
     <string name="orders_guest">登录后查看订单</string>
     <string name="orders_go_login">去登录</string>
+    <string name="orders_tab_all">全部</string>
+    <string name="orders_tab_unpaid">待支付</string>
+    <string name="orders_tab_pickup">待揽收</string>
+    <string name="orders_tab_shipping">配送中</string>
+    <string name="orders_tab_completed">已完成</string>
+    <string name="orders_tab_other">其他</string>
 </resources>

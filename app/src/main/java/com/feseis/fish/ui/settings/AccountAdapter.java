@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.R;
+import com.feseis.fish.account.AccountFormat;
 import com.feseis.fish.auth.store.AccountStore;
 
 import java.util.ArrayList;
@@ -42,9 +43,16 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     private final Listener listener;
     private final List<AccountStore.Account> accounts = new ArrayList<>();
     private String activeId = "";
+    private boolean showAdd = true;
 
     public AccountAdapter(Listener listener) {
         this.listener = listener;
+    }
+
+    /** 登录页只展示已保存账号，隐藏末尾「添加账号」行。 */
+    public void setShowAdd(boolean showAdd) {
+        this.showAdd = showAdd;
+        this.notifyDataSetChanged();
     }
 
     public void submit(List<AccountStore.Account> data, String activeId) {
@@ -56,12 +64,13 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
 
     @Override
     public int getItemViewType(int position) {
-        return position == this.accounts.size() ? TYPE_ADD : TYPE_ACCOUNT;
+        return this.showAdd && position == this.accounts.size()
+                ? TYPE_ADD : TYPE_ACCOUNT;
     }
 
     @Override
     public int getItemCount() {
-        return this.accounts.size() + 1;
+        return this.accounts.size() + (this.showAdd ? 1 : 0);
     }
 
     @NonNull
@@ -82,7 +91,7 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         }
         AccountStore.Account account = this.accounts.get(position);
         AccountHolder accountHolder = (AccountHolder) holder;
-        accountHolder.avatar.setText(label(account.getPhone()));
+        accountHolder.avatar.setText(AccountFormat.avatarLabel(account.getPhone()));
         int color = AVATAR_COLORS[(account.getAccountId().hashCode() & 0x7fffffff)
                 % AVATAR_COLORS.length];
         accountHolder.avatar.setBackgroundTintList(ColorStateList.valueOf(color));
@@ -100,8 +109,8 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     /** 昵称后追加淡灰色小号职业标签；昵称缺失时用「飞鱼用户 + 手机尾号」。 */
     private static CharSequence nicknameWithOccupation(Context context,
                                                        AccountStore.Account account) {
-        String name = displayName(context, account);
-        String occupation = occupationLabel(context, account);
+        String name = AccountFormat.displayName(context, account);
+        String occupation = AccountFormat.occupationLabel(context, account);
         SpannableStringBuilder builder = new SpannableStringBuilder(name)
                 .append("  ")
                 .append(occupation);
@@ -114,34 +123,6 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         return builder;
     }
 
-    private static String displayName(Context context, AccountStore.Account account) {
-        String nickname = account.getNickname();
-        if (nickname != null && !nickname.isEmpty()) {
-            return nickname;
-        }
-        String phone = account.getPhone();
-        String suffix = phone != null && phone.length() >= 2
-                ? phone.substring(phone.length() - 2) : "";
-        return context.getString(R.string.profile_default_name) + suffix;
-    }
-
-    /** auth 角色不含物流员工显示普通；含 2 时按本地缓存的具体岗位显示。 */
-    private static String occupationLabel(Context context, AccountStore.Account account) {
-        if (!account.getRoles().contains(2)) {
-            return context.getString(R.string.occupation_normal);
-        }
-        switch (account.getStaffRole()) {
-            case 1:
-                return context.getString(R.string.occupation_courier);
-            case 2:
-                return context.getString(R.string.occupation_service);
-            case 3:
-                return context.getString(R.string.occupation_driver);
-            default:
-                return context.getString(R.string.occupation_staff);
-        }
-    }
-
     /** 失效原因文案：过期、冻结、注销分别提示。 */
     private static int statusText(AccountStore.Account account) {
         String reason = account.getExpiredReason();
@@ -152,14 +133,6 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             return R.string.account_closed;
         }
         return R.string.account_switch_expired;
-    }
-
-    /** 没有昵称，用手机号后两位作为头像文字；后端返回的手机号已脱敏。 */
-    private static String label(String phone) {
-        if (phone == null || phone.isEmpty()) {
-            return "鱼";
-        }
-        return phone.length() >= 2 ? phone.substring(phone.length() - 2) : phone;
     }
 
     private static final class AccountHolder extends RecyclerView.ViewHolder {

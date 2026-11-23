@@ -35,6 +35,6 @@ public final class LoginGate {
         if (AuthEndpoint.get(context).isEmpty()) {
             return new Intent(context, ConnectServiceActivity.class);
         }
-        return new Intent(context, LoginActivity.class);
+        return new Intent(context, AuthActivity.class);
     }
 }
