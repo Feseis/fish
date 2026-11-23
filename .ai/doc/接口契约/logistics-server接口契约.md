@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-17
+更新时间：2026-11-19
 
 ## 1 身份与调用方式
 
@@ -28,14 +28,14 @@
 | `/logistics/address/user` | POST | 已实现 | 新增地址；撞唯一键复活软删行 |
 | `/logistics/address/user/{id}` | PUT | 已实现 | 按 ID 更新地址 |
 | `/logistics/address/user/{id}` | DELETE | 已实现 | 软删除地址 |
-| `/logistics/waybill` | POST | 已实现 | 下单，返回运单号与金额快照 |
-| `/logistics/waybill/{id}` | GET | 已实现 | 运单详情 |
-| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表，`page`/`size` 分页 |
+| `/logistics/waybill` | POST | 已实现 | 下单，返回运单号与金额快照；寄件人姓名/手机号绑定账号 |
+| `/logistics/waybill/{id}` | GET | 已实现 | 运单详情，归属人/收件人/在职员工可见 |
+| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表（我寄的 + 我收的），`page`/`size` 分页 |
 | `/logistics/waybill/{id}/cancel` | POST | 已实现 | 取消运单，用户与员工共用 |
 | `/logistics/waybill/{id}/exception` | POST | 已实现 | 标记异常，仅在职员工 |
 | `/logistics/waybill/{id}/exception/resolve` | POST | 已实现 | 解除异常，仅在职员工 |
-| `/logistics/waybill/{id}/trace` | GET | 已实现 | 轨迹列表，归属人或在职员工可见 |
-| `/logistics/waybill/pickup/verify` | POST | 已实现 | 核验揽收：运单号 + 6 位发货码，`1 → 2`；原 `/{id}/pickup` 已删除 |
+| `/logistics/waybill/{id}/trace` | GET | 已实现 | 轨迹列表，归属人/收件人/在职员工可见 |
+| `/logistics/waybill/{id}/pickup/verify` | POST | 已实现 | 核验揽收：6 位发货码 + 身份证照片，`1 → 2`；运单 ID 取自待揽收卡片 |
 | `/logistics/waybill/{id}/deliver` | POST | 已实现 | 签收，`4 → 5`，支持他人代收 |
 | `/logistics/waybill/{id}/deliver/fail` | POST | 已实现 | 投递失败，状态不变 |
 | `/logistics/waybill/{id}/deliver/start` | POST | 已实现 | 到件开始派送，`10 → 4`，仅本网点快递员 |
@@ -52,6 +52,7 @@
 | `/logistics/internal/sites/{siteCode}/stored-waybills` | GET | 已实现 | 内部接口：网点暂存运单，按下一跳线路分组 |
 | `/logistics/internal/handover-resources` | GET | 已实现 | 内部接口：可选司机与车辆 |
 | `/logistics/internal/sites/{siteCode}/handovers` | POST | 已实现 | 内部接口：网点工作台批量建待发交接单 |
+| `/logistics/internal/demo/locations/reset` | POST | 已实现 | 内部接口：工作台演示工具，空闲司机/车辆位置复位，`dryRun=true` 仅预览 |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
 | `/logistics/staff/me` | GET | 已实现 | 当前账号在职员工信息；无记录返回 403 `STAFF_FORBIDDEN` |
@@ -202,6 +203,8 @@
 
 运单号规则 `FF + yyMMdd + 6 位日序号`，由数据库 `biz_seq` 表生成。
 
+寄件人姓名与手机号绑定当前登录账号：服务端取 auth 内部校验返回的 `realName → nickname → 请求姓名`，手机号取账号手机号写入快照；请求里的寄件人姓名/手机号只作账号资料为空时的兜底。
+
 `payMethod=1`（寄付）时，本事务内同步调 payment `POST /payment/internal/orders` 建支付单；调用失败整笔回滚，返回 502 `PAYMENT_UNAVAILABLE`。`payMethod=2`（到付）下单不建单，等运单进入 `4派送中` 再建；到付当前暂不支持（App 入口未开放，见待办）。
 
 错误码：`DELIVERY_AREA_UNCOVERED` 422（寄件或收件 adcode 无营业网点覆盖）、`PRICE_RULE_MISSING` 422、`INSURANCE_LIMIT_EXCEEDED` 422。
@@ -210,13 +213,15 @@
 
 ## 7 运单查询
 
-`GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表，按 `created_at` 倒序。`size` 上限 50。
+`GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表（我寄的 + 我收的），按 `created_at` 倒序。`size` 上限 50。
 
-详情与列表共用 `WaybillDetailRespVO`，含 `status` / `statusName`（主状态名）与 `payStatus`（`0未支付 1已支付 2无需支付`）。
+列表条件：`auth_account_id = 当前账号 OR receiver_phone = 账号手机号`；收件人按完整手机号匹配。
 
-`pickupCode`：6 位发货码，仅详情接口返回（仅运单归属人可见），列表与员工侧返回 `null`；未支付时为 `null`，支付成功后生成且不再变化。
+详情与列表共用 `WaybillDetailRespVO`，含 `status` / `statusName`（主状态名）、`payStatus`（`0未支付 1已支付 2无需支付`）与 `owner`（`true` 当前账号是下单账号，`false` 为收件人视角）。
 
-不属于当前账号或不存在返回 404 `WAYBILL_NOT_FOUND`。
+`pickupCode`：6 位发货码，仅详情接口对归属人返回；收件人、列表与员工侧返回 `null`。未支付时为 `null`，支付成功后生成且不再变化。
+
+可见范围：运单归属人、收件手机号匹配的账号、在职员工；其他情况或运单不存在返回 404 `WAYBILL_NOT_FOUND`。
 
 ## 8 取消运单
 
@@ -263,25 +268,28 @@
   "siteCode":"XM-HL","siteName":"厦门湖里营业网点"}]
 ```
 
-`actionId` 对应 `trace_action` 字典，`actionName` 由后端 join 返回。`siteCode/siteName` 为事件发生网点，旧轨迹或未写网点时为空。运单归属人或在职员工可见，否则 404。
+`actionId` 对应 `trace_action` 字典，`actionName` 由后端 join 返回。`siteCode/siteName` 为事件发生网点，旧轨迹或未写网点时为空。运单归属人、收件手机号匹配的账号或在职员工可见，否则 404。
 
 ## 11 核验揽收与签收
 
-`POST /logistics/waybill/pickup/verify`，需员工 `Authorization: Bearer`。
+`POST /logistics/waybill/{id}/pickup/verify`，需员工 `Authorization: Bearer`。App 中由点击待揽收卡片打开弹窗，`id` 取自 `GET /logistics/staff/waybills/pickup`；弹窗内输入 6 位发货码并拍摄寄件人身份证。
 
 ```json
-{"waybillNo":"FF251116000001","pickupCode":"042817"}
+{"pickupCode":"042817","photoBase64":"/9j/4AAQSkZJRg..."}
 ```
+
+`photoBase64` 为压缩后 JPEG 的 Base64；服务端解码后写入 `logistics.upload.pickup-photo-dir`（默认 `./data/pickup-photos`），并在 `waybill_pickup_evidence` 记录相对路径。照片只存档，不做识别。
 
 处理规则（单事务、按运单行加锁）：
 
 1. 调用者必须是在职、`staffRole=1` 且所属网点 `siteType=1`，否则 403 `STAFF_FORBIDDEN`。
-2. 按 `waybillNo` 查运单，不存在返回 404 `WAYBILL_NOT_FOUND`。
+2. 按 `id` 查运单，不存在返回 404 `WAYBILL_NOT_FOUND`。
 3. 状态必须为 `1待揽收`，否则 409 `WAYBILL_STATUS_INVALID`。
 4. `pay_status` 必须为 `1已支付`，否则 409 `PAYMENT_REQUIRED`。
 5. `pickupCode` 必须与运单发货码一致，否则 422 `PICKUP_CODE_INVALID`。
 6. 寄件 adcode 归属网点必须等于员工所属网点，否则 403 `STAFF_FORBIDDEN`。
-7. 通过后 `1 → 2`，写 `picked_at` 与 `current_site_id`，轨迹动作码 1。
+7. `photoBase64` 必须为有效 Base64、JPEG 文件头且解码后不超过 3MB，否则 400 `INVALID_PARAM`。
+8. 通过后先落盘、写 `waybill_pickup_evidence`（一单一记录），再 `1 → 2`，写 `picked_at` 与 `current_site_id`，轨迹动作码 1；任一步失败回滚并删除已写文件。
 
 返回 `{"waybillId":"...","waybillNo":"FF...","status":2}`。
 
@@ -461,7 +469,7 @@ POST /logistics/handover/{id}/load
 - 只对 `staffRole=1` 且 `siteType=1` 的在职员工开放。
 - 按员工所属营业网点过滤：`waybill.sender_adcode` 经 `logistics_site_area` 映射到网点。
 - 只返回 `status=1待揽收` 且 `pay_status IN (1已支付, 2无需支付)` 的运单，按创建时间升序。
-- 响应结构与 `GET /logistics/waybill` 列表一致；`pickupCode` 恒为 `null`。App 列表只展示上门地址，不展示运单号。
+- 响应结构与 `GET /logistics/waybill` 列表一致；`pickupCode` 恒为 `null`。App 列表只展示上门地址，不展示运单号；点击卡片打开核验弹窗，弹窗内输入发货码并拍摄身份证，照片 Base64 随核验请求提交。
 - 非营业网点快递员返回 403 `STAFF_FORBIDDEN`。
 
 ### 14.3 司机交接单
@@ -657,6 +665,24 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 {"siteCode":"XM-HL","results":[
   {"transportLineId":"...","lineCode":"ZL-XM-HL-ZZ","handoverId":"...",
    "handoverNo":"HO...","waybillCount":1,"success":true,"message":null}]}
+```
+
+### 19.4 演示工具：司机车辆复位
+
+`POST /logistics/internal/demo/locations/reset?dryRun=true`
+
+- `dryRun=true` 只预览，不更新；`false` 执行更新。
+- 司机范围：`staff_role=3` 全部人员，包含停用/离职；车辆范围：全部车辆。
+- 只处理当前位置与归属网点不一致的资源；已在归属网点的不返回。
+- 被 `handover.status in (0,1)` 占用的资源放入 `driversSkipped` / `vehiclesSkipped`，不更新。
+- 执行时 UPDATE 自带 `NOT EXISTS` 条件，避免预览后新建交接单被误复位。
+
+```json
+{"dryRun":true,"driverResetCount":0,"vehicleResetCount":0,
+ "driversToReset":[{"staffId":"...","staffNo":"KD-...","staffName":"王强",
+   "staffPhone":"13292197692","siteCode":"HZ-ZZ","siteName":"杭州转运中心",
+   "currentSiteCode":"XM-ZZ","currentSiteName":"厦门转运中心"}],
+ "driversSkipped":[],"vehiclesToReset":[],"vehiclesSkipped":[]}
 ```
 
 

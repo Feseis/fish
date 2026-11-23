@@ -52,7 +52,8 @@ public class WaybillService {
     private final PaymentClient paymentClient;
 
     @Transactional
-    public WaybillCreateRespVO create(String accountId, WaybillCreateReqVO req) {
+    public WaybillCreateRespVO create(String accountId, String accountPhone, String accountName,
+                                      String accountNickname, WaybillCreateReqVO req) {
         routingMapper.findCoveringSiteId(req.sender().adcode())
                 .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
                         "寄件地址 " + req.sender().adcode() + " 暂无网点覆盖"));
@@ -72,8 +73,8 @@ public class WaybillService {
         row.setWaybillNo(waybillNo);
         row.setAuthAccountId(accountId);
 
-        row.setSenderName(req.sender().name());
-        row.setSenderPhone(req.sender().phone());
+        row.setSenderName(firstNonBlank(accountName, accountNickname, req.sender().name()));
+        row.setSenderPhone(firstNonBlank(accountPhone, req.sender().phone()));
         row.setSenderProvince(req.sender().province());
         row.setSenderCity(req.sender().city());
         row.setSenderDistrict(req.sender().district());
@@ -155,26 +156,36 @@ public class WaybillService {
         throw BizException.of(ErrorCode.INTERNAL, "发货码生成失败，请重试");
     }
 
-    public WaybillDetailRespVO detail(String accountId, String waybillId) {
-        WaybillRow row = waybillMapper.findOwned(waybillId, accountId)
+    public WaybillDetailRespVO detail(String accountId, String accountPhone, String waybillId) {
+        WaybillRow row = waybillMapper.findById(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
-        return toDetail(row, row.getPickupCode());
+        boolean owner = accountId.equals(row.getAuthAccountId());
+        boolean receiver = accountPhone != null && !accountPhone.isBlank()
+                && accountPhone.equals(row.getReceiverPhone());
+        if (!owner && !receiver && !staffGuard.isOnDuty(accountId)) {
+            throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
+        }
+        return toDetail(row, owner ? row.getPickupCode() : null, owner);
     }
 
-    public List<WaybillDetailRespVO> list(String accountId, int page, int size) {
+    public List<WaybillDetailRespVO> list(String accountId, String accountPhone, int page, int size) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
-        return waybillMapper.listByAccount(accountId, (safePage - 1) * safeSize, safeSize)
+        return waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
+                        (safePage - 1) * safeSize, safeSize)
                 .stream()
-                .map(row -> toDetail(row, null))
+                .map(row -> toDetail(row, null, accountId.equals(row.getAuthAccountId())))
                 .toList();
     }
 
-    /** 轨迹查询：运单归属人或在职员工可见。 */
-    public List<WaybillTraceRespVO> trace(String accountId, String waybillId) {
+    /** 轨迹查询：运单归属人、收件人或在职员工可见。 */
+    public List<WaybillTraceRespVO> trace(String accountId, String accountPhone, String waybillId) {
         WaybillRow row = waybillMapper.findById(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
-        if (!accountId.equals(row.getAuthAccountId()) && !staffGuard.isOnDuty(accountId)) {
+        boolean owner = accountId.equals(row.getAuthAccountId());
+        boolean receiver = accountPhone != null && !accountPhone.isBlank()
+                && accountPhone.equals(row.getReceiverPhone());
+        if (!owner && !receiver && !staffGuard.isOnDuty(accountId)) {
             throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
         }
         return waybillTraceService.list(waybillId).stream()
@@ -191,7 +202,7 @@ public class WaybillService {
                 .toList();
     }
 
-    static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode) {
+    static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode, boolean owner) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
                 row.getWaybillNo(),
@@ -220,7 +231,18 @@ public class WaybillService {
                 row.getPickedAt(),
                 row.getDeliveredAt(),
                 row.getCreatedAt(),
-                pickupCode);
+                pickupCode,
+                owner);
+    }
+
+    /** 账号绑定优先，账号资料为空时回退到请求值。 */
+    private static String firstNonBlank(String... values) {
+        for (String value : values) {
+            if (value != null && !value.isBlank()) {
+                return value;
+            }
+        }
+        return "";
     }
 
     private static String statusName(Integer status) {

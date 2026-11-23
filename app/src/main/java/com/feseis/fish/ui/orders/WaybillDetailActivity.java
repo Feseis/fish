@@ -301,11 +301,15 @@ public class WaybillDetailActivity extends AppCompatActivity {
     }
 
     private boolean canPay() {
-        return this.waybill.getStatus() == STATUS_PENDING_PICKUP
+        return this.waybill.isOwner()
+                && this.waybill.getStatus() == STATUS_PENDING_PICKUP
                 && this.waybill.getPayStatus() == PAY_STATUS_UNPAID;
     }
 
     private boolean canCancel() {
+        if (!this.waybill.isOwner()) {
+            return false;
+        }
         int status = this.waybill.getStatus();
         return status == STATUS_PENDING_PICKUP
                 || status == STATUS_PICKED

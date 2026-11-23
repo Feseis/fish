@@ -17,6 +17,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.feseis.fish.auth.api.AuthApiProvider;
+import com.feseis.fish.auth.model.UserProfile;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
@@ -54,6 +56,7 @@ public class OrderCreateActivity extends AppCompatActivity {
     private LogisticsApi api;
     private UserAddress sender;
     private UserAddress receiver;
+    private String boundName = "";
 
     private TextInputLayout itemNameLayout;
     private TextInputEditText itemNameInput;
@@ -106,6 +109,7 @@ public class OrderCreateActivity extends AppCompatActivity {
             return;
         }
         this.renderSummary();
+        this.loadBoundIdentity();
         this.loadCategories();
     }
 
@@ -158,9 +162,43 @@ public class OrderCreateActivity extends AppCompatActivity {
         TextView receiverContact = this.findViewById(R.id.tv_order_receiver_contact);
 
         senderAddress.setText(this.sender.fullAddress());
-        senderContact.setText(this.contactOf(this.sender));
+        senderContact.setText(this.senderContactText());
         receiverAddress.setText(this.receiver.fullAddress());
         receiverContact.setText(this.contactOf(this.receiver));
+    }
+
+    private void loadBoundIdentity() {
+        AuthApiProvider.get().getProfile(result -> {
+            if (this.isFinishing() || !result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            UserProfile profile = result.getData();
+            String name = profile.getRealName();
+            if (name == null || name.isEmpty()) {
+                name = profile.getNickname();
+            }
+            this.boundName = name == null ? "" : name;
+            this.renderSummary();
+        });
+    }
+
+    private String senderContactText() {
+        String name = this.boundName.isEmpty()
+                ? this.sender.getContactName() : this.boundName;
+        if (name == null) {
+            name = "";
+        }
+        String phone = "";
+        if (SessionStore.get().getSession() != null) {
+            phone = SessionStore.get().getSession().getPhone();
+            if (phone == null) {
+                phone = "";
+            }
+        }
+        if (phone.isEmpty()) {
+            return name;
+        }
+        return this.getString(R.string.order_create_sender_bound, name, phone);
     }
 
     private void loadCategories() {

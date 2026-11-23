@@ -3,6 +3,8 @@ package me.feseis.fish.auth.controller;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.auth.api.AuthApiPaths;
 import me.feseis.fish.auth.api.dto.VerifyRespDTO;
+import me.feseis.fish.auth.mapper.AccountMapper;
+import me.feseis.fish.auth.mapper.model.AccountDetailRow;
 import me.feseis.fish.auth.service.SessionService;
 import me.feseis.fish.auth.vo.verify.VerifyRespVO;
 import me.feseis.fish.contract.AuthHeaders;
@@ -18,12 +20,20 @@ import org.springframework.web.bind.annotation.RestController;
 public class InternalVerifyController {
 
     private final SessionService sessionService;
+    private final AccountMapper accountMapper;
 
     @PostMapping(AuthApiPaths.VERIFY_INTERNAL)
     public VerifyRespDTO verify(
             @RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false) String authorization) {
         VerifyRespVO view = sessionService.verify(bearer(authorization));
-        return new VerifyRespDTO(view.sessionId(), view.accountId(), view.roles());
+        AccountDetailRow detail = accountMapper.findDetailById(view.accountId()).orElse(null);
+        return new VerifyRespDTO(
+                view.sessionId(),
+                view.accountId(),
+                view.roles(),
+                detail == null ? null : detail.getPhone(),
+                detail == null ? null : detail.getRealName(),
+                detail == null ? null : detail.getNickname());
     }
 
     private static String bearer(String authorization) {

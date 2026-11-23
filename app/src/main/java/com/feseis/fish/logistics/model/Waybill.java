@@ -21,12 +21,13 @@ public final class Waybill {
     private final String remark;
     private final String createdAt;
     private final String pickupCode;
+    private final boolean owner;
 
     public Waybill(String waybillId, String waybillNo, int status, String statusName,
                    int payStatus, WaybillAddress sender, WaybillAddress receiver,
                    String itemName, double itemWeight, double declaredValue,
                    double freightAmount, double insuredFee, double totalAmount,
-                   String remark, String createdAt, String pickupCode) {
+                   String remark, String createdAt, String pickupCode, boolean owner) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
         this.status = status;
@@ -43,6 +44,7 @@ public final class Waybill {
         this.remark = remark;
         this.createdAt = createdAt;
         this.pickupCode = pickupCode;
+        this.owner = owner;
     }
 
     public String getWaybillId() {
@@ -107,5 +109,10 @@ public final class Waybill {
 
     public String getPickupCode() {
         return this.pickupCode;
+    }
+
+    /** 当前账号是否为下单账号；收件人视角为 false。 */
+    public boolean isOwner() {
+        return this.owner;
     }
 }

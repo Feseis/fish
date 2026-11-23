@@ -35,14 +35,6 @@
             android:textSize="14sp" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_staff_pickup_verify"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:text="@string/staff_pickup_action"
-        android:textSize="15sp"
-        app:cornerRadius="24dp" />
-
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

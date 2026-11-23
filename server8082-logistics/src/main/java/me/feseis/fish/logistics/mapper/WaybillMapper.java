@@ -79,11 +79,12 @@ public interface WaybillMapper {
                       @Param("signPhone") String signPhone,
                       @Param("deliveredAt") java.time.LocalDateTime deliveredAt);
 
-    @Select("SELECT * FROM waybill WHERE auth_account_id = #{accountId} "
-            + "ORDER BY created_at DESC LIMIT #{limit} OFFSET #{offset}")
-    List<WaybillRow> listByAccount(@Param("accountId") String accountId,
-                                   @Param("offset") int offset,
-                                   @Param("limit") int limit);
+    @Select("SELECT * FROM waybill WHERE auth_account_id = #{accountId} OR receiver_phone = #{phone} "
+            + "ORDER BY created_at DESC, waybill_id DESC LIMIT #{limit} OFFSET #{offset}")
+    List<WaybillRow> listByAccountOrReceiver(@Param("accountId") String accountId,
+                                             @Param("phone") String phone,
+                                             @Param("offset") int offset,
+                                             @Param("limit") int limit);
 
     /** 本站已入站、尚未到终点的运单，供交接单生成清单。 */
     @Select("SELECT w.* FROM waybill w WHERE w.status = 10 AND w.current_site_id = #{siteId} "

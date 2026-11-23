@@ -28,7 +28,7 @@ public class AuthClient {
 
     private final RestClient authRestClient;
 
-    public String verify(String accessToken) {
+    public VerifyRespDTO verify(String accessToken) {
         VerifyRespDTO response;
         try {
             response = authRestClient.post()
@@ -48,7 +48,7 @@ public class AuthClient {
         if (response == null || response.accountId() == null || response.accountId().isBlank()) {
             throw BizException.of(ErrorCode.UNAUTHORIZED);
         }
-        return response.accountId();
+        return response;
     }
 
     /**

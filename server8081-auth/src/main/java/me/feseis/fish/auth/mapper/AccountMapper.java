@@ -20,11 +20,18 @@ public interface AccountMapper {
     Optional<Integer> findStatus(@Param("accountId") String accountId);
 
     /** 按手机号取账号与权威姓名。资料行缺失时 real_name 为 NULL。 */
-    @Select("SELECT a.auth_account_id AS account_id, a.phone, a.status, p.real_name "
+    @Select("SELECT a.auth_account_id AS account_id, a.phone, a.status, p.real_name, p.nickname "
             + "FROM auth_account a "
             + "LEFT JOIN auth_user_profile p ON p.auth_account_id = a.auth_account_id "
             + "WHERE a.phone = #{phone}")
     Optional<AccountDetailRow> findDetailByPhone(@Param("phone") String phone);
+
+    /** 按账号 ID 取账号与资料，供内部令牌校验返回手机号与姓名。 */
+    @Select("SELECT a.auth_account_id AS account_id, a.phone, a.status, p.real_name, p.nickname "
+            + "FROM auth_account a "
+            + "LEFT JOIN auth_user_profile p ON p.auth_account_id = a.auth_account_id "
+            + "WHERE a.auth_account_id = #{accountId}")
+    Optional<AccountDetailRow> findDetailById(@Param("accountId") String accountId);
 
     @Select("SELECT password_hash, pwd_version FROM auth_password WHERE auth_account_id = #{accountId}")
     Optional<PasswordRow> findPassword(@Param("accountId") String accountId);

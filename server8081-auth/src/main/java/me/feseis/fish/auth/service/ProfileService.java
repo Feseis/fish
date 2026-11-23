@@ -27,6 +27,7 @@ public class ProfileService {
         return new ProfileRespVO(
                 row.getAccountId(),
                 mask(row.getPhone()),
+                row.getPhone(),
                 row.getRealName(),
                 row.getNickname(),
                 row.getAvatarUrl(),

@@ -280,11 +280,13 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void verifyPickup(String waybillNo, String pickupCode, ApiCallback<Void> callback) {
+    public void verifyPickup(String waybillId, String pickupCode, String photoBase64,
+                             ApiCallback<Void> callback) {
         JSONObject body = new JSONObject();
-        put(body, "waybillNo", waybillNo);
         put(body, "pickupCode", pickupCode);
-        send("POST", "/logistics/waybill/pickup/verify", body, text -> null, callback);
+        put(body, "photoBase64", photoBase64);
+        send("POST", "/logistics/waybill/" + waybillId + "/pickup/verify", body,
+                text -> null, callback);
     }
 
     @Override
@@ -463,7 +465,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 json.optDouble("totalAmount", 0),
                 json.optString("remark", ""),
                 json.optString("createdAt", ""),
-                json.optString("pickupCode", ""));
+                json.optString("pickupCode", ""),
+                json.optBoolean("owner", false));
     }
 
     private static WaybillAddress toWaybillAddress(JSONObject json) {

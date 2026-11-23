@@ -425,6 +425,7 @@ public final class HttpAuthApi implements AuthApi {
         return new UserProfile(
                 json.optString("accountId", ""),
                 json.optString("phone", ""),
+                json.optString("fullPhone", ""),
                 json.optString("realName", ""),
                 json.optString("nickname", ""),
                 json.optString("avatarUrl", ""),

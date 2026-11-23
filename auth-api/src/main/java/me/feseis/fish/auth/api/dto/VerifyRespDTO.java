@@ -8,6 +8,9 @@ import java.util.List;
 public record VerifyRespDTO(
         String sessionId,
         String accountId,
-        List<Integer> roles
+        List<Integer> roles,
+        String phone,
+        String realName,
+        String nickname
 ) {
 }

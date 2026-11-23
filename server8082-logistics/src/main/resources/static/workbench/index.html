@@ -45,6 +45,8 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
         padding: 16px 28px;
         background: var(--card);
         border-bottom: 1px solid var(--line);
@@ -157,10 +159,53 @@
         pointer-events: none;
     }
     .toast.show { opacity: 1; transform: translateY(0); }
+    .tabs { display: flex; gap: 6px; }
+    .tab { border-radius: 999px; padding: 7px 16px; font-size: 13px; }
+    .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .warn-banner { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+    .tool-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+        gap: 16px;
+    }
+    .tool-card { margin-bottom: 0; }
+    .tool-card.full { grid-column: 1 / -1; }
+    .tool-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .tool-input {
+        width: 100%;
+        padding: 9px 10px;
+        border: 1px solid var(--line);
+        border-radius: 9px;
+        background: #fff;
+        font-size: 13px;
+        color: var(--text);
+    }
+    .tool-row .tool-input { flex: 1 1 240px; width: auto; }
+    .tool-form { display: grid; gap: 10px; }
+    .tool-form button { width: 100%; }
+    .tool-result {
+        margin-top: 12px;
+        padding: 10px 12px;
+        border-radius: 9px;
+        background: var(--bg);
+        font-size: 13px;
+        line-height: 1.7;
+    }
+    .tool-result.ok { background: #f0fdf4; color: #166534; }
+    .tool-result.error { background: #fef2f2; color: #991b1b; }
+    .tool-result.warn { background: #fffbeb; color: #92400e; }
+    .tool-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .tool-table { border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+    .tool-table h3 { margin: 0 0 8px; font-size: 14px; }
+    .voucher-code { font-family: Consolas, monospace; font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+    @media (max-width: 900px) {
+        .tool-grid, .tool-tables { grid-template-columns: 1fr; }
+    }
     @media (max-width: 640px) {
         main { padding: 16px; }
         .topbar { padding: 14px 16px; }
         .detail-actions { width: 100%; margin-left: 0; }
+        .tool-row .tool-input { flex-basis: 100%; }
         table { display: block; overflow-x: auto; }
     }
 </style>
@@ -168,6 +213,10 @@
 <body>
 <header class="topbar">
     <div class="brand">飞鱼速递<span>网点工作台</span></div>
+    <nav class="tabs">
+        <button id="tabSites" class="tab active">网点作业</button>
+        <button id="tabTools" class="tab">演示工具</button>
+    </nav>
 </header>
 <main>
     <section id="viewSites">
@@ -197,6 +246,68 @@
         <div id="groupList"></div>
         <div id="unroutedBox" class="card hidden"></div>
     </section>
+
+    <section id="viewTools" class="hidden">
+        <div class="section-head">
+            <h1>演示工具</h1>
+        </div>
+        <div class="banner warn-banner">内部接口不鉴权，仅限局域网演示环境。</div>
+        <div class="tool-grid">
+            <div class="card tool-card">
+                <div class="group-head">
+                    <span class="line">模拟网点入站</span>
+                    <span class="route">查询运单当前网点后直接入站</span>
+                </div>
+                <div class="tool-row">
+                    <input id="inboundWaybillNo" class="tool-input" type="text"
+                           placeholder="运单号，如 FF261116000001">
+                    <button id="btnLocateWaybill">查询</button>
+                    <button id="btnInboundWaybill" class="primary">入站</button>
+                </div>
+                <div id="inboundResult" class="tool-result muted">输入运单号后查询或直接入站</div>
+            </div>
+
+            <div class="card tool-card">
+                <div class="group-head">
+                    <span class="line">生成员工培训证明</span>
+                </div>
+                <div class="tool-form">
+                    <div class="field">
+                        <label for="trainingPhone">手机号</label>
+                        <input id="trainingPhone" class="tool-input" type="text" maxlength="11"
+                               placeholder="11 位手机号">
+                    </div>
+                    <div class="field">
+                        <label for="trainingRole">岗位</label>
+                        <select id="trainingRole">
+                            <option value="1">1 快递员</option>
+                            <option value="2">2 客服</option>
+                            <option value="3">3 司机</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="trainingSite">归属网点</label>
+                        <select id="trainingSite"></select>
+                    </div>
+                    <button id="btnIssueTraining" class="primary">生成凭证</button>
+                </div>
+                <div id="trainingResult" class="tool-result muted">生成后显示 12 位凭证码</div>
+            </div>
+
+            <div class="card tool-card full">
+                <div class="group-head">
+                    <span class="line">司机与车辆复位</span>
+                    <span class="route">把空闲资源的当前位置重置回归属网点</span>
+                </div>
+                <div class="tool-row">
+                    <button id="btnPreviewReset">预览</button>
+                    <button id="btnExecuteReset" class="primary">执行复位</button>
+                    <span class="badge" id="resetSummary">未预览</span>
+                </div>
+                <div id="resetResult" class="tool-result muted">先预览，再决定是否执行</div>
+            </div>
+        </div>
+    </section>
 </main>
 <div id="toast" class="toast"></div>
 
@@ -205,7 +316,11 @@ const API = {
     sites: '/logistics/internal/sites',
     stored: (code) => `/logistics/internal/sites/${encodeURIComponent(code)}/stored-waybills`,
     resources: '/logistics/internal/handover-resources',
-    handovers: (code) => `/logistics/internal/sites/${encodeURIComponent(code)}/handovers`
+    handovers: (code) => `/logistics/internal/sites/${encodeURIComponent(code)}/handovers`,
+    locate: (waybillNo) => `/logistics/internal/waybills/${encodeURIComponent(waybillNo)}/site`,
+    inbound: '/logistics/internal/site/waybills/inbound',
+    training: '/logistics/internal/staff-trainings',
+    resetLocations: (dryRun) => `/logistics/internal/demo/locations/reset?dryRun=${dryRun}`
 };
 
 const state = {
@@ -264,6 +379,7 @@ async function loadSites() {
     try {
         state.sites = (await api(API.sites)) || [];
         renderSites();
+        renderTrainingSites();
     } catch (e) {
         $('siteList').innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
     }
@@ -291,8 +407,11 @@ function renderSites() {
 
 async function openSite(code) {
     state.siteCode = code;
+    $('viewTools').classList.add('hidden');
     $('viewSites').classList.add('hidden');
     $('viewDetail').classList.remove('hidden');
+    $('tabTools').classList.remove('active');
+    $('tabSites').classList.add('active');
     $('resultBanner').classList.add('hidden');
     $('detailTitle').textContent = code;
     $('detailSub').textContent = '加载中…';
@@ -305,7 +424,20 @@ async function openSite(code) {
 function showSites() {
     state.siteCode = null;
     $('viewDetail').classList.add('hidden');
+    $('viewTools').classList.add('hidden');
     $('viewSites').classList.remove('hidden');
+    $('tabTools').classList.remove('active');
+    $('tabSites').classList.add('active');
+}
+
+function showTools() {
+    state.siteCode = null;
+    $('viewSites').classList.add('hidden');
+    $('viewDetail').classList.add('hidden');
+    $('viewTools').classList.remove('hidden');
+    $('tabSites').classList.remove('active');
+    $('tabTools').classList.add('active');
+    renderTrainingSites();
 }
 
 async function loadDetail() {
@@ -550,10 +682,249 @@ function showBanner(type, html) {
     banner.classList.remove('hidden');
 }
 
+function renderTrainingSites() {
+    const select = $('trainingSite');
+    if (!select || !state.sites.length || select.dataset.loaded === 'true') {
+        return;
+    }
+    select.innerHTML = '<option value="">请选择网点</option>'
+        + state.sites.map(site => `<option value="${escapeHtml(site.siteCode)}">`
+            + `${escapeHtml(site.siteCode)} · ${escapeHtml(site.siteName)}`
+            + `${site.enabled === 1 ? '' : '（停用）'}</option>`).join('');
+    select.dataset.loaded = 'true';
+}
+
+function setToolResult(id, type, html) {
+    const el = $(id);
+    el.className = 'tool-result' + (type ? ' ' + type : '');
+    el.innerHTML = html;
+}
+
+function localDateTime() {
+    const d = new Date();
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+        + `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+async function locateWaybill() {
+    const waybillNo = $('inboundWaybillNo').value.trim();
+    if (!waybillNo) {
+        setToolResult('inboundResult', 'warn', '请输入运单号');
+        return null;
+    }
+    try {
+        const site = await api(API.locate(waybillNo));
+        if (!site.siteCode) {
+            setToolResult('inboundResult', 'warn',
+                `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
+            return null;
+        }
+        setToolResult('inboundResult', 'ok',
+            `${escapeHtml(waybillNo)} · ${escapeHtml(site.siteCode)} ${escapeHtml(site.siteName)}`
+            + ` · 状态 ${escapeHtml(site.status)}`);
+        return site;
+    } catch (e) {
+        setToolResult('inboundResult', 'error', escapeHtml(e.message));
+        return null;
+    }
+}
+
+async function submitInbound() {
+    const waybillNo = $('inboundWaybillNo').value.trim();
+    if (!waybillNo) {
+        setToolResult('inboundResult', 'warn', '请输入运单号');
+        return;
+    }
+    const button = $('btnInboundWaybill');
+    button.disabled = true;
+    try {
+        const site = await api(API.locate(waybillNo));
+        if (!site.siteCode) {
+            setToolResult('inboundResult', 'warn',
+                `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
+            return;
+        }
+        const result = await api(API.inbound, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                siteCode: site.siteCode,
+                occurredAt: localDateTime(),
+                waybillNos: [waybillNo]
+            })
+        });
+        const rejected = (result.rejected || [])[0];
+        if (rejected) {
+            setToolResult('inboundResult', 'error', escapeHtml(rejected.message || '入站失败'));
+            return;
+        }
+        const accepted = (result.accepted || [])[0];
+        if (!accepted) {
+            setToolResult('inboundResult', 'error', '接口未返回入站结果');
+            return;
+        }
+        setToolResult('inboundResult', accepted.already ? 'warn' : 'ok',
+            `${escapeHtml(waybillNo)} ${accepted.already ? '已经入站' : '已入站'}`
+            + ` · ${escapeHtml(site.siteCode)} ${escapeHtml(site.siteName)}`);
+    } catch (e) {
+        setToolResult('inboundResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function submitTraining() {
+    const phone = $('trainingPhone').value.trim();
+    const staffRole = Number($('trainingRole').value);
+    const siteCode = $('trainingSite').value;
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+        setToolResult('trainingResult', 'warn', '请输入正确的 11 位手机号');
+        return;
+    }
+    if (!siteCode) {
+        setToolResult('trainingResult', 'warn', '请选择归属网点');
+        return;
+    }
+    const button = $('btnIssueTraining');
+    button.disabled = true;
+    try {
+        const result = await api(API.training, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone, staffRole, siteCode })
+        });
+        setToolResult('trainingResult', 'ok',
+            `<div>凭证码 <span class="voucher-code">${escapeHtml(result.voucherCode)}</span>`
+            + ` <button type="button" id="btnCopyVoucher">复制</button></div>`
+            + `<div>学员：${escapeHtml(result.traineeName)} · 岗位：${escapeHtml(result.staffRole)}`
+            + ` · 网点：${escapeHtml(result.siteCode)} ${escapeHtml(result.siteName)}</div>`
+            + `<div>有效期至：${escapeHtml(shortTime(result.expireAt))}</div>`);
+        const copyButton = $('btnCopyVoucher');
+        if (copyButton) {
+            copyButton.addEventListener('click', () => copyText(result.voucherCode));
+        }
+    } catch (e) {
+        setToolResult('trainingResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function copyText(text) {
+    if (!text) {
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(text);
+        toast('凭证码已复制');
+    } catch (_) {
+        toast('复制失败，请手动选择');
+    }
+}
+
+async function previewReset() {
+    await loadReset(true);
+}
+
+async function executeReset() {
+    if (!confirm('确认执行复位？被未完成交接单占用的司机与车辆会跳过。')) {
+        return;
+    }
+    await loadReset(false);
+}
+
+async function loadReset(dryRun) {
+    const button = dryRun ? $('btnPreviewReset') : $('btnExecuteReset');
+    button.disabled = true;
+    try {
+        const data = await api(API.resetLocations(dryRun), { method: 'POST' });
+        renderReset(data);
+        const driversToReset = data.driversToReset || [];
+        const driversSkipped = data.driversSkipped || [];
+        const vehiclesToReset = data.vehiclesToReset || [];
+        const vehiclesSkipped = data.vehiclesSkipped || [];
+        $('resetSummary').textContent = `待复位司机 ${driversToReset.length}`
+            + ` · 占用跳过 ${driversSkipped.length}`
+            + ` · 待复位车辆 ${vehiclesToReset.length}`
+            + ` · 占用跳过 ${vehiclesSkipped.length}`;
+        if (!dryRun) {
+            toast(`已复位司机 ${data.driverResetCount} 名、车辆 ${data.vehicleResetCount} 辆`);
+        }
+    } catch (e) {
+        setToolResult('resetResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function renderReset(data) {
+    const drivers = [
+        ...(data.driversToReset || []).map(item => ({ ...item, action: 'reset' })),
+        ...(data.driversSkipped || []).map(item => ({ ...item, action: 'skip' }))
+    ];
+    const vehicles = [
+        ...(data.vehiclesToReset || []).map(item => ({ ...item, action: 'reset' })),
+        ...(data.vehiclesSkipped || []).map(item => ({ ...item, action: 'skip' }))
+    ];
+
+    const driverRows = drivers.length ? drivers.map(item => `
+        <tr>
+            <td class="mono">${escapeHtml(item.staffNo)}</td>
+            <td>${escapeHtml(item.staffName)}<div class="muted">${escapeHtml(item.staffPhone || '')}</div></td>
+            <td>${escapeHtml(item.siteCode || '')}</td>
+            <td>${escapeHtml(item.currentSiteCode || '—')}</td>
+            <td>${item.action === 'skip'
+                ? '<span class="badge warn">占用跳过</span>'
+                : '<span class="badge ok">待复位</span>'}</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="empty">没有需要复位的司机</td></tr>';
+
+    const vehicleRows = vehicles.length ? vehicles.map(item => `
+        <tr>
+            <td class="mono">${escapeHtml(item.plateNo)}</td>
+            <td>${vehicleTypeName(item.vehicleType)}</td>
+            <td>${escapeHtml(item.siteCode || '')}</td>
+            <td>${escapeHtml(item.currentSiteCode || '—')}</td>
+            <td>${item.action === 'skip'
+                ? '<span class="badge warn">占用跳过</span>'
+                : '<span class="badge ok">待复位</span>'}</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="empty">没有需要复位的车辆</td></tr>';
+
+    setToolResult('resetResult', '', `
+        <div class="tool-tables">
+            <div class="tool-table">
+                <h3>司机</h3>
+                <table><thead><tr><th>工号</th><th>姓名</th><th>归属</th><th>当前</th><th>状态</th></tr></thead>
+                <tbody>${driverRows}</tbody></table>
+            </div>
+            <div class="tool-table">
+                <h3>车辆</h3>
+                <table><thead><tr><th>车牌</th><th>类型</th><th>归属</th><th>当前</th><th>状态</th></tr></thead>
+                <tbody>${vehicleRows}</tbody></table>
+            </div>
+        </div>`);
+}
+
+function vehicleTypeName(type) {
+    return type === 1 ? '面包车' : type === 2 ? '厢式货车' : type === 3 ? '卡车' : '车辆';
+}
+
 $('btnReloadSites').addEventListener('click', loadSites);
 $('btnReloadDetail').addEventListener('click', loadDetail);
 $('btnBack').addEventListener('click', showSites);
 $('btnHandover').addEventListener('click', submitHandovers);
+$('tabSites').addEventListener('click', showSites);
+$('tabTools').addEventListener('click', showTools);
+$('btnLocateWaybill').addEventListener('click', locateWaybill);
+$('btnInboundWaybill').addEventListener('click', submitInbound);
+$('inboundWaybillNo').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        submitInbound();
+    }
+});
+$('btnIssueTraining').addEventListener('click', submitTraining);
+$('btnPreviewReset').addEventListener('click', previewReset);
+$('btnExecuteReset').addEventListener('click', executeReset);
 
 loadSites();
 </script>

@@ -45,23 +45,35 @@ public class WaybillController {
     @PostMapping
     public ResponseEntity<WaybillCreateRespVO> create(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_PHONE, required = false)
+                    String accountPhone,
+            @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_NAME, required = false)
+                    String accountName,
+            @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_NICKNAME, required = false)
+                    String accountNickname,
             @Valid @RequestBody WaybillCreateReqVO req) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(waybillService.create(accountId, req));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(waybillService.create(accountId, accountPhone, accountName,
+                        accountNickname, req));
     }
 
     @GetMapping("/{waybillId}")
     public WaybillDetailRespVO detail(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_PHONE, required = false)
+                    String accountPhone,
             @PathVariable String waybillId) {
-        return waybillService.detail(accountId, waybillId);
+        return waybillService.detail(accountId, accountPhone, waybillId);
     }
 
     @GetMapping
     public List<WaybillDetailRespVO> list(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_PHONE, required = false)
+                    String accountPhone,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size) {
-        return waybillService.list(accountId, page, size);
+        return waybillService.list(accountId, accountPhone, page, size);
     }
 
     @PostMapping("/{waybillId}/cancel")
@@ -90,15 +102,18 @@ public class WaybillController {
     @GetMapping("/{waybillId}/trace")
     public List<WaybillTraceRespVO> trace(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @RequestAttribute(value = AuthInterceptor.ATTR_ACCOUNT_PHONE, required = false)
+                    String accountPhone,
             @PathVariable String waybillId) {
-        return waybillService.trace(accountId, waybillId);
+        return waybillService.trace(accountId, accountPhone, waybillId);
     }
 
-    @PostMapping("/pickup/verify")
+    @PostMapping("/{waybillId}/pickup/verify")
     public WaybillOperationRespVO verifyPickup(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @PathVariable String waybillId,
             @Valid @RequestBody WaybillPickupVerifyReqVO req) {
-        return waybillLifecycleService.verifyPickup(accountId, req);
+        return waybillLifecycleService.verifyPickup(accountId, waybillId, req);
     }
 
     @PostMapping("/{waybillId}/deliver/start")

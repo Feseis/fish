@@ -34,7 +34,12 @@ function Get-Block([string]$name) {
 Write-Host "标题：$($meta['标题'])"
 Write-Host "姓名：$($meta['姓名'])  学号：$($meta['学号'])  指导教师：$($meta['指导教师'])"
 
-Copy-Item -LiteralPath $src -Destination $dst -Force
+if (Test-Path -LiteralPath $src) {
+    Copy-Item -LiteralPath $src -Destination $dst -Force
+}
+elseif (-not (Test-Path -LiteralPath $dst)) {
+    throw "缺少模板：$src"
+}
 
 $word = New-Object -ComObject Word.Application
 $word.Visible = $false
@@ -59,6 +64,7 @@ try {
         $cell = $t.Cell($r, $c)
         $cell.Range.Text = ($paras -join "`r")
         $rng = $cell.Range
+        $rng.ListFormat.RemoveNumbers()   # 清除模板带进来的 [%1] 段落自动编号
         $rng.Font.Name = '宋体'
         $rng.Font.NameFarEast = '宋体'
         $rng.Font.NameAscii = 'Times New Roman'

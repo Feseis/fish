@@ -11,4 +11,5 @@ public class AccountDetailRow {
     private String phone;
     private Integer status;
     private String realName;
+    private String nickname;
 }

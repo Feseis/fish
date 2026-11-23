@@ -42,3 +42,6 @@ logistics:
   routing:
     # 启动时是否跑路由配置校验；数据量大或频繁启动时置 false
     validate-on-startup: true
+  upload:
+    # 揽收身份证照片根目录；默认在仓库根 data/ 下，需加入 .gitignore
+    pickup-photo-dir: ${PICKUP_PHOTO_DIR:./data/pickup-photos}

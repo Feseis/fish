@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.client.LogisticsSmsClient;
+import me.feseis.fish.logistics.support.PickupPhotoStorage;
 import me.feseis.fish.logistics.support.StaffGuard;
 import me.feseis.fish.logistics.support.WaybillStatusGuard;
 import me.feseis.fish.logistics.vo.waybill.WaybillDeliverReqVO;
@@ -14,6 +15,7 @@ import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
 import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.WaybillPickupEvidenceMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
@@ -48,6 +50,8 @@ public class WaybillLifecycleService {
     private static final int TRACE_SIGN_OTHER = 11;
 
     private final WaybillMapper waybillMapper;
+    private final WaybillPickupEvidenceMapper pickupEvidenceMapper;
+    private final PickupPhotoStorage pickupPhotoStorage;
     private final RoutingMapper routingMapper;
     private final SiteMapper siteMapper;
     private final WaybillTraceService traceService;
@@ -56,7 +60,8 @@ public class WaybillLifecycleService {
     private final LogisticsSmsClient smsClient;
 
     @Transactional
-    public WaybillOperationRespVO verifyPickup(String accountId, WaybillPickupVerifyReqVO req) {
+    public WaybillOperationRespVO verifyPickup(String accountId, String waybillId,
+                                               WaybillPickupVerifyReqVO req) {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
         SiteOptionRow site = siteMapper.findById(staff.getLogisticsSiteId())
                 .orElseThrow(() -> BizException.of(ErrorCode.SITE_NOT_FOUND));
@@ -65,7 +70,7 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持揽收");
         }
 
-        WaybillRow waybill = waybillMapper.findByNoForUpdate(req.waybillNo().trim())
+        WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_PENDING_PICKUP);
         if (!Integer.valueOf(PAY_STATUS_PAID).equals(waybill.getPayStatus())) {
@@ -82,12 +87,21 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点");
         }
 
-        int updated = waybillMapper.markPicked(waybill.getWaybillId(), siteId, LocalDateTime.now());
-        if (updated != 1) {
-            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
+        String photoPath = pickupPhotoStorage.store(waybill.getWaybillId(), req.photoBase64());
+        try {
+            pickupEvidenceMapper.insert(waybill.getWaybillId(), waybill.getWaybillNo(), photoPath,
+                    staff.getLogisticsStaffId(), staff.getStaffName());
+            int updated = waybillMapper.markPicked(waybill.getWaybillId(), siteId, LocalDateTime.now());
+            if (updated != 1) {
+                throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
+                        "运单状态已变更，请刷新后重试");
+            }
+            traceService.write(waybill.getWaybillId(), OP_STAFF, staff.getLogisticsStaffId(),
+                    staff.getStaffName(), TRACE_PICKUP, STATUS_PICKED);
+        } catch (RuntimeException e) {
+            pickupPhotoStorage.delete(photoPath);
+            throw e;
         }
-        traceService.write(waybill.getWaybillId(), OP_STAFF, staff.getLogisticsStaffId(),
-                staff.getStaffName(), TRACE_PICKUP, STATUS_PICKED);
 
         return new WaybillOperationRespVO(waybill.getWaybillId(), waybill.getWaybillNo(), STATUS_PICKED);
     }

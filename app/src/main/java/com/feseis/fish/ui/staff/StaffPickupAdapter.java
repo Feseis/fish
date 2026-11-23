@@ -17,11 +17,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 待揽收列表适配器。只展示上门地址，不展示运单号，揽收需另行核验。
+ * 待揽收列表适配器。只展示上门地址，不展示运单号；点击卡片进入核验。
  */
 public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.Holder> {
 
+    public interface Listener {
+        void onPickup(Waybill waybill);
+    }
+
     private final List<Waybill> items = new ArrayList<>();
+    private final Listener listener;
+
+    public StaffPickupAdapter(Listener listener) {
+        this.listener = listener;
+    }
 
     public void submit(List<Waybill> waybills) {
         this.items.clear();
@@ -67,6 +76,7 @@ public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.
         holder.payView.setText(WaybillUi.payText(holder.itemView.getContext(),
                 waybill.getPayStatus()));
         holder.amountView.setText(WaybillUi.money(waybill.getTotalAmount()));
+        holder.itemView.setOnClickListener(v -> this.listener.onPickup(waybill));
     }
 
     @Override

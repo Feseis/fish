@@ -19,6 +19,8 @@ import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.feseis.fish.auth.api.AuthApiProvider;
+import com.feseis.fish.auth.model.UserProfile;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
@@ -130,6 +132,7 @@ public class AddressEntryActivity extends AppCompatActivity {
             this.fillFromAddress(existing);
         }
         this.renderPoi();
+        this.bindSenderIdentity();
     }
 
     private UserAddress currentDraft() {
@@ -142,9 +145,45 @@ public class AddressEntryActivity extends AppCompatActivity {
                 address.getProvince(), address.getCity(), address.getDistrict(), "",
                 address.getLng(), address.getLat());
         this.detailInput.setText(address.getDetailAddr());
-        this.nameInput.setText(address.getContactName());
-        this.phoneInput.setText(address.getContactPhone());
+        if (this.nameInput.isEnabled()) {
+            this.nameInput.setText(address.getContactName());
+        }
+        if (this.phoneInput.isEnabled()) {
+            this.phoneInput.setText(address.getContactPhone());
+        }
         this.renderPoi();
+    }
+
+    /** 寄件人姓名/手机号绑定当前账号；地址簿只回填地址，不覆盖绑定身份。 */
+    private void bindSenderIdentity() {
+        if (this.target != AddressBookActivity.TARGET_SENDER) {
+            return;
+        }
+        AuthApiProvider.get().getProfile(result -> {
+            if (this.isFinishing() || !result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            UserProfile profile = result.getData();
+            String name = profile.getRealName();
+            if (name == null || name.isEmpty()) {
+                name = profile.getNickname();
+            }
+            boolean bound = false;
+            if (name != null && !name.isEmpty()) {
+                this.nameInput.setText(name);
+                this.nameInput.setEnabled(false);
+                bound = true;
+            }
+            String phone = profile.getFullPhone();
+            if (phone != null && !phone.isEmpty()) {
+                this.phoneInput.setText(phone);
+                this.phoneInput.setEnabled(false);
+                bound = true;
+            }
+            if (bound) {
+                this.findViewById(R.id.tv_entry_bound_hint).setVisibility(View.VISIBLE);
+            }
+        });
     }
 
     private void renderPoi() {

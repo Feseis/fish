@@ -55,7 +55,7 @@ public class StaffService {
         return waybillMapper.listPickupBySite(staff.getLogisticsSiteId(),
                         (safePage - 1) * safeSize, safeSize)
                 .stream()
-                .map(row -> WaybillService.toDetail(row, null))
+                .map(row -> WaybillService.toDetail(row, null, false))
                 .toList();
     }
 
@@ -71,7 +71,7 @@ public class StaffService {
         return waybillMapper.listDeliveryBySitePaged(staff.getLogisticsSiteId(),
                         (safePage - 1) * safeSize, safeSize)
                 .stream()
-                .map(row -> WaybillService.toDetail(row, null))
+                .map(row -> WaybillService.toDetail(row, null, false))
                 .toList();
     }
 

@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-16
+更新时间：2026-11-19
 
 ## 1 身份与调用方式
 
@@ -30,17 +30,20 @@
 | `/auth/password/reset` | POST | 已实现 | 手机号 + 短信验证码重置密码；`pwd_version + 1` 使旧 refresh 失效 |
 | `/auth/internal/audit/waybill-cancel` | POST | 已实现（占位） | 运单取消审核，当前固定返回 `approved=true`，不校验入参 |
 | `/auth/internal/audit/staff-apply` | POST | 已实现（占位） | 员工入职审核，当前固定返回 `approved=true`，不校验入参 |
-| `/auth/internal/verify` | POST | 已实现 | 内部接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`；供其他服务调用 |
+| `/auth/internal/verify` | POST | 已实现 | 内部接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`、`phone`、`realName`、`nickname`；供其他服务调用 |
 | `/auth/internal/accounts/by-phone` | GET | 已实现 | 内部接口：按手机号查账号，返回 `accountId`、`phone`、`status`、`realName` |
 | `/auth/internal/accounts` | POST | 已实现 | 内部接口：建账号（演示初始化），不校验验证码，幂等 |
 | `/auth/internal/roles/grant` | POST | 已实现 | 内部接口：授予角色，幂等；入职流程同步调用 |
 | `/auth/verify` | POST | 已实现 | 对外接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`；供 App 使用 |
-| `/auth/profile` | GET | 已实现 | 当前账号资料，手机号脱敏；账号由 access token 换取 |
+| `/auth/profile` | GET | 已实现 | 当前账号资料，`phone` 脱敏并返回本人 `fullPhone`；账号由 access token 换取 |
 | `/auth/profile` | PUT | 已实现 | 全量更新当前账号资料；空字段表示清空 |
 
 `/auth/internal/verify` 与 `/auth/verify` 入参相同，令牌放在 `Authorization: Bearer <accessToken>`，与 `/auth/logout` 一致；
 两者分开是为了让内部响应与对外响应各自演进。令牌无效或已登出返回 401 `TOKEN_EXPIRED`。该校验只读 Redis 与角色表，
 不再复核账号状态与密码版本，冻结/改密的收敛点在 `/auth/refresh`。
+
+内部校验额外返回完整 `phone`、`realName`、`nickname`，供物流绑定寄件人身份与按收件手机号放行；对外 `/auth/verify` 仍只返回
+`sessionId`、`accountId`、`roles`，不暴露完整手机号。
 
 规划中接口在实现前不得被前端按已完成对接。
 
@@ -86,6 +89,7 @@
 {
   "accountId": "e80dcf76-1f68-4731-8c13-78b0c0d1dbdf",
   "phone": "158****0028",
+  "fullPhone": "15800000028",
   "realName": "杨浚铠",
   "nickname": null,
   "avatarUrl": null,
@@ -97,7 +101,8 @@
 
 | 字段 | 说明 |
 | --- | --- |
-| `phone` | 已脱敏，只读 |
+| `phone` | 已脱敏，只读；用于展示 |
+| `fullPhone` | 完整手机号，仅返回给账号本人；用于寄件地址绑定，不用于展示 |
 | `realName` | `auth_user_profile.real_name`，权威姓名；申请员工前必须补齐 |
 | `nickname` | App 展示用昵称，可为空 |
 | `avatarUrl` | 头像地址，当前无上传能力，只存 URL |

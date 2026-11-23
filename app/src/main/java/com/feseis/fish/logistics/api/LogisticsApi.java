@@ -68,8 +68,9 @@ public interface LogisticsApi {
     /** 本网点待揽收列表，按创建时间升序。 */
     void listPickupWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
 
-    /** 核验揽收：运单号 + 用户发货码。 */
-    void verifyPickup(String waybillNo, String pickupCode, ApiCallback<Void> callback);
+    /** 核验揽收：按运单 ID 与用户发货码，附带身份证照片 Base64。 */
+    void verifyPickup(String waybillId, String pickupCode, String photoBase64,
+                      ApiCallback<Void> callback);
 
     /** 本网点派送任务：待派送与派送中。 */
     void listDeliveryWaybills(int page, int size, ApiCallback<List<Waybill>> callback);

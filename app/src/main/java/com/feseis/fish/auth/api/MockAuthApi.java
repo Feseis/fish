@@ -174,7 +174,7 @@ public final class MockAuthApi implements AuthApi {
             return;
         }
         this.reply(ApiResult.success(new UserProfile(
-                this.current.getAccountId(), this.current.getPhone(),
+                this.current.getAccountId(), this.current.getPhone(), this.current.getPhone(),
                 "测试用户", "飞鱼用户", "", 0, "", "")), callback);
     }
 
@@ -190,7 +190,7 @@ public final class MockAuthApi implements AuthApi {
             return;
         }
         this.reply(ApiResult.success(new UserProfile(
-                this.current.getAccountId(), this.current.getPhone(),
+                this.current.getAccountId(), this.current.getPhone(), this.current.getPhone(),
                 draft.getRealName(), draft.getNickname(), "", draft.getGender(),
                 draft.getBirthday(), draft.getEmail())), callback);
     }

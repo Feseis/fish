@@ -2,15 +2,28 @@ package com.feseis.fish.ui.staff;
 
 import com.feseis.fish.R;
 
+import android.content.ActivityNotFoundException;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
+import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -21,19 +34,25 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.Waybill;
+import com.feseis.fish.logistics.model.WaybillAddress;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
 import java.util.List;
 
 /**
- * 物流工作台：待揽收与待派送切换；揽收需输入运单号与发货码核验。
+ * 物流工作台：待揽收与待派送切换；点击待揽收卡片打开核验弹窗。
  */
 public class StaffPickupFragment extends Fragment {
 
     private static final int PAGE_SIZE = 20;
     private static final int DELIVERY_PAGE_SIZE = 50;
+    private static final int PHOTO_MAX_EDGE = 1280;
+    private static final int PHOTO_QUALITY = 75;
 
     private LogisticsApi api;
     private StaffPickupAdapter adapter;
@@ -46,6 +65,17 @@ public class StaffPickupFragment extends Fragment {
     private boolean deliveryMode;
     private boolean deliveryLoading;
     private String accountId = "";
+    private ImageView pickupPhotoView;
+    private TextView pickupPhotoEmptyView;
+    private Button pickupPhotoButton;
+    private String pickupPhotoBase64 = "";
+    private File pendingPhotoFile;
+
+    private final StaffPickupAdapter.Listener pickupListener =
+            waybill -> this.showVerifyDialog(waybill);
+
+    private final ActivityResultLauncher<Uri> takePictureLauncher =
+            registerForActivityResult(new ActivityResultContracts.TakePicture(), this::onPhotoTaken);
 
     private final StaffDeliveryAdapter.Listener deliveryListener = new StaffDeliveryAdapter.Listener() {
         @Override
@@ -80,7 +110,7 @@ public class StaffPickupFragment extends Fragment {
         this.api = LogisticsApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_staff_pickup);
         this.emptyView = view.findViewById(R.id.empty_staff_pickup);
-        this.adapter = new StaffPickupAdapter();
+        this.adapter = new StaffPickupAdapter(this.pickupListener);
         this.deliveryAdapter = new StaffDeliveryAdapter(this.deliveryListener);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
@@ -97,9 +127,6 @@ public class StaffPickupFragment extends Fragment {
                 }
             }
         });
-        view.findViewById(R.id.btn_staff_pickup_verify)
-                .setOnClickListener(v -> this.showVerifyDialog());
-
         MaterialButtonToggleGroup toggle = view.findViewById(R.id.toggle_staff_mode);
         toggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
             if (!isChecked) {
@@ -143,8 +170,6 @@ public class StaffPickupFragment extends Fragment {
         }
         View view = this.getView();
         if (view != null) {
-            view.findViewById(R.id.btn_staff_pickup_verify)
-                    .setVisibility(this.deliveryMode ? View.GONE : View.VISIBLE);
             TextView emptyText = view.findViewById(R.id.tv_staff_empty);
             emptyText.setText(this.deliveryMode
                     ? R.string.staff_delivery_empty : R.string.staff_pickup_empty);
@@ -163,43 +188,223 @@ public class StaffPickupFragment extends Fragment {
                 && this.accountId.equals(session.getAccountId());
     }
 
-    private void showVerifyDialog() {
+    private void showVerifyDialog(Waybill waybill) {
         View content = this.getLayoutInflater().inflate(R.layout.dialog_pickup_verify, null);
-        TextInputEditText waybillInput = content.findViewById(R.id.et_pickup_waybill_no);
+        TextView senderView = content.findViewById(R.id.tv_pickup_verify_sender);
+        TextView addressView = content.findViewById(R.id.tv_pickup_verify_address);
+        WaybillAddress sender = waybill.getSender();
+        if (sender == null) {
+            senderView.setText(R.string.staff_pickup_verify_sender_unknown);
+            addressView.setText("");
+        } else {
+            senderView.setText(getString(R.string.staff_pickup_verify_sender,
+                    sender.getName(), sender.getPhone()));
+            addressView.setText(sender.fullAddress());
+        }
+        this.pickupPhotoView = content.findViewById(R.id.iv_pickup_photo);
+        this.pickupPhotoEmptyView = content.findViewById(R.id.tv_pickup_photo_empty);
+        this.pickupPhotoButton = content.findViewById(R.id.btn_pickup_photo);
+        this.pickupPhotoBase64 = "";
+        this.pickupPhotoButton.setOnClickListener(v -> this.takePickupPhoto());
+
         TextInputEditText codeInput = content.findViewById(R.id.et_pickup_code);
-        new MaterialAlertDialogBuilder(requireContext())
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.staff_pickup_verify_title)
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.staff_pickup_verify_confirm,
-                        (dialog, which) -> this.verify(waybillInput, codeInput))
-                .show();
+                .setPositiveButton(R.string.staff_pickup_verify_confirm, null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> this.verify(waybill, codeInput, dialog)));
+        dialog.setOnDismissListener(d -> this.resetPickupPhoto());
+        dialog.show();
     }
 
-    private void verify(TextInputEditText waybillInput, TextInputEditText codeInput) {
-        String waybillNo = waybillInput.getText() == null
-                ? "" : waybillInput.getText().toString().trim();
+    private void verify(Waybill waybill, TextInputEditText codeInput, AlertDialog dialog) {
         String pickupCode = codeInput.getText() == null
                 ? "" : codeInput.getText().toString().trim();
-        if (waybillNo.isEmpty() || pickupCode.isEmpty()) {
+        if (!pickupCode.matches("\\d{6}")) {
             Toast.makeText(requireContext(), R.string.staff_pickup_verify_missing,
                     Toast.LENGTH_SHORT).show();
             return;
         }
-        this.api.verifyPickup(waybillNo, pickupCode, result -> {
+        String photoBase64 = this.pickupPhotoBase64;
+        if (photoBase64 == null || photoBase64.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.staff_pickup_photo_missing,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Button confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        confirmButton.setEnabled(false);
+        this.api.verifyPickup(waybill.getWaybillId(), pickupCode, photoBase64, result -> {
             if (!this.isAdded() || !this.isSameAccount()) {
                 return;
             }
             if (result.isSuccess()) {
+                dialog.dismiss();
                 Toast.makeText(requireContext(), R.string.staff_pickup_success,
                         Toast.LENGTH_SHORT).show();
                 this.loadFirstPage();
                 return;
             }
+            if (dialog.isShowing()) {
+                confirmButton.setEnabled(true);
+            }
             Toast.makeText(requireContext(),
                     getString(R.string.staff_pickup_failed, describe(result.getError())),
                     Toast.LENGTH_SHORT).show();
         });
+    }
+
+    /** 启动系统相机，结果写入缓存目录，避免申请存储权限。 */
+    private void takePickupPhoto() {
+        this.deletePendingPhoto();
+        File dir = new File(requireContext().getCacheDir(), "pickup_photos");
+        if (!dir.exists() && !dir.mkdirs()) {
+            Toast.makeText(requireContext(), R.string.staff_pickup_photo_failed,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        this.pendingPhotoFile = new File(dir, "pickup_" + System.currentTimeMillis() + ".jpg");
+        Uri uri = FileProvider.getUriForFile(requireContext(),
+                requireContext().getPackageName() + ".fileprovider", this.pendingPhotoFile);
+        try {
+            this.takePictureLauncher.launch(uri);
+        } catch (ActivityNotFoundException e) {
+            this.deletePendingPhoto();
+            Toast.makeText(requireContext(), R.string.staff_pickup_photo_no_camera,
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void onPhotoTaken(Boolean success) {
+        File file = this.pendingPhotoFile;
+        if (!Boolean.TRUE.equals(success) || file == null || !file.exists()) {
+            this.deletePendingPhoto();
+            return;
+        }
+        if (!this.isAdded()) {
+            this.deletePendingPhoto();
+            return;
+        }
+        Bitmap bitmap = decodePickupPhoto(file);
+        if (bitmap == null) {
+            this.deletePendingPhoto();
+            Toast.makeText(requireContext(), R.string.staff_pickup_photo_failed,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        bitmap.compress(Bitmap.CompressFormat.JPEG, PHOTO_QUALITY, out);
+        this.pickupPhotoBase64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        if (this.pickupPhotoView != null) {
+            this.pickupPhotoView.setImageBitmap(bitmap);
+            this.pickupPhotoView.setVisibility(View.VISIBLE);
+        }
+        if (this.pickupPhotoEmptyView != null) {
+            this.pickupPhotoEmptyView.setVisibility(View.GONE);
+        }
+        if (this.pickupPhotoButton != null) {
+            this.pickupPhotoButton.setText(R.string.staff_pickup_photo_retake);
+        }
+        this.deletePendingPhoto();
+    }
+
+    private void resetPickupPhoto() {
+        this.pickupPhotoView = null;
+        this.pickupPhotoEmptyView = null;
+        this.pickupPhotoButton = null;
+        this.pickupPhotoBase64 = "";
+        this.deletePendingPhoto();
+    }
+
+    private void deletePendingPhoto() {
+        if (this.pendingPhotoFile != null) {
+            if (this.pendingPhotoFile.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                this.pendingPhotoFile.delete();
+            }
+            this.pendingPhotoFile = null;
+        }
+    }
+
+    /** 采样解码、按 EXIF 转正，并把最长边压到 1280。 */
+    private static Bitmap decodePickupPhoto(File file) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null;
+        }
+        int sample = 1;
+        while (bounds.outWidth / (sample * 2) >= PHOTO_MAX_EDGE
+                || bounds.outHeight / (sample * 2) >= PHOTO_MAX_EDGE) {
+            sample *= 2;
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sample;
+        Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+        if (bitmap == null) {
+            return null;
+        }
+        bitmap = rotateByExif(bitmap, file);
+        int maxSide = Math.max(bitmap.getWidth(), bitmap.getHeight());
+        if (maxSide > PHOTO_MAX_EDGE) {
+            float scale = (float) PHOTO_MAX_EDGE / maxSide;
+            Bitmap scaled = Bitmap.createScaledBitmap(bitmap,
+                    Math.round(bitmap.getWidth() * scale),
+                    Math.round(bitmap.getHeight() * scale), true);
+            if (scaled != bitmap) {
+                bitmap.recycle();
+            }
+            bitmap = scaled;
+        }
+        return bitmap;
+    }
+
+    private static Bitmap rotateByExif(Bitmap bitmap, File file) {
+        int orientation;
+        try {
+            ExifInterface exif = new ExifInterface(file.getAbsolutePath());
+            orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL);
+        } catch (IOException e) {
+            return bitmap;
+        }
+        Matrix matrix = new Matrix();
+        switch (orientation) {
+            case ExifInterface.ORIENTATION_ROTATE_90:
+                matrix.postRotate(90);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_180:
+                matrix.postRotate(180);
+                break;
+            case ExifInterface.ORIENTATION_ROTATE_270:
+                matrix.postRotate(270);
+                break;
+            case ExifInterface.ORIENTATION_FLIP_HORIZONTAL:
+                matrix.postScale(-1, 1);
+                break;
+            case ExifInterface.ORIENTATION_FLIP_VERTICAL:
+                matrix.postScale(1, -1);
+                break;
+            case ExifInterface.ORIENTATION_TRANSPOSE:
+                matrix.postRotate(90);
+                matrix.postScale(-1, 1);
+                break;
+            case ExifInterface.ORIENTATION_TRANSVERSE:
+                matrix.postRotate(270);
+                matrix.postScale(-1, 1);
+                break;
+            default:
+                return bitmap;
+        }
+        Bitmap rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(),
+                bitmap.getHeight(), matrix, true);
+        if (rotated != bitmap) {
+            bitmap.recycle();
+        }
+        return rotated;
     }
 
     private void loadFirstPage() {

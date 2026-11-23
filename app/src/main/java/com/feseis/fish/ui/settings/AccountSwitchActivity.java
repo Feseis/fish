@@ -78,14 +78,10 @@ public class AccountSwitchActivity extends AppCompatActivity implements AccountA
         this.loadNicknames();
     }
 
-    /** 昵称缺失时按账号令牌补拉一次；失败静默回退「飞鱼用户 + 尾号」。 */
+    /** 每次页面创建后按账号令牌刷新昵称；同一页面内每个账号只拉一次，失败保留旧昵称。 */
     private void loadNicknames() {
         for (AccountStore.Account account : AccountStore.list()) {
             if (account.isExpired()) {
-                continue;
-            }
-            String nickname = account.getNickname();
-            if (nickname != null && !nickname.isEmpty()) {
                 continue;
             }
             String token = account.getAccessToken();
