@@ -32,8 +32,11 @@ public class PaymentService {
     private static final int STATUS_PENDING = 1;
     private static final int STATUS_PAID = 2;
     private static final int STATUS_FAILED = 3;
+    private static final int STATUS_CLOSED = 4;
 
     private static final int PAY_METHOD_COLLECT = 2;
+    private static final int BIZ_TYPE_RETURN_FEE = 5;
+    private static final int ARREARS_TTL_HOURS = 48;
 
     private static final int TARGET_LOGISTICS = 2;
     private static final int EVENT_PAYMENT_SUCCESS = 3;
@@ -75,7 +78,11 @@ public class PaymentService {
         row.setPayChannel(req.payChannel());
         row.setStatus(STATUS_PENDING);
         row.setPayToken(anonymous ? newToken() : null);
-        row.setExpireAt(LocalDateTime.now().plus(ttl(req.payMethod())));
+        LocalDateTime now = LocalDateTime.now();
+        row.setExpireAt(now.plus(ttl(req.payMethod())));
+        if (Integer.valueOf(PAY_METHOD_COLLECT).equals(req.payMethod())) {
+            row.setNextRemindAt(now.plusHours(8));
+        }
 
         paymentMapper.insert(row);
 
@@ -163,6 +170,35 @@ public class PaymentService {
     @Transactional
     public int closeExpired() {
         return paymentMapper.closeExpired(LocalDateTime.now());
+    }
+
+    /** 欠费列表：退回运费单关闭后，按寄件人手机号查询。 */
+    @Transactional(readOnly = true)
+    public List<PaymentRespVO> arrears(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return List.of();
+        }
+        return paymentMapper.listArrearsByPhone(phone.trim()).stream()
+                .map(PaymentService::toResponse)
+                .toList();
+    }
+
+    /** 欠费结清：复活原退回运费单，有效期顺延 48 小时。 */
+    @Transactional
+    public PaymentRespVO settleArrears(String paymentId) {
+        PaymentRow row = paymentMapper.findById(paymentId)
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+        if (!Integer.valueOf(BIZ_TYPE_RETURN_FEE).equals(row.getBizType())
+                || !Integer.valueOf(STATUS_CLOSED).equals(row.getStatus())) {
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "该支付单不是可结清的欠费");
+        }
+        int updated = paymentMapper.reopenArrears(paymentId,
+                LocalDateTime.now().plusHours(ARREARS_TTL_HOURS), newToken());
+        if (updated != 1) {
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "欠费单状态已变更");
+        }
+        return toResponse(paymentMapper.findById(paymentId)
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
     }
 
     private static boolean expiredAndClosable(PaymentRow row, LocalDateTime now) {

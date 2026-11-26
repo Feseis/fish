@@ -49,6 +49,7 @@ public class AlipayClient {
     private static final String CODE_SIGN_ERROR = "40002";
     private static final String PRECREATE_NODE = "alipay_trade_precreate_response";
     private static final String QUERY_NODE = "alipay_trade_query_response";
+    private static final String REFUND_NODE = "alipay_trade_refund_response";
     private static final DateTimeFormatter TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final ZoneId TIMESTAMP_ZONE = ZoneId.of("Asia/Shanghai");
@@ -96,6 +97,18 @@ public class AlipayClient {
         Map<String, String> params = baseParams("alipay.trade.query");
         params.put("biz_content", toJson(bizContent));
         return execute(params, QUERY_NODE);
+    }
+
+    /** 全额退款。out_request_no 用于渠道幂等，重复调用不会重复退款。 */
+    public AlipayResult refund(String outTradeNo, String outRequestNo, BigDecimal amount) {
+        Map<String, String> bizContent = new LinkedHashMap<>();
+        bizContent.put("out_trade_no", outTradeNo);
+        bizContent.put("refund_amount", amount.toPlainString());
+        bizContent.put("out_request_no", outRequestNo);
+
+        Map<String, String> params = baseParams("alipay.trade.refund");
+        params.put("biz_content", toJson(bizContent));
+        return execute(params, REFUND_NODE);
     }
 
     public boolean verifyNotify(Map<String, String> params) {

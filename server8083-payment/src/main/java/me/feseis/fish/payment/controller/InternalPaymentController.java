@@ -44,6 +44,12 @@ public class InternalPaymentController {
         outboxDispatchService.dispatch(50);
     }
 
+    /** 内部接口：已放弃事件人工重投。 */
+    @PostMapping("/payment/internal/outbox/{paymentOutboxId}/retry")
+    public void retryOutbox(@org.springframework.web.bind.annotation.PathVariable Long paymentOutboxId) {
+        outboxDispatchService.retryAbandoned(paymentOutboxId);
+    }
+
     private static PaymentCreateRespDTO toCreateResp(PaymentRespVO vo) {
         return new PaymentCreateRespDTO(
                 vo.paymentId(),

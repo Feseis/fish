@@ -26,6 +26,12 @@ payment:
   logistics:
     # 支付成功后回写运单 pay_status 的目标地址
     base-url: ${LOGISTICS_BASE_URL:http://localhost:8082}
+  sms:
+    # 催付与欠费短信的目标地址
+    base-url: ${SMS_BASE_URL:http://localhost:8084}
+  alert:
+    # Outbox 放弃事件告警接收手机号；留空只记日志
+    phone: ${PAYMENT_ALERT_PHONE:}
   schedule:
     initial-delay-ms: 30000
     expire-delay-ms: 60000

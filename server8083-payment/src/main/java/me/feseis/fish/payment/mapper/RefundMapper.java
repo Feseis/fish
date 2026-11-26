@@ -1,9 +1,11 @@
 package me.feseis.fish.payment.mapper;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import me.feseis.fish.payment.mapper.model.RefundRow;
+import me.feseis.fish.payment.mapper.model.RefundTaskRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -28,4 +30,12 @@ public interface RefundMapper {
     int markRefunded(@Param("refundId") String refundId,
                      @Param("channelRefundNo") String channelRefundNo,
                      @Param("refundedAt") LocalDateTime refundedAt);
+
+    /** 退款回查：支付宝渠道仍未完成的退款单。 */
+    @Select("SELECT r.refund_id, r.payment_id, r.refund_no, r.amount, "
+            + "p.payment_no, p.biz_type, p.biz_id "
+            + "FROM refund r JOIN payment p ON p.payment_id = r.payment_id "
+            + "WHERE r.status = 1 AND p.pay_channel = 2 "
+            + "ORDER BY r.refund_id LIMIT #{limit}")
+    List<RefundTaskRow> listPendingAlipay(@Param("limit") int limit);
 }

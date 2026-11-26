@@ -48,6 +48,7 @@ public class PaymentSettlementService {
     private final RefundMapper refundMapper;
     private final PaymentOutboxMapper paymentOutboxMapper;
     private final PaymentNoGenerator paymentNoGenerator;
+    private final AlipayPaymentService alipayPaymentService;
 
     @Transactional
     public BizTerminatedRespDTO settle(BizTerminatedReqDTO req) {
@@ -95,13 +96,21 @@ public class PaymentSettlementService {
         }
 
         if (!Integer.valueOf(CHANNEL_MOCK).equals(payment.getPayChannel())) {
-            // 支付宝退款渠道未接入，退款单停在待退款，等待人工或后续补偿任务
-            log.warn("渠道退款未接入，退款单待处理 paymentId={} refundNo={}",
-                    payment.getPaymentId(), refund.getRefundNo());
-            return true;
+            try {
+                alipayPaymentService.refund(payment.getPaymentNo(), refund.getRefundNo(),
+                        refund.getAmount());
+            } catch (RuntimeException e) {
+                // 渠道退款失败：退款单停在待退款，由回查任务或人工补偿重试
+                log.warn("渠道退款失败，退款单待处理 paymentId={} refundNo={}: {}",
+                        payment.getPaymentId(), refund.getRefundNo(), e.getMessage());
+                return true;
+            }
         }
 
-        refundMapper.markRefunded(refund.getRefundId(), "MOCK-R-" + refund.getRefundNo(), now);
+        String channelRefundNo = Integer.valueOf(CHANNEL_MOCK).equals(payment.getPayChannel())
+                ? "MOCK-R-" + refund.getRefundNo()
+                : "ALIPAY-R-" + refund.getRefundNo();
+        refundMapper.markRefunded(refund.getRefundId(), channelRefundNo, now);
         paymentMapper.markRefunded(payment.getPaymentId());
         String refundEventId = OUTBOX_REFUND_DONE + ":" + payment.getBizType() + ":" + payment.getBizId()
                 + ":" + refund.getRefundId();

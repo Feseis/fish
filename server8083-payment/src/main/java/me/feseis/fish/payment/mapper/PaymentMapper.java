@@ -13,9 +13,9 @@ import org.apache.ibatis.annotations.Update;
 public interface PaymentMapper {
 
     @Insert("INSERT INTO payment (payment_id, payment_no, biz_type, biz_id, payer_type, payer_account_id, "
-            + "payer_phone, amount, pay_channel, status, pay_token, expire_at) VALUES ("
+            + "payer_phone, amount, pay_channel, status, pay_token, next_remind_at, expire_at) VALUES ("
             + "#{paymentId}, #{paymentNo}, #{bizType}, #{bizId}, #{payerType}, #{payerAccountId}, "
-            + "#{payerPhone}, #{amount}, #{payChannel}, #{status}, #{payToken}, #{expireAt})")
+            + "#{payerPhone}, #{amount}, #{payChannel}, #{status}, #{payToken}, #{nextRemindAt}, #{expireAt})")
     void insert(PaymentRow row);
 
     @Select("SELECT * FROM payment WHERE payment_id = #{paymentId}")
@@ -89,4 +89,42 @@ public interface PaymentMapper {
     /** 全额退款完成。只允许从已支付流转，重复调用影响行数为 0。 */
     @Update("UPDATE payment SET status = 5 WHERE payment_id = #{paymentId} AND status = 2")
     int markRefunded(@Param("paymentId") String paymentId);
+
+    /** 到付催付：已到提醒时间且未满 6 次。 */
+    @Select("SELECT * FROM payment WHERE status = 1 AND remind_count < 6 "
+            + "AND next_remind_at IS NOT NULL AND next_remind_at <= #{now} "
+            + "ORDER BY next_remind_at ASC LIMIT #{limit}")
+    List<PaymentRow> findDueReminders(@Param("now") LocalDateTime now,
+                                      @Param("limit") int limit);
+
+    @Update("UPDATE payment SET remind_count = remind_count + 1, next_remind_at = #{nextRemindAt} "
+            + "WHERE payment_id = #{paymentId} AND status = 1")
+    int markReminded(@Param("paymentId") String paymentId,
+                     @Param("nextRemindAt") LocalDateTime nextRemindAt);
+
+    /** 催付 6 次用尽：置超时待介入，等待人工处理。 */
+    @Update("UPDATE payment SET status = 6, pay_token = NULL, next_remind_at = NULL, "
+            + "pay_remark = '到付超时，待人工介入' "
+            + "WHERE payment_id = #{paymentId} AND status = 1 AND remind_count >= 6")
+    int markRemindExhausted(@Param("paymentId") String paymentId);
+
+    /** 欠费：退回运费单关闭后按寄件人手机号查询。 */
+    @Select("SELECT * FROM payment WHERE biz_type = 5 AND status = 4 AND payer_phone = #{phone} "
+            + "ORDER BY closed_at DESC")
+    List<PaymentRow> listArrearsByPhone(@Param("phone") String phone);
+
+    /** 欠费催收：关闭超过指定时间的退回运费单。 */
+    @Select("SELECT * FROM payment WHERE biz_type = 5 AND status = 4 "
+            + "AND closed_at IS NOT NULL AND closed_at <= #{before} "
+            + "ORDER BY closed_at ASC LIMIT #{limit}")
+    List<PaymentRow> listArrearsForRemind(@Param("before") LocalDateTime before,
+                                          @Param("limit") int limit);
+
+    /** 欠费结清：重新开放原单，不新建支付单。 */
+    @Update("UPDATE payment SET status = 1, closed_at = NULL, expire_at = #{expireAt}, "
+            + "pay_token = #{payToken}, pay_remark = NULL, next_remind_at = NULL "
+            + "WHERE payment_id = #{paymentId} AND status = 4 AND biz_type = 5")
+    int reopenArrears(@Param("paymentId") String paymentId,
+                      @Param("expireAt") LocalDateTime expireAt,
+                      @Param("payToken") String payToken);
 }

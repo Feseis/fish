@@ -61,4 +61,13 @@ public class AlipayPaymentService {
     public static boolean isTradeSuccess(String tradeStatus) {
         return TRADE_SUCCESS.equals(tradeStatus) || TRADE_FINISHED.equals(tradeStatus);
     }
+
+    /** 渠道全额退款；成功以支付宝 code=10000 为准。 */
+    public boolean refund(String paymentNo, String refundNo, java.math.BigDecimal amount) {
+        AlipayResult result = alipayClient.refund(paymentNo, refundNo, amount);
+        if (!result.success()) {
+            throw BizException.of(ErrorCode.CHANNEL_ERROR, result.message());
+        }
+        return true;
+    }
 }
