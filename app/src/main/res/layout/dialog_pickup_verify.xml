@@ -42,6 +42,7 @@
     </com.google.android.material.textfield.TextInputLayout>
 
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_pickup_photo"
         android:layout_width="match_parent"
         android:layout_height="140dp"
         android:layout_marginTop="12dp"
@@ -71,6 +72,50 @@
                 android:text="@string/staff_pickup_photo_desc"
                 android:textColor="@color/fish_text_secondary"
                 android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/layout_pickup_photo_check"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/fish_photo_mask"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <com.google.android.material.progressindicator.CircularProgressIndicator
+                    android:id="@+id/progress_pickup_photo_check"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:indeterminate="true"
+                    app:indicatorColor="@color/fish_primary"
+                    app:indicatorSize="24dp"
+                    app:trackThickness="2dp" />
+
+                <TextView
+                    android:id="@+id/tv_pickup_photo_check"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/staff_pickup_photo_checking"
+                    android:textColor="@color/fish_text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_pickup_photo_verified"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="8dp"
+                android:background="@drawable/bg_pickup_verified"
+                android:paddingStart="8dp"
+                android:paddingTop="4dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="4dp"
+                android:text="@string/staff_pickup_photo_verified"
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </FrameLayout>
     </com.google.android.material.card.MaterialCardView>
 
