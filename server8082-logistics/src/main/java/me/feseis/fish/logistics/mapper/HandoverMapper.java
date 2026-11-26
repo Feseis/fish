@@ -91,7 +91,7 @@ public interface HandoverMapper {
 
     @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
             + "h.from_site_id, fs.site_name AS from_site_name, "
-            + "h.to_site_id, ts.site_name AS to_site_name, h.status, "
+            + "h.to_site_id, ts.site_name AS to_site_name, h.status, h.direction, "
             + "COALESCE(h.vehicle_plate, v.plate_no) AS vehicle_plate, "
             + "h.driver_name, h.departed_at, h.arrived_at, "
             + "(SELECT COUNT(*) FROM handover_item hi WHERE hi.handover_id = h.handover_id) AS total_items, "
@@ -108,7 +108,7 @@ public interface HandoverMapper {
 
     @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
             + "h.from_site_id, fs.site_name AS from_site_name, "
-            + "h.to_site_id, ts.site_name AS to_site_name, h.status, "
+            + "h.to_site_id, ts.site_name AS to_site_name, h.status, h.direction, "
             + "COALESCE(h.vehicle_plate, v.plate_no) AS vehicle_plate, "
             + "h.driver_name, h.departed_at, h.arrived_at, "
             + "(SELECT COUNT(*) FROM handover_item hi WHERE hi.handover_id = h.handover_id) AS total_items, "
@@ -122,4 +122,16 @@ public interface HandoverMapper {
             + "WHERE h.handover_id = #{handoverId} AND h.driver_staff_id = #{staffId}")
     Optional<StaffHandoverRow> findActiveByDriver(@Param("handoverId") String handoverId,
                                                   @Param("staffId") String staffId);
+
+    /**
+     * 运单当前负责司机的手机号：优先进行中交接单，其次最近一张已到达交接单。
+     */
+    @Select("SELECT s.staff_phone "
+            + "FROM handover_item hi "
+            + "JOIN handover h ON h.handover_id = hi.handover_id "
+            + "JOIN logistics_staff s ON s.logistics_staff_id = h.driver_staff_id "
+            + "WHERE hi.waybill_id = #{waybillId} "
+            + "ORDER BY (h.status IN (0, 1)) DESC, h.created_at DESC "
+            + "LIMIT 1")
+    Optional<String> findHandlerPhone(@Param("waybillId") String waybillId);
 }

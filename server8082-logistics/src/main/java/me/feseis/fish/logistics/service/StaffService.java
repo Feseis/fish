@@ -75,6 +75,20 @@ public class StaffService {
                 .toList();
     }
 
+    /** 本网点待退回签收：退回运单已到寄件网点。 */
+    public List<WaybillDetailRespVO> returnSignList(String accountId) {
+        StaffRow staff = this.requireStaff(accountId);
+        SiteOptionRow site = this.requireSite(staff.getLogisticsSiteId());
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持退回签收");
+        }
+        return waybillMapper.listReturnSignBySite(staff.getLogisticsSiteId())
+                .stream()
+                .map(row -> WaybillService.toDetail(row, null, false))
+                .toList();
+    }
+
     private StaffRow requireStaff(String accountId) {
         return staffMapper.findOnDutyByAccountId(accountId)
                 .orElseThrow(() -> BizException.of(ErrorCode.STAFF_FORBIDDEN));

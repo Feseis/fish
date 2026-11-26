@@ -14,6 +14,8 @@ public class WaybillCancelRow {
     private String operatorId;
     private String operatorName;
     private Integer statusBefore;
+    private Integer status;
     private LocalDateTime cancelledAt;
+    private String invalidReason;
     private LocalDateTime createdAt;
 }

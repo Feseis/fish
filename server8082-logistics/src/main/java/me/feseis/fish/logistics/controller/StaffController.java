@@ -67,6 +67,13 @@ public class StaffController {
         return staffService.deliveryList(accountId, page, size);
     }
 
+    /** 本网点待退回签收列表，只对营业网点快递员开放。 */
+    @GetMapping("/waybills/return-sign")
+    public List<WaybillDetailRespVO> returnSignList(
+            @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId) {
+        return staffService.returnSignList(accountId);
+    }
+
     /** 司机待装车/在途交接单列表。 */
     @GetMapping("/handovers")
     public List<StaffHandoverRespVO> handovers(

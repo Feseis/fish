@@ -29,21 +29,35 @@ import org.springframework.transaction.annotation.Transactional;
 public class HandoverManifestService {
 
     private static final int DIRECTION_FORWARD = 1;
+    private static final int DIRECTION_RETURN = 2;
     private static final int STATUS_PENDING = 0;
     private static final int WAYBILL_INBOUND = 10;
+    private static final int BIZ_NORMAL = 0;
+    private static final int BIZ_RETURNING = 2;
 
     private final HandoverMapper handoverMapper;
     private final WaybillMapper waybillMapper;
     private final RouteResolver routeResolver;
     private final HandoverNoGenerator handoverNoGenerator;
 
+    /** 正向交接单。 */
     @Transactional
     public String create(TransportLineRow line,
                          String vehicleId,
                          String driverStaffId,
                          String driverName,
                          String operatorName) {
-        List<String> manifest = buildManifest(line);
+        return create(line, vehicleId, driverStaffId, driverName, operatorName, DIRECTION_FORWARD);
+    }
+
+    @Transactional
+    public String create(TransportLineRow line,
+                         String vehicleId,
+                         String driverStaffId,
+                         String driverName,
+                         String operatorName,
+                         int direction) {
+        List<String> manifest = buildManifest(line, direction);
         if (manifest.isEmpty()) {
             throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID,
                     "本站没有该线路的待装车运单");
@@ -53,7 +67,7 @@ public class HandoverManifestService {
         row.setHandoverId(UUID.randomUUID().toString());
         row.setHandoverNo(handoverNoGenerator.next());
         row.setTransportLineId(line.getTransportLineId());
-        row.setDirection(DIRECTION_FORWARD);
+        row.setDirection(direction);
         row.setFromSiteId(line.getOriginSiteId());
         row.setToSiteId(line.getDestSiteId());
         row.setVehicleId(vehicleId);
@@ -73,13 +87,21 @@ public class HandoverManifestService {
         return row.getHandoverId();
     }
 
-    private List<String> buildManifest(TransportLineRow line) {
-        List<WaybillRow> candidates = waybillMapper.listInboundBySite(line.getOriginSiteId());
+    /**
+     * 正向按收件 adcode、装正常运单；退回按寄件 adcode、装退回中运单。
+     */
+    private List<String> buildManifest(TransportLineRow line, int direction) {
+        boolean returning = direction == DIRECTION_RETURN;
+        List<WaybillRow> candidates = returning
+                ? waybillMapper.listReturningBySite(line.getOriginSiteId())
+                : waybillMapper.listInboundBySite(line.getOriginSiteId());
+        int expectedBiz = returning ? BIZ_RETURNING : BIZ_NORMAL;
         RoutingSnapshot snapshot = routeResolver.loadSnapshot();
         List<String> manifest = new ArrayList<>();
         for (WaybillRow candidate : candidates) {
+            String destAdcode = returning ? candidate.getSenderAdcode() : candidate.getReceiverAdcode();
             Optional<TransportLineRow> next = routeResolver
-                    .next(snapshot, candidate.getCurrentSiteId(), candidate.getReceiverAdcode());
+                    .next(snapshot, candidate.getCurrentSiteId(), destAdcode);
             if (next.isEmpty()
                     || !next.get().getTransportLineId().equals(line.getTransportLineId())) {
                 continue;
@@ -88,7 +110,8 @@ public class HandoverManifestService {
                     .orElse(null);
             if (locked == null
                     || !Integer.valueOf(WAYBILL_INBOUND).equals(locked.getStatus())
-                    || !line.getOriginSiteId().equals(locked.getCurrentSiteId())) {
+                    || !line.getOriginSiteId().equals(locked.getCurrentSiteId())
+                    || !Integer.valueOf(expectedBiz).equals(locked.getBizStatus())) {
                 continue;
             }
             if (handoverMapper.countActiveItem(candidate.getWaybillId()) > 0) {

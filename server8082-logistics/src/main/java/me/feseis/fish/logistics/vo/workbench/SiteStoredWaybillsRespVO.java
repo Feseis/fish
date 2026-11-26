@@ -12,12 +12,14 @@ public record SiteStoredWaybillsRespVO(
         String siteName,
         List<Group> groups,
         List<Waybill> deliveryWaybills,
+        List<Waybill> returnSignWaybills,
         List<Unrouted> unrouted
 ) {
 
     public record Group(
             String transportLineId,
             String lineCode,
+            Integer direction,
             String toSiteId,
             String toSiteCode,
             String toSiteName,

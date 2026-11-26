@@ -242,6 +242,7 @@
             </div>
         </div>
         <div id="resultBanner" class="banner hidden"></div>
+        <div id="returnSignBox" class="card hidden"></div>
         <div id="deliveryBox" class="card hidden"></div>
         <div id="groupList"></div>
         <div id="unroutedBox" class="card hidden"></div>
@@ -329,9 +330,12 @@ const state = {
     site: null,
     groups: [],
     delivery: [],
+    returnSign: [],
     unrouted: [],
     drivers: [],
-    vehicles: []
+    vehicles: [],
+    selections: {},
+    selectionWarned: new Set()
 };
 
 function $(id) { return document.getElementById(id); }
@@ -417,6 +421,7 @@ async function openSite(code) {
     $('detailSub').textContent = '加载中…';
     $('groupList').innerHTML = '';
     $('deliveryBox').classList.add('hidden');
+    $('returnSignBox').classList.add('hidden');
     $('unroutedBox').classList.add('hidden');
     await loadDetail();
 }
@@ -451,6 +456,7 @@ async function loadDetail() {
         state.site = stored;
         state.groups = stored.groups || [];
         state.delivery = stored.deliveryWaybills || [];
+        state.returnSign = stored.returnSignWaybills || [];
         state.unrouted = stored.unrouted || [];
         state.drivers = resources.drivers || [];
         state.vehicles = resources.vehicles || [];
@@ -461,6 +467,10 @@ async function loadDetail() {
     } finally {
         $('btnReloadDetail').disabled = false;
     }
+}
+
+function groupKey(group) {
+    return (group.direction || 1) + ':' + group.transportLineId;
 }
 
 function optionList(items, valueKey, labelFn, group) {
@@ -480,6 +490,10 @@ function driverLabel(driver) {
     return `${driver.staffName}（${driver.currentSiteCode || driver.siteCode}）`;
 }
 
+function hasOption(select, value) {
+    return [...select.options].some(option => option.value === value);
+}
+
 function vehicleLabel(vehicle) {
     const type = vehicle.vehicleType === 1 ? '面包车'
         : vehicle.vehicleType === 2 ? '厢式货车'
@@ -493,26 +507,87 @@ function renderDetail() {
     $('detailSub').textContent = `${state.site.siteCode} · 待交接 ${handoverCount} 票 · 待派送 ${state.delivery.length} 票`;
 
     const container = $('groupList');
+    // 重建前保存用户当前选择，避免刷新后把司机/车辆重置回候选第一个
+    container.querySelectorAll('.group-card').forEach(card => {
+        const key = card.dataset.key;
+        if (!key) return;
+        state.selections[key] = {
+            driver: card.dataset.driver || '',
+            vehicle: card.dataset.vehicle || ''
+        };
+    });
     if (!state.groups.length) {
         container.innerHTML = '<div class="card empty">暂无待交接运单</div>';
     } else {
         container.innerHTML = state.groups.map((group, index) => renderGroup(group, index)).join('');
         container.querySelectorAll('.group-card').forEach(card => {
             const group = state.groups[Number(card.dataset.index)];
+            const key = card.dataset.key;
             const pending = group.waybills.filter(w => !w.handoverNo);
             if (!pending.length) return;
             const driverSelect = card.querySelector('.driver-select');
             const vehicleSelect = card.querySelector('.vehicle-select');
-            driverSelect.value = driverSelect.dataset.preferred || driverSelect.options[0]?.value || '';
-            vehicleSelect.value = vehicleSelect.dataset.preferred || vehicleSelect.options[0]?.value || '';
+            const saved = state.selections[key] || {};
+            if (saved.driver && !hasOption(driverSelect, saved.driver)
+                    && !state.selectionWarned.has(key)) {
+                state.selectionWarned.add(key);
+                toast('原选择司机已不可用，已回退到当前可用司机');
+            }
+            driverSelect.value = saved.driver && hasOption(driverSelect, saved.driver)
+                ? saved.driver
+                : (driverSelect.dataset.preferred || driverSelect.options[0]?.value || '');
+            vehicleSelect.value = saved.vehicle && hasOption(vehicleSelect, saved.vehicle)
+                ? saved.vehicle
+                : (vehicleSelect.dataset.preferred || vehicleSelect.options[0]?.value || '');
             card.dataset.driver = driverSelect.value;
             card.dataset.vehicle = vehicleSelect.value;
-            driverSelect.addEventListener('change', () => card.dataset.driver = driverSelect.value);
-            vehicleSelect.addEventListener('change', () => card.dataset.vehicle = vehicleSelect.value);
+            driverSelect.addEventListener('change', () => {
+                card.dataset.driver = driverSelect.value;
+                state.selections[key] = {
+                    ...(state.selections[key] || {}),
+                    driver: driverSelect.value
+                };
+            });
+            vehicleSelect.addEventListener('change', () => {
+                card.dataset.vehicle = vehicleSelect.value;
+                state.selections[key] = {
+                    ...(state.selections[key] || {}),
+                    vehicle: vehicleSelect.value
+                };
+            });
         });
     }
     renderDelivery();
+    renderReturnSign();
     renderUnrouted();
+}
+
+function renderReturnSign() {
+    const box = $('returnSignBox');
+    if (!state.returnSign.length) {
+        box.classList.add('hidden');
+        return;
+    }
+    box.classList.remove('hidden');
+    box.innerHTML = `
+        <div class="group-head">
+            <span class="line">待退回签收</span>
+            <span class="route">已到达寄件网点，等待快递员在 App 签收</span>
+            <span class="badge warn">${state.returnSign.length} 票</span>
+        </div>
+        <table>
+            <thead><tr><th>运单号</th><th>寄件人</th><th>寄件地</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
+            <tbody>${state.returnSign.map(w => `
+                <tr>
+                    <td class="mono">${escapeHtml(w.waybillNo)}</td>
+                    <td>${escapeHtml(w.senderName)}<div class="muted">${escapeHtml(w.senderCity || '')}${escapeHtml(w.senderDistrict || '')}</div></td>
+                    <td>${escapeHtml(w.senderCity || '')}${escapeHtml(w.senderDistrict || '')}</td>
+                    <td>${escapeHtml(w.itemName)}<div class="muted">${escapeHtml(w.itemWeight)} kg</div></td>
+                    <td>${escapeHtml(shortTime(w.createdAt))}</td>
+                    <td><span class="badge warn">待退回签收</span></td>
+                </tr>`).join('')}
+            </tbody>
+        </table>`;
 }
 
 function renderDelivery() {
@@ -546,6 +621,8 @@ function renderDelivery() {
 
 function renderGroup(group, index) {
     const pending = group.waybills.filter(w => !w.handoverNo).length;
+    const returning = (group.direction || 1) === 2;
+    const key = groupKey(group);
     const rows = group.waybills.map(w => `
         <tr>
             <td class="mono">${escapeHtml(w.waybillNo)}</td>
@@ -570,9 +647,10 @@ function renderGroup(group, index) {
     const missingResources = !driverCandidates.length || !vehicleCandidates.length;
 
     return `
-    <div class="card group-card" data-index="${index}" data-line="${escapeHtml(group.transportLineId)}" data-missing="${missingResources}">
+    <div class="card group-card" data-index="${index}" data-key="${escapeHtml(key)}" data-line="${escapeHtml(group.transportLineId)}" data-direction="${group.direction || 1}" data-missing="${missingResources}">
         <div class="group-head">
             <span class="line">${escapeHtml(group.lineCode)}</span>
+            <span class="badge ${returning ? 'warn' : 'ok'}">${returning ? '退回' : '正向'}</span>
             <span class="route">→ ${escapeHtml(group.toSiteCode || '')} ${escapeHtml(group.toSiteName || '')}</span>
             <span class="badge ${pending ? '' : 'gray'}">${pending ? `待交接 ${pending} 票` : '已全部封单'}</span>
             ${missingResources ? '<span class="badge warn">无可用司机/车辆</span>' : ''}
@@ -637,7 +715,8 @@ async function submitHandovers() {
         assignments.push({
             transportLineId: group.transportLineId,
             driverStaffId: driver,
-            vehicleId: vehicle
+            vehicleId: vehicle,
+            direction: group.direction || 1
         });
     }
     if (!assignments.length) {
@@ -720,9 +799,13 @@ async function locateWaybill() {
                 `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
             return null;
         }
+        const statusText = site.statusName
+            ? `${site.status} ${site.statusName}`
+            : site.status;
         setToolResult('inboundResult', 'ok',
             `${escapeHtml(waybillNo)} · ${escapeHtml(site.siteCode)} ${escapeHtml(site.siteName)}`
-            + ` · 状态 ${escapeHtml(site.status)}`);
+            + ` · 状态 ${escapeHtml(statusText)}`
+            + `  物流员工手机号：${site.handlerPhone ? escapeHtml(site.handlerPhone) : '未分配'}`);
         return site;
     } catch (e) {
         setToolResult('inboundResult', 'error', escapeHtml(e.message));

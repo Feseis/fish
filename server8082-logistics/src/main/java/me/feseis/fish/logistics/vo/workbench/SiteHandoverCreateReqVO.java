@@ -25,7 +25,10 @@ public record SiteHandoverCreateReqVO(
             String driverStaffId,
 
             @NotBlank(message = "车辆不能为空")
-            String vehicleId
+            String vehicleId,
+
+            /** 1 正向；2 退回；为空按正向。 */
+            Integer direction
     ) {
     }
 }

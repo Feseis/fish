@@ -15,6 +15,7 @@ public record WaybillInboundRespVO(
             String waybillNo,
             String waybillId,
             Integer status,
+            Integer bizStatus,
             boolean already
     ) {
     }

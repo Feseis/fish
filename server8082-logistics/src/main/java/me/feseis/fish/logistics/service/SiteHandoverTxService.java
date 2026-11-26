@@ -41,9 +41,14 @@ public class SiteHandoverTxService {
         StaffOptionRow driver = resourceGuard.requireDriver(line, assignment.driverStaffId());
         VehicleOptionRow vehicle = resourceGuard.requireVehicle(line, assignment.vehicleId());
 
+        int direction = assignment.direction() == null ? 1 : assignment.direction();
+        if (direction != 1 && direction != 2) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "交接方向只能是 1 或 2");
+        }
+
         String handoverId = handoverManifestService.create(
                 line, vehicle.getVehicleId(), driver.getStaffId(),
-                driver.getStaffName(), site.getSiteName());
+                driver.getStaffName(), site.getSiteName(), direction);
         HandoverRow handover = handoverMapper.findById(handoverId)
                 .orElseThrow(() -> BizException.of(ErrorCode.HANDOVER_NOT_FOUND));
         int waybillCount = handoverMapper.listItems(handoverId).size();

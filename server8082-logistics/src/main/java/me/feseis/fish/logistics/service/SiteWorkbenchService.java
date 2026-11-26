@@ -38,6 +38,8 @@ import org.springframework.stereotype.Service;
 public class SiteWorkbenchService {
 
     private static final int STAFF_ROLE_DRIVER = 3;
+    private static final int DIRECTION_FORWARD = 1;
+    private static final int DIRECTION_RETURN = 2;
 
     private final SiteMapper siteMapper;
     private final WaybillMapper waybillMapper;
@@ -61,9 +63,7 @@ public class SiteWorkbenchService {
             Optional<TransportLineRow> next = routeResolver
                     .next(snapshot, waybill.getCurrentSiteId(), waybill.getReceiverAdcode());
             if (next.isEmpty()) {
-                unrouted.add(new SiteStoredWaybillsRespVO.Unrouted(
-                        waybill.getWaybillId(), waybill.getWaybillNo(),
-                        waybill.getSenderName(), waybill.getCreatedAt()));
+                unrouted.add(toUnrouted(waybill));
                 continue;
             }
             TransportLineRow line = next.get();
@@ -71,13 +71,36 @@ public class SiteWorkbenchService {
                     id -> siteMapper.findById(id).orElse(null));
             HandoverItemRow active = handoverMapper.findActiveItem(waybill.getWaybillId())
                     .orElse(null);
-            GroupBuilder group = groups.computeIfAbsent(line.getTransportLineId(),
-                    key -> new GroupBuilder(line, toSite, resourceRule.candidateSiteIds(line)));
+            GroupBuilder group = groups.computeIfAbsent(DIRECTION_FORWARD + ":" + line.getTransportLineId(),
+                    key -> new GroupBuilder(line, DIRECTION_FORWARD, toSite,
+                            resourceRule.candidateSiteIds(line)));
+            group.waybills.add(toWaybill(waybill, active));
+        }
+
+        for (WaybillRow waybill : waybillMapper.listReturningBySite(site.getSiteId())) {
+            Optional<TransportLineRow> next = routeResolver
+                    .next(snapshot, waybill.getCurrentSiteId(), waybill.getSenderAdcode());
+            if (next.isEmpty()) {
+                unrouted.add(toUnrouted(waybill));
+                continue;
+            }
+            TransportLineRow line = next.get();
+            SiteOptionRow toSite = siteCache.computeIfAbsent(line.getDestSiteId(),
+                    id -> siteMapper.findById(id).orElse(null));
+            HandoverItemRow active = handoverMapper.findActiveItem(waybill.getWaybillId())
+                    .orElse(null);
+            GroupBuilder group = groups.computeIfAbsent(DIRECTION_RETURN + ":" + line.getTransportLineId(),
+                    key -> new GroupBuilder(line, DIRECTION_RETURN, toSite,
+                            resourceRule.candidateSiteIds(line)));
             group.waybills.add(toWaybill(waybill, active));
         }
 
         List<SiteStoredWaybillsRespVO.Waybill> deliveryWaybills = waybillMapper
                 .listDeliveryBySite(site.getSiteId()).stream()
+                .map(row -> toWaybill(row, null))
+                .toList();
+        List<SiteStoredWaybillsRespVO.Waybill> returnSignWaybills = waybillMapper
+                .listReturnSignBySite(site.getSiteId()).stream()
                 .map(row -> toWaybill(row, null))
                 .toList();
 
@@ -86,7 +109,14 @@ public class SiteWorkbenchService {
                 site.getSiteName(),
                 groups.values().stream().map(GroupBuilder::build).toList(),
                 deliveryWaybills,
+                returnSignWaybills,
                 unrouted);
+    }
+
+    private static SiteStoredWaybillsRespVO.Unrouted toUnrouted(WaybillRow waybill) {
+        return new SiteStoredWaybillsRespVO.Unrouted(
+                waybill.getWaybillId(), waybill.getWaybillNo(),
+                waybill.getSenderName(), waybill.getCreatedAt());
     }
 
     private static SiteStoredWaybillsRespVO.Waybill toWaybill(WaybillRow waybill,
@@ -133,8 +163,9 @@ public class SiteWorkbenchService {
 
         Set<String> lineIds = new HashSet<>();
         for (SiteHandoverCreateReqVO.Assignment assignment : req.assignments()) {
-            if (!lineIds.add(assignment.transportLineId())) {
-                throw BizException.of(ErrorCode.INVALID_PARAM, "同一线路只能提交一次");
+            int direction = assignment.direction() == null ? 1 : assignment.direction();
+            if (!lineIds.add(direction + ":" + assignment.transportLineId())) {
+                throw BizException.of(ErrorCode.INVALID_PARAM, "同一线路同一方向只能提交一次");
             }
         }
 
@@ -157,13 +188,15 @@ public class SiteWorkbenchService {
 
     private static final class GroupBuilder {
         private final TransportLineRow line;
+        private final int direction;
         private final SiteOptionRow toSite;
         private final List<String> resourceSiteIds;
         private final List<SiteStoredWaybillsRespVO.Waybill> waybills = new ArrayList<>();
 
-        private GroupBuilder(TransportLineRow line, SiteOptionRow toSite,
+        private GroupBuilder(TransportLineRow line, int direction, SiteOptionRow toSite,
                              List<String> resourceSiteIds) {
             this.line = line;
+            this.direction = direction;
             this.toSite = toSite;
             this.resourceSiteIds = resourceSiteIds;
         }
@@ -172,6 +205,7 @@ public class SiteWorkbenchService {
             return new SiteStoredWaybillsRespVO.Group(
                     line.getTransportLineId(),
                     line.getLineCode(),
+                    direction,
                     line.getDestSiteId(),
                     toSite == null ? null : toSite.getSiteCode(),
                     toSite == null ? null : toSite.getSiteName(),

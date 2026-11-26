@@ -16,6 +16,7 @@ public record StaffHandoverRespVO(
         String toSiteName,
         Integer status,
         String statusName,
+        Integer direction,
         String vehiclePlate,
         String driverName,
         LocalDateTime departedAt,

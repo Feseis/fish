@@ -24,6 +24,7 @@ import org.springframework.web.client.RestClientException;
 public class PaymentClient {
 
     private final RestClient paymentRestClient;
+    private final tools.jackson.databind.ObjectMapper objectMapper;
 
     public void createOrder(int bizType,
                             String bizId,
@@ -47,6 +48,27 @@ public class PaymentClient {
         } catch (RestClientException e) {
             log.warn("支付单创建失败 bizId={}: {}", bizId, e.getMessage());
             throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE);
+        }
+    }
+
+    /** 查询寄件人是否有未结清欠费；调用失败按无欠费处理（fail-open），不阻断下单。 */
+    public boolean hasArrears(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return false;
+        }
+        try {
+            String body = paymentRestClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/payment/arrears")
+                            .queryParam("phone", phone).build())
+                    .retrieve()
+                    .body(String.class);
+            if (body == null || body.isBlank()) {
+                return false;
+            }
+            return objectMapper.readTree(body).size() > 0;
+        } catch (Exception e) {
+            log.warn("欠费查询失败，按无欠费处理 phone={}: {}", phone, e.getMessage());
+            return false;
         }
     }
 

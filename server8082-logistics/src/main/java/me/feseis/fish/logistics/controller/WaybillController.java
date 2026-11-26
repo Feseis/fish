@@ -8,6 +8,7 @@ import me.feseis.fish.logistics.vo.waybill.WaybillCreateReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillDetailRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillCreateRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillCancelReqVO;
+import me.feseis.fish.logistics.vo.waybill.WaybillCancelRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillDeliverReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillExceptionReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillTraceRespVO;
@@ -78,7 +79,7 @@ public class WaybillController {
     }
 
     @PostMapping("/{waybillId}/cancel")
-    public WaybillOperationRespVO cancel(
+    public WaybillCancelRespVO cancel(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
             @PathVariable String waybillId,
             @Valid @RequestBody WaybillCancelReqVO req) {
@@ -130,6 +131,13 @@ public class WaybillController {
             @PathVariable String waybillId,
             @Valid @RequestBody WaybillDeliverReqVO req) {
         return waybillLifecycleService.deliver(accountId, waybillId, req);
+    }
+
+    @PostMapping("/{waybillId}/return/sign")
+    public WaybillOperationRespVO returnSign(
+            @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @PathVariable String waybillId) {
+        return waybillLifecycleService.returnSign(accountId, waybillId);
     }
 
     @PostMapping("/{waybillId}/deliver/fail")

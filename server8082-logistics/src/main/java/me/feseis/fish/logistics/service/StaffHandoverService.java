@@ -63,6 +63,7 @@ public class StaffHandoverService {
                 row.getToSiteName(),
                 row.getStatus(),
                 statusName(row.getStatus()),
+                row.getDirection(),
                 row.getVehiclePlate(),
                 row.getDriverName(),
                 row.getDepartedAt(),

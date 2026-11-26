@@ -17,6 +17,7 @@ public class StaffHandoverRow {
     private String toSiteId;
     private String toSiteName;
     private Integer status;
+    private Integer direction;
     private String vehiclePlate;
     private String driverName;
     private LocalDateTime departedAt;

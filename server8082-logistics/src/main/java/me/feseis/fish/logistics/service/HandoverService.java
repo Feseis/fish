@@ -22,6 +22,9 @@ import me.feseis.fish.logistics.mapper.model.HandoverRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.mapper.model.TransportLineRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import me.feseis.fish.logistics.state.WaybillEvent;
+import me.feseis.fish.logistics.state.WaybillState;
+import me.feseis.fish.logistics.state.WaybillStateMachine;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,6 +57,7 @@ public class HandoverService {
     private final WaybillTraceService traceService;
     private final WaybillStatusGuard statusGuard;
     private final StaffGuard staffGuard;
+    private final WaybillStateMachine stateMachine;
 
     @Transactional
     public HandoverRespVO create(String accountId, HandoverCreateReqVO req) {
@@ -95,21 +99,30 @@ public class HandoverService {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
                     "运单 " + waybill.getWaybillNo() + " 不在交出网点");
         }
+        requireDirectionMatches(handover, waybill);
 
         LocalDateTime now = LocalDateTime.now();
         if (handoverMapper.markItemLoaded(handoverId, waybill.getWaybillId(), now) != 1) {
             return detail(handoverId);
         }
-        int updated = waybillMapper.updateStatus(
-                waybill.getWaybillId(), WAYBILL_INBOUND, WAYBILL_IN_TRANSIT);
-        if (updated != 1) {
-            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
-        }
+        WaybillState to = stateMachine.fire(waybill, WaybillEvent.LOAD);
         traceService.write(waybill.getWaybillId(), OP_STAFF, staff.getLogisticsStaffId(),
-                staff.getStaffName(), TRACE_LEAVE, WAYBILL_IN_TRANSIT,
+                staff.getStaffName(), TRACE_LEAVE, to.status(),
                 handover.getFromSiteId(), now);
 
         return detail(handoverId);
+    }
+
+    /** 正向交接单只装正常运单，退回交接单只装退回中运单。 */
+    private static void requireDirectionMatches(HandoverRow handover, WaybillRow waybill) {
+        int direction = handover.getDirection() == null ? 1 : handover.getDirection();
+        int bizStatus = WaybillState.of(waybill).bizStatus();
+        if (direction == 1 && bizStatus != 0) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "正向交接单只能装正常运单");
+        }
+        if (direction == 2 && bizStatus != 2) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "退回交接单只能装退回中运单");
+        }
     }
 
     @Transactional

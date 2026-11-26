@@ -18,6 +18,7 @@ import me.feseis.fish.logistics.enums.WaybillListTab;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
+import me.feseis.fish.logistics.mapper.WaybillCancelMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import org.springframework.dao.DuplicateKeyException;
@@ -46,6 +47,7 @@ public class WaybillService {
 
     private final RoutingMapper routingMapper;
     private final WaybillMapper waybillMapper;
+    private final WaybillCancelMapper waybillCancelMapper;
     private final PriceQuoteService priceQuoteService;
     private final WaybillNoGenerator waybillNoGenerator;
     private final StaffGuard staffGuard;
@@ -55,6 +57,9 @@ public class WaybillService {
     @Transactional
     public WaybillCreateRespVO create(String accountId, String accountPhone, String accountName,
                                       String accountNickname, WaybillCreateReqVO req) {
+        if (paymentClient.hasArrears(firstNonBlank(accountPhone, req.sender().phone()))) {
+            throw BizException.of(ErrorCode.PAYMENT_REQUIRED, "存在未结清欠费，请先结清");
+        }
         routingMapper.findCoveringSiteId(req.sender().adcode())
                 .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
                         "寄件地址 " + req.sender().adcode() + " 暂无网点覆盖"));
@@ -166,7 +171,8 @@ public class WaybillService {
         if (!owner && !receiver && !staffGuard.isOnDuty(accountId)) {
             throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
         }
-        return toDetail(row, owner ? row.getPickupCode() : null, owner);
+        return toDetail(row, owner ? row.getPickupCode() : null, owner,
+                waybillCancelMapper.countPending(waybillId) > 0);
     }
 
     public List<WaybillDetailRespVO> list(String accountId, String accountPhone,
@@ -174,11 +180,18 @@ public class WaybillService {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
         WaybillListTab filter = WaybillListTab.from(tab);
-        return waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
-                        filter.statuses(), filter.payStatuses(), filter.ownerOnly(),
-                        (safePage - 1) * safeSize, safeSize)
-                .stream()
-                .map(row -> toDetail(row, null, accountId.equals(row.getAuthAccountId())))
+        List<WaybillRow> rows = waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
+                filter.statuses(), filter.payStatuses(), filter.mode(), filter.ownerOnly(),
+                (safePage - 1) * safeSize, safeSize);
+        if (rows.isEmpty()) {
+            return List.of();
+        }
+        List<String> waybillIds = rows.stream().map(WaybillRow::getWaybillId).toList();
+        java.util.Set<String> pendingIds = new java.util.HashSet<>(
+                waybillCancelMapper.findPendingWaybillIds(waybillIds));
+        return rows.stream()
+                .map(row -> toDetail(row, null, accountId.equals(row.getAuthAccountId()),
+                        pendingIds.contains(row.getWaybillId())))
                 .toList();
     }
 
@@ -207,11 +220,21 @@ public class WaybillService {
     }
 
     static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode, boolean owner) {
+        return toDetail(row, pickupCode, owner, false);
+    }
+
+    static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode, boolean owner,
+                                        boolean cancelPending) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
                 row.getWaybillNo(),
                 row.getStatus(),
+                displayStatusName(row),
                 statusName(row.getStatus()),
+                row.getBizStatus() == null ? 0 : row.getBizStatus(),
+                bizStatusName(row.getBizStatus()),
+                row.getExceptionStatus() == null ? 0 : row.getExceptionStatus(),
+                row.getRouteDirection() == null ? 1 : row.getRouteDirection(),
                 row.getPayStatus(),
                 new WaybillDetailRespVO.AddressView(
                         row.getSenderName(), row.getSenderPhone(), row.getSenderAdcode(),
@@ -236,6 +259,7 @@ public class WaybillService {
                 row.getDeliveredAt(),
                 row.getCreatedAt(),
                 pickupCode,
+                cancelPending,
                 owner);
     }
 
@@ -249,7 +273,8 @@ public class WaybillService {
         return "";
     }
 
-    private static String statusName(Integer status) {
+    /** 纯运输阶段名，供内部接口与 transportStatusName 使用。 */
+    public static String statusName(Integer status) {
         if (status == null) {
             return "";
         }
@@ -264,18 +289,41 @@ public class WaybillService {
                 return "派送中";
             case 5:
                 return "已签收";
-            case 6:
-                return "已取消";
-            case 7:
-                return "异常";
-            case 8:
-                return "退回中";
-            case 9:
-                return "已退回";
             case 10:
                 return "已入站";
             default:
                 return "未知";
         }
+    }
+
+    /** 显示名：异常 > 已取消/退回中/已退回 > 运输阶段。 */
+    static String displayStatusName(WaybillRow row) {
+        if (Integer.valueOf(1).equals(row.getExceptionStatus())) {
+            return "异常";
+        }
+        Integer bizStatus = row.getBizStatus();
+        if (Integer.valueOf(1).equals(bizStatus)) {
+            return "已取消";
+        }
+        if (Integer.valueOf(2).equals(bizStatus)) {
+            return "退回中";
+        }
+        if (Integer.valueOf(3).equals(bizStatus)) {
+            return "已退回";
+        }
+        return statusName(row.getStatus());
+    }
+
+    static String bizStatusName(Integer bizStatus) {
+        if (Integer.valueOf(1).equals(bizStatus)) {
+            return "已取消";
+        }
+        if (Integer.valueOf(2).equals(bizStatus)) {
+            return "退回中";
+        }
+        if (Integer.valueOf(3).equals(bizStatus)) {
+            return "已退回";
+        }
+        return "正常";
     }
 }

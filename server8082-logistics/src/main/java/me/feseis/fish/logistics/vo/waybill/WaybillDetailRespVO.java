@@ -11,6 +11,11 @@ public record WaybillDetailRespVO(
         String waybillNo,
         Integer status,
         String statusName,
+        String transportStatusName,
+        Integer bizStatus,
+        String bizStatusName,
+        Integer exceptionStatus,
+        Integer routeDirection,
         Integer payStatus,
         AddressView sender,
         AddressView receiver,
@@ -27,6 +32,7 @@ public record WaybillDetailRespVO(
         LocalDateTime deliveredAt,
         LocalDateTime createdAt,
         String pickupCode,
+        boolean cancelPending,
         boolean owner
 ) {
 

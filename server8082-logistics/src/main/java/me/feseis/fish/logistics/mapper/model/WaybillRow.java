@@ -53,6 +53,9 @@ public class WaybillRow {
     private String pickupCode;
 
     private Integer status;
+    private Integer bizStatus;
+    private Integer exceptionStatus;
+    private Integer routeDirection;
     private String currentSiteId;
     private LocalDateTime pickedAt;
     private LocalDateTime deliveredAt;

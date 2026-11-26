@@ -1,6 +1,7 @@
 package me.feseis.fish.logistics.service;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
@@ -9,6 +10,9 @@ import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import me.feseis.fish.logistics.state.WaybillEvent;
+import me.feseis.fish.logistics.state.WaybillState;
+import me.feseis.fish.logistics.state.WaybillStateMachine;
 import me.feseis.fish.logistics.vo.waybill.WaybillInboundRespVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -31,6 +35,8 @@ public class WaybillInboundTxService {
     private final HandoverMapper handoverMapper;
     private final WaybillMapper waybillMapper;
     private final WaybillTraceService traceService;
+    private final WaybillCancelService waybillCancelService;
+    private final WaybillStateMachine stateMachine;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public WaybillInboundRespVO.Accepted inboundOne(SiteOptionRow site,
@@ -51,19 +57,26 @@ public class WaybillInboundTxService {
 
         int status = waybill.getStatus();
         if (status == STATUS_INBOUND) {
+            WaybillState current = WaybillState.of(waybill);
             return new WaybillInboundRespVO.Accepted(
-                    waybill.getWaybillNo(), waybill.getWaybillId(), STATUS_INBOUND, true);
+                    waybill.getWaybillNo(), waybill.getWaybillId(),
+                    current.status(), current.bizStatus(), true);
         }
         if (status != STATUS_PICKED && status != STATUS_IN_TRANSIT) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单当前状态不允许入站");
         }
-        if (waybillMapper.updateStatus(waybill.getWaybillId(), status, STATUS_INBOUND) != 1) {
-            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
-        }
+
+        // 先完成入站，再执行待生效取消；保证取消生效时运单已在 10已入站
+        WaybillState inbound = stateMachine.fire(waybill, WaybillEvent.INBOUND);
         traceService.write(waybill.getWaybillId(), OP_SYSTEM, null, "系统",
-                TRACE_INBOUND, STATUS_INBOUND, site.getSiteId(), occurredAt);
+                TRACE_INBOUND, inbound, site.getSiteId(), occurredAt);
+
+        Optional<WaybillState> cancelled = waybillCancelService.applyPending(
+                waybill, inbound, site.getSiteId(), occurredAt);
+        WaybillState result = cancelled.orElse(inbound);
 
         return new WaybillInboundRespVO.Accepted(
-                waybill.getWaybillNo(), waybill.getWaybillId(), STATUS_INBOUND, false);
+                waybill.getWaybillNo(), waybill.getWaybillId(),
+                result.status(), result.bizStatus(), false);
     }
 }

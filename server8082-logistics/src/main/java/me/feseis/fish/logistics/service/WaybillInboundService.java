@@ -9,6 +9,7 @@ import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
@@ -27,6 +28,7 @@ public class WaybillInboundService {
 
     private final SiteMapper siteMapper;
     private final WaybillMapper waybillMapper;
+    private final HandoverMapper handoverMapper;
     private final WaybillInboundTxService inboundTxService;
 
     public WaybillInboundRespVO inbound(WaybillInboundReqVO req) {
@@ -66,7 +68,9 @@ public class WaybillInboundService {
         return new WaybillSiteRespVO(
                 waybill.getWaybillNo(),
                 waybill.getStatus(),
+                WaybillService.statusName(waybill.getStatus()),
                 site == null ? null : site.getSiteCode(),
-                site == null ? null : site.getSiteName());
+                site == null ? null : site.getSiteName(),
+                handoverMapper.findHandlerPhone(waybill.getWaybillId()).orElse(null));
     }
 }
