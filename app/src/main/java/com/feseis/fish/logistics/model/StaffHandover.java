@@ -15,6 +15,7 @@ public final class StaffHandover {
     private final String toSiteName;
     private final int status;
     private final String statusName;
+    private final int direction;
     private final String vehiclePlate;
     private final String driverName;
     private final int totalItems;
@@ -25,6 +26,7 @@ public final class StaffHandover {
 
     public StaffHandover(String handoverId, String handoverNo, String lineCode,
                          String fromSiteName, String toSiteName, int status, String statusName,
+                         int direction,
                          String vehiclePlate, String driverName, int totalItems, int loadedItems,
                          String departedAt, String arrivedAt, List<HandoverItem> items) {
         this.handoverId = handoverId;
@@ -34,6 +36,7 @@ public final class StaffHandover {
         this.toSiteName = toSiteName;
         this.status = status;
         this.statusName = statusName;
+        this.direction = direction;
         this.vehiclePlate = vehiclePlate;
         this.driverName = driverName;
         this.totalItems = totalItems;
@@ -69,6 +72,11 @@ public final class StaffHandover {
 
     public String getStatusName() {
         return this.statusName;
+    }
+
+    /** 1正向 2退回。 */
+    public int getDirection() {
+        return this.direction;
     }
 
     public String getVehiclePlate() {

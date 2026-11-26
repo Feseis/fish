@@ -55,7 +55,10 @@ public class StaffHandoverAdapter extends RecyclerView.Adapter<StaffHandoverAdap
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         StaffHandover handover = this.items.get(position);
         holder.noView.setText(handover.getHandoverNo());
-        holder.statusView.setText(handover.getStatusName());
+        holder.statusView.setText(handover.getDirection() == 2
+                ? holder.itemView.getContext().getString(
+                        R.string.staff_handover_return_status, handover.getStatusName())
+                : handover.getStatusName());
         holder.routeView.setText(handover.getFromSiteName() + " → " + handover.getToSiteName());
         holder.lineView.setText(handover.getLineCode());
         String plate = handover.getVehiclePlate();

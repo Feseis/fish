@@ -66,6 +66,30 @@ public final class HttpPaymentApi implements PaymentApi {
                 text -> toOrder(new JSONObject(text)), callback);
     }
 
+    @Override
+    public void sync(String paymentId, ApiCallback<PaymentOrder> callback) {
+        this.send("POST", "/payment/orders/" + paymentId + "/sync",
+                text -> toOrder(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void findById(String paymentId, ApiCallback<PaymentOrder> callback) {
+        this.send("GET", "/payment/orders/" + paymentId,
+                text -> toOrder(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void arrears(String phone, ApiCallback<java.util.List<PaymentOrder>> callback) {
+        this.send("GET", "/payment/arrears?phone=" + encode(phone), text -> {
+            org.json.JSONArray array = new org.json.JSONArray(text);
+            java.util.List<PaymentOrder> orders = new java.util.ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                orders.add(toOrder(array.getJSONObject(i)));
+            }
+            return orders;
+        }, callback);
+    }
+
     private <T> void send(String method, String path, BodyParser<T> parser,
                           ApiCallback<T> callback) {
         String host = AuthEndpoint.host(this.context);
@@ -126,7 +150,8 @@ public final class HttpPaymentApi implements PaymentApi {
                 json.optDouble("amount", 0),
                 json.optInt("payChannel", 1),
                 json.optInt("status", 0),
-                json.optString("expireAt", ""));
+                json.optString("expireAt", ""),
+                json.optString("qrCode", ""));
     }
 
     private static String encode(String value) {

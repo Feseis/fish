@@ -12,6 +12,7 @@ import com.feseis.fish.logistics.model.StaffHandover;
 import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.model.Waybill;
+import com.feseis.fish.logistics.model.WaybillCancelResult;
 import com.feseis.fish.logistics.model.WaybillCreated;
 import com.feseis.fish.logistics.model.WaybillDraft;
 import com.feseis.fish.logistics.model.WaybillTrace;
@@ -60,7 +61,7 @@ public interface LogisticsApi {
     void listTraces(String waybillId, ApiCallback<List<WaybillTrace>> callback);
 
     void cancelWaybill(String waybillId, int cancelReasonId, String remark,
-                       ApiCallback<Void> callback);
+                       ApiCallback<WaybillCancelResult> callback);
 
     /** 当前账号的在职员工信息；无员工记录时返回 STAFF_FORBIDDEN。 */
     void getStaffMe(ApiCallback<StaffMe> callback);
@@ -77,6 +78,12 @@ public interface LogisticsApi {
 
     /** 本网点派送任务：待派送与派送中。 */
     void listDeliveryWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
+
+    /** 本网点待退回签收。 */
+    void listReturnSignWaybills(ApiCallback<List<Waybill>> callback);
+
+    /** 退回签收，仅寄件网点快递员。 */
+    void returnSign(String waybillId, ApiCallback<Void> callback);
 
     /** 开始派送：10 → 4。 */
     void startDelivery(String waybillId, ApiCallback<Void> callback);

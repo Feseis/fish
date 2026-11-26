@@ -13,4 +13,13 @@ public interface PaymentApi {
     void findByBiz(int bizType, String bizId, ApiCallback<List<PaymentOrder>> callback);
 
     void mockPay(String paymentId, ApiCallback<PaymentOrder> callback);
+
+    /** 支付宝主动查单，已支付则入账。 */
+    void sync(String paymentId, ApiCallback<PaymentOrder> callback);
+
+    /** 支付单详情，用于按 paymentId 打开收银台。 */
+    void findById(String paymentId, ApiCallback<PaymentOrder> callback);
+
+    /** 退回运费欠费列表，按寄件手机号查询。 */
+    void arrears(String phone, ApiCallback<java.util.List<PaymentOrder>> callback);
 }

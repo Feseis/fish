@@ -16,7 +16,13 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
+import com.feseis.fish.auth.model.LoginResult;
+import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.api.LogisticsApi;
+import com.feseis.fish.payment.api.PaymentApi;
+import com.feseis.fish.payment.api.PaymentApiProvider;
+import com.feseis.fish.payment.model.PaymentOrder;
+import com.feseis.fish.ui.payment.PaymentActivity;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.ui.auth.LoginGate;
@@ -35,9 +41,11 @@ public class OrdersFragment extends Fragment {
     private static final String TAB_PICKUP = "pickup";
     private static final String TAB_SHIPPING = "shipping";
     private static final String TAB_COMPLETED = "completed";
+    private static final String TAB_AFTER_SALE = "afterSale";
     private static final String TAB_OTHER = "other";
 
     private LogisticsApi api;
+    private PaymentApi paymentApi;
     private WaybillAdapter adapter;
     private RecyclerView recyclerView;
     private TabLayout tabLayout;
@@ -61,6 +69,7 @@ public class OrdersFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         this.api = LogisticsApiProvider.get(requireContext());
+        this.paymentApi = PaymentApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_orders);
         this.tabLayout = view.findViewById(R.id.tab_orders);
         this.emptyView = view.findViewById(R.id.empty_orders);
@@ -86,6 +95,29 @@ public class OrdersFragment extends Fragment {
     public void onResume() {
         super.onResume();
         this.renderSessionState();
+        this.checkArrears();
+    }
+
+    /** 有退回运费欠费时在列表上方提示，点击进入收银台结清。 */
+    private void checkArrears() {
+        LoginResult session = SessionStore.get().getSession();
+        if (session == null || session.getPhone() == null || session.getPhone().isEmpty()) {
+            return;
+        }
+        this.paymentApi.arrears(session.getPhone(), result -> {
+            if (!this.isAdded() || !result.isSuccess()
+                    || result.getData() == null || result.getData().isEmpty()) {
+                return;
+            }
+            PaymentOrder first = result.getData().get(0);
+            com.google.android.material.snackbar.Snackbar.make(this.recyclerView,
+                            this.getString(R.string.orders_arrears_hint, result.getData().size()),
+                            com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                    .setAction(R.string.orders_arrears_action, v -> this.startActivity(
+                            PaymentActivity.newIntentForPayment(requireContext(),
+                                    first.getPaymentId())))
+                    .show();
+        });
     }
 
     private void setupTabs() {
@@ -94,6 +126,7 @@ public class OrdersFragment extends Fragment {
         this.addTab(R.string.orders_tab_pickup, TAB_PICKUP);
         this.addTab(R.string.orders_tab_shipping, TAB_SHIPPING);
         this.addTab(R.string.orders_tab_completed, TAB_COMPLETED);
+        this.addTab(R.string.orders_tab_after_sale, TAB_AFTER_SALE);
         this.addTab(R.string.orders_tab_other, TAB_OTHER);
         this.tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
             @Override

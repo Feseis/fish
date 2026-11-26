@@ -11,15 +11,17 @@ public final class PaymentOrder {
     private final int payChannel;
     private final int status;
     private final String expireAt;
+    private final String qrCode;
 
     public PaymentOrder(String paymentId, String paymentNo, double amount, int payChannel,
-                        int status, String expireAt) {
+                        int status, String expireAt, String qrCode) {
         this.paymentId = paymentId;
         this.paymentNo = paymentNo;
         this.amount = amount;
         this.payChannel = payChannel;
         this.status = status;
         this.expireAt = expireAt;
+        this.qrCode = qrCode;
     }
 
     public String getPaymentId() {
@@ -44,5 +46,10 @@ public final class PaymentOrder {
 
     public String getExpireAt() {
         return this.expireAt;
+    }
+
+    /** 支付宝二维码内容；模拟渠道为空。 */
+    public String getQrCode() {
+        return this.qrCode;
     }
 }

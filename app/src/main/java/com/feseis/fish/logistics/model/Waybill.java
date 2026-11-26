@@ -9,6 +9,10 @@ public final class Waybill {
     private final String waybillNo;
     private final int status;
     private final String statusName;
+    private final int bizStatus;
+    private final int exceptionStatus;
+    private final int routeDirection;
+    private final int payMethod;
     private final int payStatus;
     private final WaybillAddress sender;
     private final WaybillAddress receiver;
@@ -21,17 +25,24 @@ public final class Waybill {
     private final String remark;
     private final String createdAt;
     private final String pickupCode;
+    private final boolean cancelPending;
     private final boolean owner;
 
     public Waybill(String waybillId, String waybillNo, int status, String statusName,
-                   int payStatus, WaybillAddress sender, WaybillAddress receiver,
+                   int bizStatus, int exceptionStatus, int routeDirection,
+                   int payMethod, int payStatus, WaybillAddress sender, WaybillAddress receiver,
                    String itemName, double itemWeight, double declaredValue,
                    double freightAmount, double insuredFee, double totalAmount,
-                   String remark, String createdAt, String pickupCode, boolean owner) {
+                   String remark, String createdAt, String pickupCode,
+                   boolean cancelPending, boolean owner) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
         this.status = status;
         this.statusName = statusName;
+        this.bizStatus = bizStatus;
+        this.exceptionStatus = exceptionStatus;
+        this.routeDirection = routeDirection;
+        this.payMethod = payMethod;
         this.payStatus = payStatus;
         this.sender = sender;
         this.receiver = receiver;
@@ -44,6 +55,7 @@ public final class Waybill {
         this.remark = remark;
         this.createdAt = createdAt;
         this.pickupCode = pickupCode;
+        this.cancelPending = cancelPending;
         this.owner = owner;
     }
 
@@ -61,6 +73,26 @@ public final class Waybill {
 
     public String getStatusName() {
         return this.statusName;
+    }
+
+    /** 0正常 1已取消 2退回中 3已退回。 */
+    public int getBizStatus() {
+        return this.bizStatus;
+    }
+
+    /** 0正常 1异常。 */
+    public int getExceptionStatus() {
+        return this.exceptionStatus;
+    }
+
+    /** 1正向 2退回。 */
+    public int getRouteDirection() {
+        return this.routeDirection;
+    }
+
+    /** 1寄付 2到付。 */
+    public int getPayMethod() {
+        return this.payMethod;
     }
 
     public int getPayStatus() {
@@ -109,6 +141,11 @@ public final class Waybill {
 
     public String getPickupCode() {
         return this.pickupCode;
+    }
+
+    /** 取消已受理但尚未生效。 */
+    public boolean isCancelPending() {
+        return this.cancelPending;
     }
 
     /** 当前账号是否为下单账号；收件人视角为 false。 */

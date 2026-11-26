@@ -28,6 +28,7 @@ import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.CancelReason;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillAddress;
+import com.feseis.fish.logistics.model.WaybillCancelResult;
 import com.feseis.fish.logistics.model.WaybillTrace;
 import com.feseis.fish.ui.payment.PaymentActivity;
 import com.google.android.material.button.MaterialButton;
@@ -45,8 +46,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private static final int STATUS_PENDING_PICKUP = 1;
     private static final int STATUS_PICKED = 2;
     private static final int STATUS_IN_TRANSIT = 3;
-    private static final int STATUS_DELIVERING = 4;
-    private static final int STATUS_EXCEPTION = 7;
+    private static final int STATUS_INBOUND = 10;
     private static final int PAY_STATUS_UNPAID = 0;
 
     private LogisticsApi api;
@@ -187,7 +187,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
 
     private void render() {
         this.noView.setText(this.waybill.getWaybillNo());
-        this.statusView.setText(this.waybill.getStatusName());
+        String statusName = this.waybill.getStatusName();
+        if (this.waybill.isCancelPending()) {
+            statusName = this.getString(R.string.waybill_detail_status_pending_cancel, statusName);
+        }
+        this.statusView.setText(statusName);
         this.payView.setText(WaybillUi.payText(this, this.waybill.getPayStatus()));
 
         String pickupCode = this.waybill.getPickupCode();
@@ -275,14 +279,17 @@ public class WaybillDetailActivity extends AppCompatActivity {
                 names[i] = reasons.get(i).getReasonName();
             }
             int[] selected = {0};
-            new MaterialAlertDialogBuilder(this)
+            MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.waybill_detail_cancel_title)
                     .setSingleChoiceItems(names, 0, (dialog, which) -> selected[0] = which)
                     .setNegativeButton(R.string.waybill_detail_cancel_dismiss, null)
                     .setPositiveButton(R.string.waybill_detail_cancel_confirm,
                             (dialog, which) -> this.cancel(
-                                    reasons.get(selected[0]).getCancelReasonId()))
-                    .show();
+                                    reasons.get(selected[0]).getCancelReasonId()));
+            if (this.waybill.getStatus() != STATUS_PENDING_PICKUP) {
+                builder.setMessage(R.string.waybill_detail_cancel_no_refund);
+            }
+            builder.show();
         });
     }
 
@@ -294,7 +301,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
                         Toast.LENGTH_LONG).show();
                 return;
             }
-            Toast.makeText(this, R.string.waybill_detail_cancel_success,
+            WaybillCancelResult cancelResult = result.getData();
+            boolean pending = cancelResult != null && cancelResult.isPending();
+            Toast.makeText(this,
+                    pending ? R.string.waybill_detail_cancel_pending
+                            : R.string.waybill_detail_cancel_success,
                     Toast.LENGTH_SHORT).show();
             this.load();
         });
@@ -307,15 +318,17 @@ public class WaybillDetailActivity extends AppCompatActivity {
     }
 
     private boolean canCancel() {
-        if (!this.waybill.isOwner()) {
+        if (!this.waybill.isOwner() || this.waybill.isCancelPending()) {
+            return false;
+        }
+        if (this.waybill.getBizStatus() != 0 || this.waybill.getExceptionStatus() != 0) {
             return false;
         }
         int status = this.waybill.getStatus();
         return status == STATUS_PENDING_PICKUP
                 || status == STATUS_PICKED
                 || status == STATUS_IN_TRANSIT
-                || status == STATUS_DELIVERING
-                || status == STATUS_EXCEPTION;
+                || status == STATUS_INBOUND;
     }
 
     private String contactOf(WaybillAddress address) {

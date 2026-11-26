@@ -36,6 +36,7 @@ public class PaymentActivity extends AppCompatActivity {
     private static final String EXTRA_WAYBILL_ID = "extra_waybill_id";
     private static final String EXTRA_WAYBILL_NO = "extra_waybill_no";
     private static final String EXTRA_AMOUNT = "extra_amount";
+    private static final String EXTRA_PAYMENT_ID = "extra_payment_id";
 
     private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int PAY_STATUS_PENDING = 1;
@@ -43,6 +44,7 @@ public class PaymentActivity extends AppCompatActivity {
     private PaymentApi api;
     private String waybillId;
     private String waybillNo;
+    private String paymentId;
     private double amount;
     private PaymentOrder pendingOrder;
     private boolean busy;
@@ -57,6 +59,13 @@ public class PaymentActivity extends AppCompatActivity {
         intent.putExtra(EXTRA_WAYBILL_ID, waybillId);
         intent.putExtra(EXTRA_WAYBILL_NO, waybillNo);
         intent.putExtra(EXTRA_AMOUNT, amount);
+        return intent;
+    }
+
+    /** 欠费结清：直接按支付单打开收银台。 */
+    public static Intent newIntentForPayment(Context context, String paymentId) {
+        Intent intent = new Intent(context, PaymentActivity.class);
+        intent.putExtra(EXTRA_PAYMENT_ID, paymentId);
         return intent;
     }
 
@@ -81,6 +90,7 @@ public class PaymentActivity extends AppCompatActivity {
         this.api = PaymentApiProvider.get(this);
         this.waybillId = this.getIntent().getStringExtra(EXTRA_WAYBILL_ID);
         this.waybillNo = this.getIntent().getStringExtra(EXTRA_WAYBILL_NO);
+        this.paymentId = this.getIntent().getStringExtra(EXTRA_PAYMENT_ID);
         this.amount = this.getIntent().getDoubleExtra(EXTRA_AMOUNT, 0);
 
         this.amountView = this.findViewById(R.id.tv_payment_amount);
@@ -88,13 +98,13 @@ public class PaymentActivity extends AppCompatActivity {
         this.progress = this.findViewById(R.id.progress_payment);
 
         this.findViewById(R.id.tv_payment_back).setOnClickListener(v -> this.finish());
-        this.findViewById(R.id.row_payment_alipay).setOnClickListener(v ->
-                Toast.makeText(this, R.string.payment_alipay_unavailable,
-                        Toast.LENGTH_SHORT).show());
+        this.findViewById(R.id.row_payment_alipay).setOnClickListener(v -> this.showAlipay());
         this.payButton.setOnClickListener(v -> this.pay());
 
         this.renderAmount();
-        if (this.waybillId == null || this.waybillId.isEmpty()) {
+        boolean hasWaybill = this.waybillId != null && !this.waybillId.isEmpty();
+        boolean hasPayment = this.paymentId != null && !this.paymentId.isEmpty();
+        if (!hasWaybill && !hasPayment) {
             Toast.makeText(this, R.string.payment_error_order_missing, Toast.LENGTH_LONG).show();
             this.finish();
             return;
@@ -102,27 +112,91 @@ public class PaymentActivity extends AppCompatActivity {
         this.loadPayment();
     }
 
+    private void showAlipay() {
+        PaymentOrder order = this.pendingOrder;
+        if (order == null) {
+            Toast.makeText(this, R.string.payment_error_order_missing,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String qr = order.getQrCode();
+        if (qr == null || qr.isBlank()) {
+            Toast.makeText(this, R.string.payment_alipay_unavailable,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.payment_alipay_title)
+                .setMessage(this.getString(R.string.payment_alipay_message, qr))
+                .setPositiveButton(R.string.payment_alipay_check,
+                        (dialog, which) -> this.syncAlipay())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void syncAlipay() {
+        PaymentOrder order = this.pendingOrder;
+        if (order == null) {
+            return;
+        }
+        this.api.sync(order.getPaymentId(), result -> {
+            if (this.isFinishing()) {
+                return;
+            }
+            if (result.isSuccess()) {
+                Toast.makeText(this, R.string.payment_alipay_success, Toast.LENGTH_SHORT).show();
+                this.setResult(RESULT_OK);
+                this.finish();
+                return;
+            }
+            Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
+        });
+    }
+
     private void loadPayment() {
         this.setBusy(true, R.string.payment_loading);
+        if (this.paymentId != null && !this.paymentId.isEmpty()) {
+            this.api.findById(this.paymentId, result -> {
+                if (this.isFinishing()) {
+                    return;
+                }
+                if (!result.isSuccess()) {
+                    this.onLoadFailed(result.getError());
+                    return;
+                }
+                this.applyOrder(result.getData());
+            });
+            return;
+        }
         this.api.findByBiz(BIZ_TYPE_WAYBILL, this.waybillId, result -> {
+            if (this.isFinishing()) {
+                return;
+            }
             if (!result.isSuccess()) {
-                this.setBusy(false, R.string.payment_pay_now);
-                this.payButton.setEnabled(false);
-                Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
+                this.onLoadFailed(result.getError());
                 return;
             }
-            PaymentOrder order = this.findPending(result.getData());
-            if (order == null) {
-                this.setBusy(false, R.string.payment_pay_now);
-                this.payButton.setEnabled(false);
-                Toast.makeText(this, R.string.payment_error_order_missing, Toast.LENGTH_LONG).show();
-                return;
-            }
-            this.pendingOrder = order;
-            this.amount = order.getAmount();
-            this.renderAmount();
-            this.setBusy(false, R.string.payment_pay_now);
+            this.applyOrder(this.findPending(result.getData()));
         });
+    }
+
+    private void onLoadFailed(AuthError error) {
+        this.setBusy(false, R.string.payment_pay_now);
+        this.payButton.setEnabled(false);
+        Toast.makeText(this, this.describe(error), Toast.LENGTH_LONG).show();
+    }
+
+    private void applyOrder(PaymentOrder order) {
+        if (order == null) {
+            this.setBusy(false, R.string.payment_pay_now);
+            this.payButton.setEnabled(false);
+            Toast.makeText(this, R.string.payment_error_order_missing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        this.pendingOrder = order;
+        this.amount = order.getAmount();
+        this.renderAmount();
+        this.setBusy(false, R.string.payment_pay_now);
     }
 
     private void pay() {

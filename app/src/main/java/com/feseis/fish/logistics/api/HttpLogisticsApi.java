@@ -24,6 +24,7 @@ import com.feseis.fish.logistics.model.StaffMe;
 import com.feseis.fish.logistics.model.UserAddress;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillAddress;
+import com.feseis.fish.logistics.model.WaybillCancelResult;
 import com.feseis.fish.logistics.model.WaybillCreated;
 import com.feseis.fish.logistics.model.WaybillDraft;
 import com.feseis.fish.logistics.model.WaybillTrace;
@@ -312,6 +313,24 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
+    public void listReturnSignWaybills(ApiCallback<List<Waybill>> callback) {
+        send("GET", "/logistics/staff/waybills/return-sign", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<Waybill> waybills = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                waybills.add(toWaybill(array.getJSONObject(i)));
+            }
+            return waybills;
+        }, callback);
+    }
+
+    @Override
+    public void returnSign(String waybillId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/waybill/" + waybillId + "/return/sign", null,
+                text -> null, callback);
+    }
+
+    @Override
     public void startDelivery(String waybillId, ApiCallback<Void> callback) {
         send("POST", "/logistics/waybill/" + waybillId + "/deliver/start", null,
                 text -> null, callback);
@@ -394,7 +413,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
     @Override
     public void cancelWaybill(String waybillId, int cancelReasonId, String remark,
-                              ApiCallback<Void> callback) {
+                              ApiCallback<WaybillCancelResult> callback) {
         JSONObject body = new JSONObject();
         try {
             body.put("cancelReasonId", cancelReasonId);
@@ -403,7 +422,12 @@ public final class HttpLogisticsApi implements LogisticsApi {
         }
         put(body, "cancelRemark", remark);
         send("POST", "/logistics/waybill/" + waybillId + "/cancel", body,
-                text -> null, callback);
+                text -> {
+                    JSONObject json = new JSONObject(text);
+                    return new WaybillCancelResult(
+                            json.optBoolean("cancelPending", false),
+                            json.optInt("status", 0));
+                }, callback);
     }
 
     @Override
@@ -449,6 +473,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 text(json, "toSiteName"),
                 json.optInt("status", 0),
                 text(json, "statusName"),
+                json.optInt("direction", 1),
                 text(json, "vehiclePlate"),
                 text(json, "driverName"),
                 json.optInt("totalItems", 0),
@@ -464,6 +489,10 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 json.optString("waybillNo", ""),
                 json.optInt("status", 0),
                 json.optString("statusName", ""),
+                json.optInt("bizStatus", 0),
+                json.optInt("exceptionStatus", 0),
+                json.optInt("routeDirection", 1),
+                json.optInt("payMethod", 1),
                 json.optInt("payStatus", 0),
                 toWaybillAddress(json.optJSONObject("sender")),
                 toWaybillAddress(json.optJSONObject("receiver")),
@@ -476,6 +505,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 json.optString("remark", ""),
                 json.optString("createdAt", ""),
                 json.optString("pickupCode", ""),
+                json.optBoolean("cancelPending", false),
                 json.optBoolean("owner", false));
     }
 

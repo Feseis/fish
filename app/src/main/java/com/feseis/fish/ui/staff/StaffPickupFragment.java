@@ -9,6 +9,8 @@ import android.graphics.Matrix;
 import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Base64;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -23,6 +25,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -35,7 +38,11 @@ import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillAddress;
+import com.feseis.fish.payment.api.PaymentApi;
+import com.feseis.fish.payment.api.PaymentApiProvider;
+import com.feseis.fish.payment.model.PaymentOrder;
 import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
 
@@ -53,8 +60,11 @@ public class StaffPickupFragment extends Fragment {
     private static final int DELIVERY_PAGE_SIZE = 50;
     private static final int PHOTO_MAX_EDGE = 1280;
     private static final int PHOTO_QUALITY = 75;
+    /** 身份证信息核验 Mock 的固定耗时。 */
+    private static final long PHOTO_CHECK_DELAY_MS = 1000L;
 
     private LogisticsApi api;
+    private PaymentApi paymentApi;
     private StaffPickupAdapter adapter;
     private StaffDeliveryAdapter deliveryAdapter;
     private RecyclerView recyclerView;
@@ -63,16 +73,31 @@ public class StaffPickupFragment extends Fragment {
     private boolean loading;
     private boolean hasMore = true;
     private boolean deliveryMode;
+    private boolean returnMode;
     private boolean deliveryLoading;
     private String accountId = "";
     private ImageView pickupPhotoView;
     private TextView pickupPhotoEmptyView;
     private Button pickupPhotoButton;
+    private MaterialCardView pickupPhotoCard;
+    private View pickupPhotoCheckLayer;
+    private View pickupPhotoCheckProgress;
+    private TextView pickupPhotoCheckText;
+    private View pickupPhotoVerifiedView;
+    private boolean pickupPhotoVerified;
+    private AlertDialog verifyDialog;
+    private Runnable pickupPhotoCheckRunnable;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private String pickupPhotoBase64 = "";
     private File pendingPhotoFile;
 
-    private final StaffPickupAdapter.Listener pickupListener =
-            waybill -> this.showVerifyDialog(waybill);
+    private final StaffPickupAdapter.Listener pickupListener = waybill -> {
+        if (this.returnMode) {
+            this.confirmReturnSign(waybill);
+            return;
+        }
+        this.showVerifyDialog(waybill);
+    };
 
     private final ActivityResultLauncher<Uri> takePictureLauncher =
             registerForActivityResult(new ActivityResultContracts.TakePicture(), this::onPhotoTaken);
@@ -85,7 +110,7 @@ public class StaffPickupFragment extends Fragment {
 
         @Override
         public void onSign(Waybill waybill) {
-            StaffPickupFragment.this.showSignDialog(waybill);
+            StaffPickupFragment.this.showPayOrSign(waybill);
         }
 
         @Override
@@ -108,6 +133,7 @@ public class StaffPickupFragment extends Fragment {
         LoginResult session = SessionStore.get().getSession();
         this.accountId = session == null ? "" : session.getAccountId();
         this.api = LogisticsApiProvider.get(requireContext());
+        this.paymentApi = PaymentApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_staff_pickup);
         this.emptyView = view.findViewById(R.id.empty_staff_pickup);
         this.adapter = new StaffPickupAdapter(this.pickupListener);
@@ -117,7 +143,8 @@ public class StaffPickupFragment extends Fragment {
         this.recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
-                if (StaffPickupFragment.this.deliveryMode) {
+                if (StaffPickupFragment.this.deliveryMode
+                        || StaffPickupFragment.this.returnMode) {
                     return;
                 }
                 LinearLayoutManager manager = (LinearLayoutManager) rv.getLayoutManager();
@@ -132,6 +159,7 @@ public class StaffPickupFragment extends Fragment {
             if (!isChecked) {
                 return;
             }
+            this.returnMode = checkedId == R.id.btn_mode_return;
             this.deliveryMode = checkedId == R.id.btn_mode_delivery;
             this.applyMode();
         });
@@ -145,6 +173,12 @@ public class StaffPickupFragment extends Fragment {
     }
 
     @Override
+    public void onDestroyView() {
+        this.cancelPhotoCheckMock();
+        super.onDestroyView();
+    }
+
+    @Override
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
         if (!hidden) {
@@ -155,6 +189,8 @@ public class StaffPickupFragment extends Fragment {
     private void loadCurrentMode() {
         if (this.deliveryMode) {
             this.loadDelivery();
+        } else if (this.returnMode) {
+            this.loadReturnSign();
         } else {
             this.loadFirstPage();
         }
@@ -172,7 +208,10 @@ public class StaffPickupFragment extends Fragment {
         if (view != null) {
             TextView emptyText = view.findViewById(R.id.tv_staff_empty);
             emptyText.setText(this.deliveryMode
-                    ? R.string.staff_delivery_empty : R.string.staff_pickup_empty);
+                    ? R.string.staff_delivery_empty
+                    : this.returnMode
+                            ? R.string.staff_return_sign_empty
+                            : R.string.staff_pickup_empty);
         }
         this.recyclerView.setAdapter(this.deliveryMode ? this.deliveryAdapter : this.adapter);
         this.renderEmpty();
@@ -204,6 +243,12 @@ public class StaffPickupFragment extends Fragment {
         this.pickupPhotoView = content.findViewById(R.id.iv_pickup_photo);
         this.pickupPhotoEmptyView = content.findViewById(R.id.tv_pickup_photo_empty);
         this.pickupPhotoButton = content.findViewById(R.id.btn_pickup_photo);
+        this.pickupPhotoCard = content.findViewById(R.id.card_pickup_photo);
+        this.pickupPhotoCheckLayer = content.findViewById(R.id.layout_pickup_photo_check);
+        this.pickupPhotoCheckProgress = content.findViewById(R.id.progress_pickup_photo_check);
+        this.pickupPhotoCheckText = content.findViewById(R.id.tv_pickup_photo_check);
+        this.pickupPhotoVerifiedView = content.findViewById(R.id.tv_pickup_photo_verified);
+        this.pickupPhotoVerified = false;
         this.pickupPhotoBase64 = "";
         this.pickupPhotoButton.setOnClickListener(v -> this.takePickupPhoto());
 
@@ -214,6 +259,7 @@ public class StaffPickupFragment extends Fragment {
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.staff_pickup_verify_confirm, null)
                 .create();
+        this.verifyDialog = dialog;
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(v -> this.verify(waybill, codeInput, dialog)));
         dialog.setOnDismissListener(d -> this.resetPickupPhoto());
@@ -231,6 +277,11 @@ public class StaffPickupFragment extends Fragment {
         String photoBase64 = this.pickupPhotoBase64;
         if (photoBase64 == null || photoBase64.isEmpty()) {
             Toast.makeText(requireContext(), R.string.staff_pickup_photo_missing,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!this.pickupPhotoVerified) {
+            Toast.makeText(requireContext(), R.string.staff_pickup_photo_check_wait,
                     Toast.LENGTH_SHORT).show();
             return;
         }
@@ -308,12 +359,76 @@ public class StaffPickupFragment extends Fragment {
             this.pickupPhotoButton.setText(R.string.staff_pickup_photo_retake);
         }
         this.deletePendingPhoto();
+        this.startPhotoCheckMock();
+    }
+
+    /** 身份证信息核验 Mock：固定 1 秒后置为已核验，不调用任何接口。 */
+    private void startPhotoCheckMock() {
+        this.cancelPhotoCheckMock();
+        this.pickupPhotoVerified = false;
+        if (this.pickupPhotoCard != null) {
+            this.pickupPhotoCard.setStrokeColor(
+                    ContextCompat.getColor(requireContext(), R.color.fish_card_stroke));
+        }
+        if (this.pickupPhotoVerifiedView != null) {
+            this.pickupPhotoVerifiedView.setVisibility(View.GONE);
+        }
+        if (this.pickupPhotoCheckLayer != null) {
+            this.pickupPhotoCheckLayer.setVisibility(View.VISIBLE);
+        }
+        if (this.pickupPhotoCheckProgress != null) {
+            this.pickupPhotoCheckProgress.setVisibility(View.VISIBLE);
+        }
+        if (this.pickupPhotoCheckText != null) {
+            this.pickupPhotoCheckText.setText(R.string.staff_pickup_photo_checking);
+        }
+        this.setVerifyEnabled(false);
+        this.pickupPhotoCheckRunnable = () -> {
+            this.pickupPhotoCheckRunnable = null;
+            if (!this.isAdded()) {
+                return;
+            }
+            this.pickupPhotoVerified = true;
+            if (this.pickupPhotoCheckLayer != null) {
+                this.pickupPhotoCheckLayer.setVisibility(View.GONE);
+            }
+            if (this.pickupPhotoVerifiedView != null) {
+                this.pickupPhotoVerifiedView.setVisibility(View.VISIBLE);
+            }
+            if (this.pickupPhotoCard != null) {
+                this.pickupPhotoCard.setStrokeColor(
+                        ContextCompat.getColor(requireContext(), R.color.fish_success));
+            }
+            this.setVerifyEnabled(true);
+        };
+        this.mainHandler.postDelayed(this.pickupPhotoCheckRunnable, PHOTO_CHECK_DELAY_MS);
+    }
+
+    private void cancelPhotoCheckMock() {
+        if (this.pickupPhotoCheckRunnable != null) {
+            this.mainHandler.removeCallbacks(this.pickupPhotoCheckRunnable);
+            this.pickupPhotoCheckRunnable = null;
+        }
+    }
+
+    private void setVerifyEnabled(boolean enabled) {
+        if (this.verifyDialog != null && this.verifyDialog.isShowing()) {
+            this.verifyDialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(enabled);
+        }
     }
 
     private void resetPickupPhoto() {
+        this.cancelPhotoCheckMock();
         this.pickupPhotoView = null;
         this.pickupPhotoEmptyView = null;
         this.pickupPhotoButton = null;
+        this.pickupPhotoCard = null;
+        this.pickupPhotoCheckLayer = null;
+        this.pickupPhotoCheckProgress = null;
+        this.pickupPhotoCheckText = null;
+        this.pickupPhotoVerifiedView = null;
+        this.pickupPhotoVerified = false;
+        this.verifyDialog = null;
         this.pickupPhotoBase64 = "";
         this.deletePendingPhoto();
     }
@@ -478,6 +593,54 @@ public class StaffPickupFragment extends Fragment {
         });
     }
 
+    private void loadReturnSign() {
+        if (!this.returnMode || this.isHidden() || !this.isSameAccount()) {
+            return;
+        }
+        this.api.listReturnSignWaybills(result -> {
+            if (!this.isAdded() || !this.isSameAccount() || !this.returnMode) {
+                return;
+            }
+            if (!result.isSuccess()) {
+                Toast.makeText(requireContext(),
+                        getString(R.string.staff_return_sign_load_failed,
+                                describe(result.getError())),
+                        Toast.LENGTH_SHORT).show();
+                this.renderEmpty();
+                return;
+            }
+            this.adapter.submit(result.getData());
+            this.renderEmpty();
+        });
+    }
+
+    private void confirmReturnSign(Waybill waybill) {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.staff_return_sign_title)
+                .setMessage(getString(R.string.staff_return_sign_message, waybill.getWaybillNo()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.staff_return_sign_confirm,
+                        (dialog, which) -> this.returnSign(waybill))
+                .show();
+    }
+
+    private void returnSign(Waybill waybill) {
+        this.api.returnSign(waybill.getWaybillId(), result -> {
+            if (!this.isAdded() || !this.isSameAccount()) {
+                return;
+            }
+            if (result.isSuccess()) {
+                Toast.makeText(requireContext(), R.string.staff_return_sign_success,
+                        Toast.LENGTH_SHORT).show();
+                this.loadReturnSign();
+                return;
+            }
+            Toast.makeText(requireContext(),
+                    getString(R.string.staff_return_sign_failed, describe(result.getError())),
+                    Toast.LENGTH_SHORT).show();
+        });
+    }
+
     private void startDelivery(Waybill waybill) {
         this.api.startDelivery(waybill.getWaybillId(), result -> {
             if (!this.isAdded() || !this.isSameAccount()) {
@@ -491,6 +654,58 @@ public class StaffPickupFragment extends Fragment {
             }
             Toast.makeText(requireContext(),
                     getString(R.string.staff_delivery_start_failed, describe(result.getError())),
+                    Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    /** 到付运单先展示收款码，确认支付后再走签收；寄付直接签收。 */
+    private void showPayOrSign(Waybill waybill) {
+        if (waybill.getPayMethod() != 2) {
+            this.showSignDialog(waybill);
+            return;
+        }
+        this.paymentApi.findByBiz(1, waybill.getWaybillId(), result -> {
+            if (!this.isAdded() || !this.isSameAccount()) {
+                return;
+            }
+            PaymentOrder pending = null;
+            if (result.isSuccess() && result.getData() != null) {
+                for (PaymentOrder order : result.getData()) {
+                    if (order.getStatus() == 1) {
+                        pending = order;
+                        break;
+                    }
+                }
+            }
+            if (pending == null || pending.getQrCode() == null || pending.getQrCode().isBlank()) {
+                Toast.makeText(requireContext(), R.string.staff_collect_unavailable,
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            PaymentOrder order = pending;
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.staff_collect_title)
+                    .setMessage(getString(R.string.staff_collect_message, order.getQrCode()))
+                    .setPositiveButton(R.string.staff_collect_paid,
+                            (dialog, which) -> this.syncCollect(order, waybill))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        });
+    }
+
+    private void syncCollect(PaymentOrder order, Waybill waybill) {
+        this.paymentApi.sync(order.getPaymentId(), result -> {
+            if (!this.isAdded() || !this.isSameAccount()) {
+                return;
+            }
+            if (result.isSuccess() && result.getData() != null
+                    && result.getData().getStatus() == 2) {
+                Toast.makeText(requireContext(), R.string.staff_collect_success,
+                        Toast.LENGTH_SHORT).show();
+                this.showSignDialog(waybill);
+                return;
+            }
+            Toast.makeText(requireContext(), R.string.staff_collect_pending,
                     Toast.LENGTH_SHORT).show();
         });
     }
