@@ -89,21 +89,29 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
             holder.itemView.setOnClickListener(v -> this.listener.onAddClick());
             return;
         }
-        AccountStore.Account account = this.accounts.get(position);
-        AccountHolder accountHolder = (AccountHolder) holder;
-        accountHolder.avatar.setText(AccountFormat.avatarLabel(account.getPhone()));
+        bindAccountRow(holder.itemView, this.accounts.get(position), this.activeId, this.listener);
+    }
+
+    /** 绑定一行账号；登录页与账号中心共用，避免两套展示逻辑。 */
+    public static void bindAccountRow(View row, AccountStore.Account account, String activeId,
+                                      Listener listener) {
+        TextView avatar = row.findViewById(R.id.tv_account_avatar);
+        TextView nickname = row.findViewById(R.id.tv_account_nickname);
+        TextView phone = row.findViewById(R.id.tv_account_phone);
+        TextView status = row.findViewById(R.id.tv_account_status);
+        ImageView check = row.findViewById(R.id.iv_account_check);
+
+        avatar.setText(AccountFormat.avatarLabel(account.getPhone()));
         int color = AVATAR_COLORS[(account.getAccountId().hashCode() & 0x7fffffff)
                 % AVATAR_COLORS.length];
-        accountHolder.avatar.setBackgroundTintList(ColorStateList.valueOf(color));
-        accountHolder.nickname.setText(nicknameWithOccupation(
-                accountHolder.nickname.getContext(), account));
-        accountHolder.phone.setText(account.getPhone() == null ? "" : account.getPhone());
-        accountHolder.status.setText(statusText(account));
-        accountHolder.status.setVisibility(account.isExpired() ? View.VISIBLE : View.GONE);
-        accountHolder.check.setVisibility(account.getAccountId().equals(this.activeId)
-                ? View.VISIBLE : View.GONE);
-        holder.itemView.setAlpha(account.isExpired() ? 0.55f : 1f);
-        holder.itemView.setOnClickListener(v -> this.listener.onAccountClick(account));
+        avatar.setBackgroundTintList(ColorStateList.valueOf(color));
+        nickname.setText(nicknameWithOccupation(nickname.getContext(), account));
+        phone.setText(account.getPhone() == null ? "" : account.getPhone());
+        status.setText(statusText(account));
+        status.setVisibility(account.isExpired() ? View.VISIBLE : View.GONE);
+        check.setVisibility(account.getAccountId().equals(activeId) ? View.VISIBLE : View.GONE);
+        row.setAlpha(account.isExpired() ? 0.55f : 1f);
+        row.setOnClickListener(v -> listener.onAccountClick(account));
     }
 
     /** 昵称后追加淡灰色小号职业标签；昵称缺失时用「飞鱼用户 + 手机尾号」。 */
@@ -136,19 +144,8 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
     }
 
     private static final class AccountHolder extends RecyclerView.ViewHolder {
-        private final TextView avatar;
-        private final TextView nickname;
-        private final TextView phone;
-        private final TextView status;
-        private final ImageView check;
-
         private AccountHolder(@NonNull View itemView) {
             super(itemView);
-            this.avatar = itemView.findViewById(R.id.tv_account_avatar);
-            this.nickname = itemView.findViewById(R.id.tv_account_nickname);
-            this.phone = itemView.findViewById(R.id.tv_account_phone);
-            this.status = itemView.findViewById(R.id.tv_account_status);
-            this.check = itemView.findViewById(R.id.iv_account_check);
         }
     }
 

@@ -39,10 +39,10 @@ public final class AccountSessionManager {
         StaffRoleSync.refresh(context, login.getAccountId(), login.getAccessToken());
     }
 
-    /** 添加账号成功：只入账号列表，不切换当前会话。 */
+    /** 添加账号成功：入账号列表并直接切换为当前账号。 */
     public static void applyAddAccount(Context context, LoginResult login, String loginPhone) {
         AccountStore.setLoginPhone(login.getAccountId(), loginPhone);
-        StaffRoleSync.refresh(context, login.getAccountId(), login.getAccessToken());
+        activate(context, login.getAccountId());
     }
 
     /**

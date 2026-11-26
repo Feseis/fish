@@ -2,7 +2,9 @@ package com.feseis.fish.ui.account;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -13,8 +15,6 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.R;
 import com.feseis.fish.account.AccountFormat;
@@ -41,7 +41,6 @@ import java.util.List;
  */
 public class AccountCenterActivity extends AppCompatActivity implements AccountAdapter.Listener {
 
-    private AccountAdapter adapter;
     private CircularProgressIndicator progress;
     private TextView avatarView;
     private TextView nameView;
@@ -49,6 +48,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
     private TextView accountsTitle;
     private TextView serviceView;
     private View logoutButton;
+    private LinearLayout accountsContainer;
     private boolean switching;
     private final AccountNicknameLoader nicknameLoader = new AccountNicknameLoader();
 
@@ -80,11 +80,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
                 this.startActivity(new Intent(this, ConnectServiceActivity.class)));
         this.logoutButton.setOnClickListener(v -> this.confirmLogout());
 
-        RecyclerView recyclerView = this.findViewById(R.id.rv_account_center_accounts);
-        recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        this.adapter = new AccountAdapter(this);
-        this.adapter.setShowAdd(true);
-        recyclerView.setAdapter(this.adapter);
+        this.accountsContainer = this.findViewById(R.id.ll_account_center_accounts);
     }
 
     @Override
@@ -102,7 +98,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
         }
         List<AccountStore.Account> accounts = AccountStore.list();
         this.renderCurrent(session);
-        this.adapter.submit(accounts, session.getAccountId());
+        this.renderAccounts(accounts, session.getAccountId());
         this.accountsTitle.setText(this.getString(
                 R.string.account_center_accounts_title, accounts.size()));
         String endpoint = AuthEndpoint.get(this);
@@ -117,8 +113,27 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
                 return;
             }
             this.renderCurrent(now);
-            this.adapter.submit(AccountStore.list(), now.getAccountId());
+            this.renderAccounts(AccountStore.list(), now.getAccountId());
         });
+    }
+
+    /** 账号列表与末尾「添加账号」行同属一张卡片，避免再起一张表单。 */
+    private void renderAccounts(List<AccountStore.Account> accounts, String activeId) {
+        if (this.accountsContainer == null) {
+            return;
+        }
+        LayoutInflater inflater = LayoutInflater.from(this);
+        this.accountsContainer.removeAllViews();
+        for (AccountStore.Account account : accounts) {
+            View row = inflater.inflate(R.layout.item_account_switch,
+                    this.accountsContainer, false);
+            AccountAdapter.bindAccountRow(row, account, activeId, this);
+            this.accountsContainer.addView(row);
+        }
+        View addRow = inflater.inflate(R.layout.item_account_add,
+                this.accountsContainer, false);
+        addRow.setOnClickListener(v -> this.onAddClick());
+        this.accountsContainer.addView(addRow);
     }
 
     private void renderCurrent(LoginResult session) {
