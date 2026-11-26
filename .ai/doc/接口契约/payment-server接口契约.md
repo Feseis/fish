@@ -1,7 +1,7 @@
 # 支付服务接口契约
 
 用途：物流服务与客户端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-11-13
+更新日期：2026-11-26
 
 ## 1 服务信息
 
@@ -27,6 +27,9 @@
 | `/payment/alipay/notify` | POST | 已实现 | 支付宝异步通知，验签后返回纯文本 `success` |
 | `/payment/orders/{id}/close` | POST | 已实现 | 关闭未支付单 |
 | `/payment/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `payment_outbox`，忽略 `next_retry_at`，`limit` 固定 50 |
+| `/payment/internal/outbox/{id}/retry` | POST | 已实现 | 内部接口：已放弃事件人工重投 |
+| `/payment/arrears?phone=` | GET | 已实现 | 退回运费欠费列表，按寄件手机号查询，内部接口不鉴权 |
+| `/payment/arrears/{paymentId}/settle` | POST | 已实现 | 欠费结清：`4→1`，有效期顺延 48 小时 |
 
 `payment_outbox.event_type` 新增 `3支付成功`：模拟支付或支付宝入账成功后写入，由 dispatch 投递到 `POST /logistics/internal/waybills/paid`，把运单 `pay_status` 回写为 1。`mock-pay` 成功返回前会同步尝试投递一次，失败留待重试。
 
@@ -114,7 +117,9 @@
 
 寄付运单（`payMethod=1`）由 logistics 在下单事务内同步调 `POST /payment/internal/orders`，`payChannel` 取订单入参，未传默认 1。调用失败整笔下单回滚，返回 502 `PAYMENT_UNAVAILABLE`。
 
-到付运单（`payMethod=2`）下单时不建支付单，等运单进入 `4派送中` 再建，属 5-3 范围。
+到付运单（`payMethod=2`）下单时不建支付单，等运单进入 `4派送中` 时由 logistics 建 `bizType=1, payMethod=2, payChannel=2`，48 小时有效，见 §9.1。
+
+退回到达寄件网点并签收后，由 logistics 按原运费建 `bizType=5` 欠费单，见 §9.2。
 
 反向通知：支付成功后 payment 在本地事务内写 `payment_outbox(event_type=3)`，由 dispatch 投递 `POST /logistics/internal/waybills/paid`，回写运单 `pay_status=1`。`mock-pay` 返回前同步尝试投递一次；失败由 `PaymentOutboxJob` 每 60 秒按 `next_retry_at` 重试，也可调用 `/payment/internal/outbox/dispatch` 立即补投。目标地址由 `payment.logistics.base-url` 配置。
 
@@ -142,4 +147,27 @@
 {"closedCount":1,"refundCreatedCount":1,"skippedCount":0}
 ```
 
-支付宝渠道本轮只建 `status=1` 待退款单，不调渠道退款接口；模拟渠道写 `channel_refund_no=MOCK-R-{refundNo}`。
+支付宝渠道调 `alipay.trade.refund`，成功后写 `channel_refund_no=ALIPAY-R-{refundNo}` 并写 `payment_outbox(event_type=2)`；失败保持 `status=1`，由 `RefundRetryJob` 每 5 分钟重试（渠道按 `out_request_no` 幂等）。模拟渠道写 `channel_refund_no=MOCK-R-{refundNo}`。
+
+## 9 到付与欠费
+
+内部接口均不鉴权，仅限局域网演示。
+
+### 9.1 到付
+
+- 运单进入 `4派送中` 后建 `bizType=1, payMethod=2, payChannel=2`，48 小时有效，`pay_token` 匿名。
+- 首次催付在 8 小时后，之后每 8 小时一次，共 6 次，写 `payment_reminder(remind_type=1)`。
+- 第 6 次后置 `status=6 已超时待介入`，写 `payment_outbox(event_type=1)` 报备。
+- 催付目前只落提醒记录与日志，短信通道未接入。
+
+### 9.2 退回运费欠费
+
+- 退回签收后建 `bizType=5`，`bizId=waybill_return_id`，金额为原运费，48 小时后关闭。
+- 关闭后第 1/3/7 天催收，写 `payment_reminder(remind_type=2, remind_no=1..3)`。
+- 查询：`GET /payment/arrears?phone=` 返回 `status=4` 的退回运费单。
+- 结清：`POST /payment/arrears/{paymentId}/settle`，`4→1`，有效期顺延 48 小时，不新建单。
+- logistics 下单前按寄件手机号查询欠费，有则 409 `PAYMENT_REQUIRED`；查询失败 fail-open。
+
+### 9.3 事件投递
+
+`payment_outbox` 现在投递 `event_type=1 到付超时报备`、`2 退款完成`、`3 支付成功`。投递使用 MySQL 命名锁 `payment_outbox_dispatch` 做多实例互斥；`status=4已放弃` 事件通过 `/payment/internal/outbox/{id}/retry` 人工重投。
