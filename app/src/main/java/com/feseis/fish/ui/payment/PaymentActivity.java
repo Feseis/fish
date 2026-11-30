@@ -4,8 +4,10 @@ import com.feseis.fish.R;
 
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -21,15 +23,17 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.payment.api.PaymentApi;
 import com.feseis.fish.payment.api.PaymentApiProvider;
 import com.feseis.fish.payment.model.PaymentOrder;
+import com.feseis.fish.payment.support.QrCodeBitmap;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+import com.google.android.material.radiobutton.MaterialRadioButton;
 
 import java.util.List;
 import java.util.Locale;
 
 /**
- * 收银台：展示应付金额，选择支付方式并完成模拟支付。
- * 沙箱支付本轮占位；支付成功后静默返回，结果留给订单页展示。
+ * 收银台：模拟渠道立即到账；支付宝沙箱展示二维码，支付后主动查单入账。
+ * 渠道由下单时决定，本页只做展示与分流，不提供切换。
  */
 public class PaymentActivity extends AppCompatActivity {
 
@@ -40,6 +44,9 @@ public class PaymentActivity extends AppCompatActivity {
 
     private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int PAY_STATUS_PENDING = 1;
+    private static final int CHANNEL_MOCK = 1;
+    private static final int CHANNEL_ALIPAY = 2;
+    private static final int QR_SIZE_DP = 220;
 
     private PaymentApi api;
     private String waybillId;
@@ -52,6 +59,10 @@ public class PaymentActivity extends AppCompatActivity {
     private TextView amountView;
     private MaterialButton payButton;
     private CircularProgressIndicator progress;
+    private MaterialRadioButton mockRadio;
+    private MaterialRadioButton alipayRadio;
+    private View qrCard;
+    private ImageView qrImage;
 
     public static Intent newIntent(Context context, String waybillId, String waybillNo,
                                    double amount) {
@@ -96,9 +107,14 @@ public class PaymentActivity extends AppCompatActivity {
         this.amountView = this.findViewById(R.id.tv_payment_amount);
         this.payButton = this.findViewById(R.id.btn_payment_pay);
         this.progress = this.findViewById(R.id.progress_payment);
+        this.mockRadio = this.findViewById(R.id.rb_payment_mock);
+        this.alipayRadio = this.findViewById(R.id.rb_payment_alipay);
+        this.qrCard = this.findViewById(R.id.card_payment_qr);
+        this.qrImage = this.findViewById(R.id.iv_payment_qr);
 
         this.findViewById(R.id.tv_payment_back).setOnClickListener(v -> this.finish());
-        this.findViewById(R.id.row_payment_alipay).setOnClickListener(v -> this.showAlipay());
+        this.findViewById(R.id.row_payment_mock).setOnClickListener(v -> this.hintFixedChannel());
+        this.findViewById(R.id.row_payment_alipay).setOnClickListener(v -> this.hintFixedChannel());
         this.payButton.setOnClickListener(v -> this.pay());
 
         this.renderAmount();
@@ -112,26 +128,8 @@ public class PaymentActivity extends AppCompatActivity {
         this.loadPayment();
     }
 
-    private void showAlipay() {
-        PaymentOrder order = this.pendingOrder;
-        if (order == null) {
-            Toast.makeText(this, R.string.payment_error_order_missing,
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String qr = order.getQrCode();
-        if (qr == null || qr.isBlank()) {
-            Toast.makeText(this, R.string.payment_alipay_unavailable,
-                    Toast.LENGTH_SHORT).show();
-            return;
-        }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.payment_alipay_title)
-                .setMessage(this.getString(R.string.payment_alipay_message, qr))
-                .setPositiveButton(R.string.payment_alipay_check,
-                        (dialog, which) -> this.syncAlipay())
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    private void hintFixedChannel() {
+        Toast.makeText(this, R.string.payment_channel_fixed, Toast.LENGTH_SHORT).show();
     }
 
     private void syncAlipay() {
@@ -139,6 +137,7 @@ public class PaymentActivity extends AppCompatActivity {
         if (order == null) {
             return;
         }
+        this.setBusy(true, R.string.payment_paying);
         this.api.sync(order.getPaymentId(), result -> {
             if (this.isFinishing()) {
                 return;
@@ -149,6 +148,7 @@ public class PaymentActivity extends AppCompatActivity {
                 this.finish();
                 return;
             }
+            this.setBusy(false, R.string.payment_pay_now);
             Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
         });
     }
@@ -197,10 +197,38 @@ public class PaymentActivity extends AppCompatActivity {
         this.amount = order.getAmount();
         this.renderAmount();
         this.setBusy(false, R.string.payment_pay_now);
+        this.renderChannel(order);
+    }
+
+    /** 支付宝单展示二维码；二维码为空说明支付单已失效。 */
+    private void renderChannel(PaymentOrder order) {
+        boolean alipay = order.getPayChannel() == CHANNEL_ALIPAY;
+        this.mockRadio.setChecked(!alipay);
+        this.alipayRadio.setChecked(alipay);
+        if (!alipay) {
+            this.qrCard.setVisibility(View.GONE);
+            this.qrImage.setImageDrawable(null);
+            return;
+        }
+        int size = Math.round(QR_SIZE_DP * this.getResources().getDisplayMetrics().density);
+        Bitmap bitmap = QrCodeBitmap.of(order.getQrCode(), size);
+        if (bitmap == null) {
+            this.qrCard.setVisibility(View.GONE);
+            this.qrImage.setImageDrawable(null);
+            this.payButton.setEnabled(false);
+            Toast.makeText(this, R.string.payment_qr_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        this.qrImage.setImageBitmap(bitmap);
+        this.qrCard.setVisibility(View.VISIBLE);
     }
 
     private void pay() {
         if (this.pendingOrder == null || this.busy) {
+            return;
+        }
+        if (this.pendingOrder.getPayChannel() == CHANNEL_ALIPAY) {
+            this.syncAlipay();
             return;
         }
         this.setBusy(true, R.string.payment_paying);
@@ -230,7 +258,7 @@ public class PaymentActivity extends AppCompatActivity {
     private void renderAmount() {
         String text = money(this.amount);
         this.amountView.setText(text);
-        this.payButton.setText(this.getString(R.string.payment_pay_now, text));
+        this.setPayLabel();
     }
 
     private void setBusy(boolean busy, int busyTextRes) {
@@ -239,9 +267,17 @@ public class PaymentActivity extends AppCompatActivity {
         if (busy) {
             this.payButton.setText(busyTextRes);
         } else {
-            this.payButton.setText(this.getString(R.string.payment_pay_now, money(this.amount)));
+            this.setPayLabel();
         }
         this.progress.setVisibility(busy ? View.VISIBLE : View.GONE);
+    }
+
+    private void setPayLabel() {
+        if (this.pendingOrder != null && this.pendingOrder.getPayChannel() == CHANNEL_ALIPAY) {
+            this.payButton.setText(R.string.payment_alipay_check);
+        } else {
+            this.payButton.setText(this.getString(R.string.payment_pay_now, money(this.amount)));
+        }
     }
 
     private String describe(AuthError error) {

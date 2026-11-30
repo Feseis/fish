@@ -52,6 +52,7 @@ public class OrderCreateActivity extends AppCompatActivity {
 
     private static final int PAY_METHOD_PREPAID = 1;
     private static final int PAY_CHANNEL_MOCK = 1;
+    private static final int PAY_CHANNEL_ALIPAY = 2;
 
     private LogisticsApi api;
     private UserAddress sender;
@@ -72,6 +73,9 @@ public class OrderCreateActivity extends AppCompatActivity {
     private TextView totalView;
     private MaterialButton quoteButton;
     private CircularProgressIndicator progress;
+    private TextView channelMockState;
+    private TextView channelAlipayState;
+    private int selectedPayChannel = PAY_CHANNEL_MOCK;
 
     private PriceQuote lastQuote;
     private BigDecimal lastWeight;
@@ -151,8 +155,24 @@ public class OrderCreateActivity extends AppCompatActivity {
         this.findViewById(R.id.row_order_pay_collect).setOnClickListener(v ->
                 Toast.makeText(this, R.string.order_create_pay_collect_unavailable,
                         Toast.LENGTH_SHORT).show());
+        this.channelMockState = this.findViewById(R.id.tv_order_channel_mock_state);
+        this.channelAlipayState = this.findViewById(R.id.tv_order_channel_alipay_state);
+        this.findViewById(R.id.row_order_channel_mock).setOnClickListener(
+                v -> this.selectPayChannel(PAY_CHANNEL_MOCK));
+        this.findViewById(R.id.row_order_channel_alipay).setOnClickListener(
+                v -> this.selectPayChannel(PAY_CHANNEL_ALIPAY));
         this.resetQuoteOnEdit(this.weightInput);
         this.resetQuoteOnEdit(this.declaredInput);
+        this.selectPayChannel(PAY_CHANNEL_MOCK);
+    }
+
+    private void selectPayChannel(int channel) {
+        this.selectedPayChannel = channel;
+        boolean alipay = channel == PAY_CHANNEL_ALIPAY;
+        this.channelMockState.setText(alipay
+                ? "" : this.getString(R.string.order_create_pay_selected));
+        this.channelAlipayState.setText(alipay
+                ? this.getString(R.string.order_create_pay_selected) : "");
     }
 
     private void renderSummary() {
@@ -266,7 +286,7 @@ public class OrderCreateActivity extends AppCompatActivity {
 
         WaybillDraft draft = new WaybillDraft(this.sender, this.receiver, itemName,
                 this.selectedCategoryId, this.lastWeight.doubleValue(),
-                this.lastDeclared.doubleValue(), PAY_METHOD_PREPAID, PAY_CHANNEL_MOCK,
+                this.lastDeclared.doubleValue(), PAY_METHOD_PREPAID, this.selectedPayChannel,
                 text(this.remarkInput));
 
         this.setBusyWithText(R.string.order_create_submitting);

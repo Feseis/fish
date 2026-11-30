@@ -159,6 +159,9 @@
     <string name="order_create_pay_collect">到付</string>
     <string name="order_create_pay_selected">已选</string>
     <string name="order_create_pay_collect_unavailable">暂未开放</string>
+    <string name="order_create_pay_channel">支付渠道</string>
+    <string name="order_create_pay_channel_mock">模拟支付（演示）</string>
+    <string name="order_create_pay_channel_alipay">支付宝沙箱</string>
     <string name="order_create_submit">确认下单</string>
     <string name="order_create_submitting">提交中…</string>
     <string name="order_create_error_item_name">请填写物品名称</string>
@@ -170,12 +173,13 @@
     <string name="payment_method_mock">模拟支付</string>
     <string name="payment_method_mock_desc">演示用，立即到账</string>
     <string name="payment_method_alipay">沙箱支付</string>
-    <string name="payment_method_alipay_desc">暂未开放</string>
-    <string name="payment_alipay_unavailable">沙箱支付暂未开放</string>
-    <string name="payment_alipay_title">支付宝扫码支付</string>
-    <string name="payment_alipay_message">请用支付宝扫描以下内容完成支付：\n%1$s\n\n支付后点「我已完成支付」。</string>
+    <string name="payment_method_alipay_desc">支付宝沙箱</string>
     <string name="payment_alipay_check">我已完成支付</string>
     <string name="payment_alipay_success">支付成功</string>
+    <string name="payment_qr_hint">请用支付宝扫码支付</string>
+    <string name="payment_qr_tip">支付完成后点下方「我已完成支付」</string>
+    <string name="payment_qr_unavailable">支付单已失效，请重新下单</string>
+    <string name="payment_channel_fixed">支付渠道由下单时选择</string>
     <string name="payment_pay_now">立即支付 %1$s</string>
     <string name="payment_paying">支付中…</string>
     <string name="payment_loading">正在读取支付单…</string>

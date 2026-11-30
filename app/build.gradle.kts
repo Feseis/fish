@@ -64,6 +64,8 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.google.android.material:material:1.10.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    // 仅用编码把支付宝 qr_code 渲染成图片，不引入相机与扫描
+    implementation("com.google.zxing:core:3.5.3")
     // 3dmap 包已内置定位 SDK，单独再加 com.amap.api:location 会产生重复类
     implementation("com.amap.api:3dmap:10.0.600")
 
