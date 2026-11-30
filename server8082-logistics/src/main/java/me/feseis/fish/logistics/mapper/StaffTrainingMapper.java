@@ -19,6 +19,12 @@ public interface StaffTrainingMapper {
             + "#{voucherCode}, #{voucherExpireAt}, #{issuedByStaffId}, #{issuedByStaffName})")
     void insert(StaffTrainingRow row);
 
+    /** 姓名变更同步：按账号更新全部培训记录中的学员姓名。 */
+    @Update("UPDATE staff_training SET trainee_name = #{traineeName} "
+            + "WHERE trainee_auth_account_id = #{accountId}")
+    int updateTraineeNameByAccountId(@Param("accountId") String accountId,
+                                     @Param("traineeName") String traineeName);
+
     /** 同一账号同一岗位唯一，用于发证前查重。 */
     @Select("SELECT * FROM staff_training WHERE trainee_auth_account_id = #{accountId} "
             + "AND staff_role = #{staffRole}")

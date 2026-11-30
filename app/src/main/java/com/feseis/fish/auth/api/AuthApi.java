@@ -39,5 +39,8 @@ public interface AuthApi {
     /** 全量保存资料；空字段表示清空。 */
     void updateProfile(ProfileDraft draft, ApiCallback<UserProfile> callback);
 
+    /** 上传头像，成功返回更新后的资料。 */
+    void uploadAvatar(java.io.File file, ApiCallback<UserProfile> callback);
+
     void checkHealth(ApiCallback<HealthResult> callback);
 }

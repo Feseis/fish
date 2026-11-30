@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -14,9 +15,11 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
 import com.feseis.fish.account.AccountFormat;
+import com.feseis.fish.auth.api.AuthApiProvider;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.auth.support.AvatarLoader;
 import com.feseis.fish.ui.account.AccountCenterActivity;
 import com.feseis.fish.ui.address.AddressBookActivity;
 import com.feseis.fish.ui.auth.LoginGate;
@@ -39,9 +42,11 @@ public class ProfileFragment extends Fragment {
 
         TextView nameView = view.findViewById(R.id.tv_profile_name);
         TextView phoneView = view.findViewById(R.id.tv_profile_phone);
+        ImageView avatarImage = view.findViewById(R.id.iv_profile_avatar);
         View userBlock = view.findViewById(R.id.layout_profile_user);
         LoginResult session = SessionStore.get().getSession();
         if (session == null) {
+            AvatarLoader.clear(avatarImage);
             nameView.setText(R.string.profile_guest);
             phoneView.setText(R.string.profile_guest_hint);
             userBlock.setOnClickListener(v -> LoginGate.start(this));
@@ -54,6 +59,20 @@ public class ProfileFragment extends Fragment {
             userBlock.setClickable(true);
             userBlock.setOnClickListener(v -> this.startActivity(
                     new Intent(requireContext(), AccountCenterActivity.class)));
+            AuthApiProvider.get().getProfile(result -> {
+                if (!this.isAdded() || this.getView() == null
+                        || !result.isSuccess() || result.getData() == null) {
+                    return;
+                }
+                String avatarUrl = result.getData().getAvatarUrl();
+                if (avatarUrl == null || avatarUrl.isEmpty()) {
+                    avatarImage.setVisibility(View.GONE);
+                    AvatarLoader.clear(avatarImage);
+                    return;
+                }
+                avatarImage.setVisibility(View.VISIBLE);
+                AvatarLoader.load(this.requireContext(), avatarImage, avatarUrl);
+            });
         }
 
         view.findViewById(R.id.entry_my_orders).setOnClickListener(v ->

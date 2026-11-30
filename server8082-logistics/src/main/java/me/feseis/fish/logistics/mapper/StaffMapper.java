@@ -25,6 +25,11 @@ public interface StaffMapper {
             + "FROM logistics_staff WHERE auth_account_id = #{accountId}")
     Optional<StaffRow> findByAccountId(@Param("accountId") String accountId);
 
+    /** 姓名变更同步：按账号更新速运员工姓名，无记录返回 0。 */
+    @Update("UPDATE logistics_staff SET staff_name = #{staffName} WHERE auth_account_id = #{accountId}")
+    int updateNameByAccountId(@Param("accountId") String accountId,
+                              @Param("staffName") String staffName);
+
     @Insert("INSERT INTO logistics_staff (logistics_staff_id, auth_account_id, staff_no, staff_name, "
             + "staff_phone, staff_role, logistics_site_id, current_site_id, enabled, hired_at) VALUES ("
             + "#{logisticsStaffId}, #{authAccountId}, #{staffNo}, #{staffName}, "

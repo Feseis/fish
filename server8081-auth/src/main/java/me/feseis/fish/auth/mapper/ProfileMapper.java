@@ -7,6 +7,7 @@ import me.feseis.fish.auth.mapper.model.ProfileRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 public interface ProfileMapper {
 
@@ -33,4 +34,9 @@ public interface ProfileMapper {
                @Param("gender") Integer gender,
                @Param("birthday") LocalDate birthday,
                @Param("email") String email);
+
+    @Update("UPDATE auth_user_profile SET avatar_url = #{avatarUrl} "
+            + "WHERE auth_account_id = #{accountId}")
+    int updateAvatar(@Param("accountId") String accountId,
+                     @Param("avatarUrl") String avatarUrl);
 }

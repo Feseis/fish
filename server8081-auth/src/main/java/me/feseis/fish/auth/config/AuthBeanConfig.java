@@ -27,4 +27,16 @@ public class AuthBeanConfig {
                 .requestFactory(factory)
                 .build();
     }
+
+    /** 物流内部接口客户端：仅姓名变更同步，失败交由 Outbox 重试。 */
+    @Bean
+    public RestClient logisticsRestClient(AuthProperties props) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(2000);
+        factory.setReadTimeout(3000);
+        return RestClient.builder()
+                .baseUrl(props.logistics().baseUrl())
+                .requestFactory(factory)
+                .build();
+    }
 }

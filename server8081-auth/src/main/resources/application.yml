@@ -21,6 +21,10 @@ spring:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
+  servlet:
+    multipart:
+      max-file-size: 3MB
+      max-request-size: 3MB
 
 mybatis:
   configuration:
@@ -35,7 +39,15 @@ auth:
   schedule:
     initial-delay-ms: 30000
     session-expire-delay-ms: 60000
+    outbox-delay-ms: 60000
   sms:
     base-url: ${SMS_SERVICE_URL}
     code-ttl: 5m
     resend-interval: 60s
+  logistics:
+    # 姓名变更同步的目标地址
+    base-url: ${LOGISTICS_SERVICE_URL:http://localhost:8082}
+  avatar:
+    # 头像落盘目录；URL 只存 /auth/avatar/{文件名}
+    dir: ${AUTH_AVATAR_DIR:./a_run_env/uploads/avatar}
+    max-bytes: ${AUTH_AVATAR_MAX_BYTES:2097152}

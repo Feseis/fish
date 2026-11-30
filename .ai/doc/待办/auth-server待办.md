@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一待办入口之一）
 用途：认证服务未完成事项；接任务前读，完成即删。
-更新时间：2026-11-26
+更新时间：2026-11-30
 
 编号：`S-` 安全、`F-` 功能、`E-` 工程、`L-` 长期。
 
@@ -14,12 +14,7 @@
 
 ## B 功能缺口
 
-- [ ] `F-11` 头像上传：`auth_user_profile.avatar_url` 列已存在且只存 URL；
-      存储位置、大小限制、格式校验未定。
-
-- [ ] `F-12` 姓名变更同步：编辑 `real_name` 后写 `auth_outbox`（`event_type=1`），
-      由 logistics 消费更新 `logistics_staff.staff_name` 与 `staff_training.trainee_name`；
-      当前 `auth_outbox` 无生产者与消费者。
+无。
 
 ## C 工程与长期
 

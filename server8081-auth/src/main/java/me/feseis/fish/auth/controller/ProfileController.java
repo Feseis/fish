@@ -9,12 +9,16 @@ import me.feseis.fish.auth.service.SessionService;
 import me.feseis.fish.auth.vo.profile.ProfileRespVO;
 import me.feseis.fish.auth.vo.profile.ProfileUpdateReqVO;
 import me.feseis.fish.contract.AuthHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * 当前账号资料。账号由 access token 换取，不接受客户端传 accountId。
@@ -40,6 +44,14 @@ public class ProfileController {
             String authorization,
             @Valid @RequestBody ProfileUpdateReqVO req) {
         return profileService.update(accountId(authorization), req);
+    }
+
+    @PostMapping(value = "/avatar", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ProfileRespVO uploadAvatar(
+            @RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false)
+            String authorization,
+            @RequestPart("file") MultipartFile file) {
+        return profileService.uploadAvatar(accountId(authorization), file);
     }
 
     private String accountId(String authorization) {

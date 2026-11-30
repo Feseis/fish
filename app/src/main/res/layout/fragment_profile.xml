@@ -27,14 +27,28 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
-                <TextView
+                <FrameLayout
                     android:layout_width="56dp"
                     android:layout_height="56dp"
                     android:background="@drawable/bg_avatar"
-                    android:gravity="center"
-                    android:text="@string/profile_avatar"
-                    android:textColor="@color/white"
-                    android:textSize="12sp" />
+                    android:clipToOutline="true">
+
+                    <ImageView
+                        android:id="@+id/iv_profile_avatar"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/profile_avatar"
+                        android:scaleType="centerCrop"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:text="@string/profile_avatar"
+                        android:textColor="@color/white"
+                        android:textSize="12sp" />
+                </FrameLayout>
 
                 <LinearLayout
                     android:layout_width="0dp"

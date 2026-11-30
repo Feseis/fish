@@ -306,6 +306,10 @@
     <string name="waybill_trace_dot">●</string>
 
     <string name="profile_avatar">头像</string>
+    <string name="profile_avatar_uploading">正在上传头像…</string>
+    <string name="profile_avatar_upload_failed">头像上传失败：%1$s</string>
+    <string name="profile_avatar_upload_failed_generic">头像处理失败，请换一张图片</string>
+    <string name="profile_avatar_upload_success">头像已更新</string>
     <string name="profile_default_name">飞鱼用户</string>
     <string name="profile_phone_empty">未登录</string>
     <string name="profile_my_orders">我的订单</string>

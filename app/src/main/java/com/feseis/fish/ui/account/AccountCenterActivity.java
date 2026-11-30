@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -25,6 +26,7 @@ import com.feseis.fish.auth.config.AuthEndpoint;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.auth.support.AvatarLoader;
 import com.feseis.fish.ui.auth.AuthActivity;
 import com.feseis.fish.ui.auth.LoginGate;
 import com.feseis.fish.ui.main.HomeActivity;
@@ -43,6 +45,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
 
     private CircularProgressIndicator progress;
     private TextView avatarView;
+    private ImageView avatarImage;
     private TextView nameView;
     private TextView metaView;
     private TextView accountsTitle;
@@ -67,6 +70,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
 
         this.findViewById(R.id.tv_account_center_back).setOnClickListener(v -> this.finish());
         this.avatarView = this.findViewById(R.id.tv_account_center_avatar);
+        this.avatarImage = this.findViewById(R.id.iv_account_center_avatar);
         this.nameView = this.findViewById(R.id.tv_account_center_name);
         this.metaView = this.findViewById(R.id.tv_account_center_meta);
         this.accountsTitle = this.findViewById(R.id.tv_account_center_accounts_title);
@@ -98,6 +102,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
         }
         List<AccountStore.Account> accounts = AccountStore.list();
         this.renderCurrent(session);
+        this.loadAvatar();
         this.renderAccounts(accounts, session.getAccountId());
         this.accountsTitle.setText(this.getString(
                 R.string.account_center_accounts_title, accounts.size()));
@@ -114,6 +119,26 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
             }
             this.renderCurrent(now);
             this.renderAccounts(AccountStore.list(), now.getAccountId());
+        });
+    }
+
+    /** 当前账号头像；没有头像时保留手机号文字兜底。 */
+    private void loadAvatar() {
+        AuthApiProvider.get().getProfile(result -> {
+            if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            if (!result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            String avatarUrl = result.getData().getAvatarUrl();
+            if (avatarUrl == null || avatarUrl.isEmpty()) {
+                this.avatarImage.setVisibility(View.GONE);
+                AvatarLoader.clear(this.avatarImage);
+                return;
+            }
+            this.avatarImage.setVisibility(View.VISIBLE);
+            AvatarLoader.load(this, this.avatarImage, avatarUrl);
         });
     }
 

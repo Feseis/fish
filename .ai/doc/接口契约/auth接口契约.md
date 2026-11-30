@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-19
+更新时间：2026-11-30
 
 ## 1 身份与调用方式
 
@@ -37,6 +37,8 @@
 | `/auth/verify` | POST | 已实现 | 对外接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`；供 App 使用 |
 | `/auth/profile` | GET | 已实现 | 当前账号资料，`phone` 脱敏并返回本人 `fullPhone`；账号由 access token 换取 |
 | `/auth/profile` | PUT | 已实现 | 全量更新当前账号资料；空字段表示清空 |
+| `/auth/profile/avatar` | POST | 已实现 | 上传头像（multipart，字段 `file`），返回更新后的资料 |
+| `/auth/avatar/{文件名}` | GET | 已实现 | 头像静态资源，公开访问 |
 
 `/auth/internal/verify` 与 `/auth/verify` 入参相同，令牌放在 `Authorization: Bearer <accessToken>`，与 `/auth/logout` 一致；
 两者分开是为了让内部响应与对外响应各自演进。令牌无效或已登出返回 401 `TOKEN_EXPIRED`。该校验只读 Redis 与角色表，
@@ -105,7 +107,7 @@
 | `fullPhone` | 完整手机号，仅返回给账号本人；用于寄件地址绑定，不用于展示 |
 | `realName` | `auth_user_profile.real_name`，权威姓名；申请员工前必须补齐 |
 | `nickname` | App 展示用昵称，可为空 |
-| `avatarUrl` | 头像地址，当前无上传能力，只存 URL |
+| `avatarUrl` | 头像相对地址 `/auth/avatar/{文件名}`；未上传时为 `null`，App 用认证服务主机补齐 |
 | `gender` | 1男 2女；`null` 未填写 |
 | `birthday` | `yyyy-MM-dd`；`null` 未填写 |
 | `email` | 邮箱，只记录不验证 |
@@ -132,7 +134,19 @@
 | `birthday` | 否 | `yyyy-MM-dd`；`null`/缺省表示清空；不得晚于今天 |
 | `email` | 否 | ≤64，格式校验；空表示清空 |
 
-全量覆盖：缺省或空串按清空处理。手机号与头像不在入参。成功返回 200 与更新后的资料（结构同 GET）；参数不合法返回 400 `INVALID_PARAM`；未带令牌或失效返回 401 `TOKEN_EXPIRED`。真实姓名只写 auth，跨服务同步见待办 `F-12`。
+全量覆盖：缺省或空串按清空处理。手机号与头像不在入参。成功返回 200 与更新后的资料（结构同 GET）；参数不合法返回 400 `INVALID_PARAM`；未带令牌或失效返回 401 `TOKEN_EXPIRED`。
+
+真实姓名变化时在同一事务写 `auth_outbox(event_type=1)`，由定时任务投递到物流；清空姓名不发事件。
+
+### 2.4 头像上传
+
+`POST /auth/profile/avatar`，`multipart/form-data`，字段名 `file`，需 `Authorization: Bearer <accessToken>`。
+
+- 单文件不超过 `auth.avatar.max-bytes`（默认 2MB）。
+- 按文件头识别 JPG / PNG / WebP，其他格式返回 400 `INVALID_PARAM`，不信任客户端 Content-Type。
+- 文件落到 `auth.avatar.dir`，文件名由服务端生成；`avatar_url` 存相对地址 `/auth/avatar/{文件名}`。
+- 成功返回 200 与更新后的资料（结构同 GET）；重复上传会删除本服务上一次生成的文件。
+- `GET /auth/avatar/{文件名}` 为公开静态资源，缺失返回 404。
 
 ## 3 响应约定
 

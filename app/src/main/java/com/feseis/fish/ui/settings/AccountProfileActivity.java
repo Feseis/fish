@@ -2,13 +2,20 @@ package com.feseis.fish.ui.settings;
 
 import android.app.DatePickerDialog;
 import android.content.DialogInterface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Patterns;
 import android.view.View;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
@@ -21,6 +28,7 @@ import com.feseis.fish.auth.model.ProfileDraft;
 import com.feseis.fish.auth.model.UserProfile;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.auth.support.AvatarLoader;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.ui.auth.LoginGate;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -28,6 +36,9 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -50,6 +61,9 @@ public class AccountProfileActivity extends AppCompatActivity {
     private TextView actionView;
     private TextView cancelView;
     private TextView avatarView;
+    private ImageView avatarImage;
+    private ActivityResultLauncher<PickVisualMediaRequest> avatarPicker;
+    private boolean uploadingAvatar;
     private TextView phoneView;
     private TextView nicknameView;
     private TextView realNameView;
@@ -92,6 +106,7 @@ public class AccountProfileActivity extends AppCompatActivity {
         this.actionView = this.findViewById(R.id.tv_profile_action);
         this.cancelView = this.findViewById(R.id.tv_profile_cancel);
         this.avatarView = this.findViewById(R.id.tv_profile_avatar);
+        this.avatarImage = this.findViewById(R.id.iv_profile_avatar);
         this.phoneView = this.findViewById(R.id.tv_profile_phone);
         this.nicknameView = this.findViewById(R.id.tv_profile_nickname);
         this.realNameView = this.findViewById(R.id.tv_profile_real_name);
@@ -111,6 +126,14 @@ public class AccountProfileActivity extends AppCompatActivity {
         this.actionView.setOnClickListener(v -> this.onAction());
         this.cancelView.setOnClickListener(v -> this.cancelEdit());
         this.birthdayEditView.setOnClickListener(v -> this.pickBirthday());
+        this.findViewById(R.id.layout_profile_avatar).setOnClickListener(v -> this.pickAvatar());
+        this.avatarPicker = this.registerForActivityResult(
+                new ActivityResultContracts.PickVisualMedia(),
+                uri -> {
+                    if (uri != null) {
+                        this.uploadAvatar(uri);
+                    }
+                });
 
         if (!SessionStore.get().isLoggedIn()) {
             LoginGate.start(this);
@@ -147,7 +170,7 @@ public class AccountProfileActivity extends AppCompatActivity {
             AccountStore.updateNickname(
                     SessionStore.get().getSession().getAccountId(), data.getNickname());
         }
-        this.avatarView.setText(label(data.getPhone()));
+        this.renderAvatar(data.getAvatarUrl(), data.getPhone());
         this.phoneView.setText(this.value(data.getPhone()));
         this.nicknameView.setText(this.value(data.getNickname()));
         this.realNameView.setText(this.value(data.getRealName()));
@@ -375,7 +398,121 @@ public class AccountProfileActivity extends AppCompatActivity {
         return this.getString(R.string.profile_empty_value);
     }
 
-    /** 头像暂无上传能力，用手机号后两位作为占位文字。 */
+    private void renderAvatar(String avatarUrl, String phone) {
+        this.avatarView.setText(label(phone));
+        if (avatarUrl == null || avatarUrl.isEmpty()) {
+            this.avatarImage.setVisibility(View.GONE);
+            AvatarLoader.clear(this.avatarImage);
+            return;
+        }
+        this.avatarImage.setVisibility(View.VISIBLE);
+        AvatarLoader.load(this, this.avatarImage, avatarUrl);
+    }
+
+    private void pickAvatar() {
+        if (this.uploadingAvatar || this.profile == null) {
+            return;
+        }
+        this.avatarPicker.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
+    }
+
+    /** 选图后先在后台压缩成 512 方图，再走 multipart 上传。 */
+    private void uploadAvatar(Uri uri) {
+        this.uploadingAvatar = true;
+        Toast.makeText(this, R.string.profile_avatar_uploading, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            File file = compressAvatar(uri);
+            this.runOnUiThread(() -> {
+                if (this.isFinishing() || this.isDestroyed()) {
+                    this.uploadingAvatar = false;
+                    if (file != null) {
+                        file.delete();
+                    }
+                    return;
+                }
+                if (file == null) {
+                    this.uploadingAvatar = false;
+                    Snackbar.make(this.scrollView, R.string.profile_avatar_upload_failed_generic,
+                            Snackbar.LENGTH_LONG).show();
+                    return;
+                }
+                AuthApiProvider.get().uploadAvatar(file, result -> {
+                    file.delete();
+                    this.uploadingAvatar = false;
+                    if (this.isFinishing() || this.isDestroyed()) {
+                        return;
+                    }
+                    if (!result.isSuccess() || result.getData() == null) {
+                        String message = result.getError() == null
+                                || result.getError().getMessage() == null
+                                ? "" : result.getError().getMessage();
+                        Snackbar.make(this.scrollView,
+                                this.getString(R.string.profile_avatar_upload_failed, message),
+                                Snackbar.LENGTH_LONG).show();
+                        return;
+                    }
+                    Toast.makeText(this, R.string.profile_avatar_upload_success,
+                            Toast.LENGTH_SHORT).show();
+                    this.render(result.getData());
+                });
+            });
+        }).start();
+    }
+
+    private File compressAvatar(Uri uri) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (InputStream in = this.getContentResolver().openInputStream(uri)) {
+                if (in == null) {
+                    return null;
+                }
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                return null;
+            }
+            int sample = 1;
+            while (bounds.outWidth / (sample * 2) >= 512
+                    && bounds.outHeight / (sample * 2) >= 512) {
+                sample *= 2;
+            }
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            Bitmap bitmap;
+            try (InputStream in = this.getContentResolver().openInputStream(uri)) {
+                if (in == null) {
+                    return null;
+                }
+                bitmap = BitmapFactory.decodeStream(in, null, options);
+            }
+            if (bitmap == null) {
+                return null;
+            }
+            int size = Math.min(bitmap.getWidth(), bitmap.getHeight());
+            Bitmap square = Bitmap.createBitmap(bitmap,
+                    (bitmap.getWidth() - size) / 2, (bitmap.getHeight() - size) / 2, size, size);
+            Bitmap scaled = Bitmap.createScaledBitmap(square, 512, 512, true);
+            File target = new File(this.getCacheDir(), "avatar_upload.jpg");
+            try (FileOutputStream out = new FileOutputStream(target)) {
+                scaled.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            }
+            if (scaled != square) {
+                scaled.recycle();
+            }
+            if (square != bitmap) {
+                square.recycle();
+            }
+            bitmap.recycle();
+            return target;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 没有头像时用手机号后两位作为占位文字。 */
     private static String label(String phone) {
         if (phone == null || phone.isEmpty()) {
             return "鱼";

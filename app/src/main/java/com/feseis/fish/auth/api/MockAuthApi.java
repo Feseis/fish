@@ -196,6 +196,12 @@ public final class MockAuthApi implements AuthApi {
     }
 
     @Override
+    public void uploadAvatar(java.io.File file, ApiCallback<UserProfile> callback) {
+        this.reply(MockAuthApi.<UserProfile>failure(AuthError.INTERNAL,
+                "模拟实现不支持头像上传"), callback);
+    }
+
+    @Override
     public void checkHealth(ApiCallback<HealthResult> callback) {
         this.reply(ApiResult.success(new HealthResult(true, true)), callback);
     }

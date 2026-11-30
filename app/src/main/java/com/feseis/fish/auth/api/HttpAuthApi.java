@@ -24,6 +24,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -196,6 +198,41 @@ public final class HttpAuthApi implements AuthApi {
     }
 
     @Override
+    public void uploadAvatar(File file, ApiCallback<UserProfile> callback) {
+        String base = AuthEndpoint.get(this.context);
+        if (base.isEmpty()) {
+            this.mainHandler.post(() -> callback.onResult(ApiResult.<UserProfile>failure(
+                    new AuthError(AuthError.ENDPOINT_MISSING,
+                            AuthError.ENDPOINT_MISSING_MESSAGE))));
+            return;
+        }
+        this.executor.execute(() -> {
+            try {
+                String url = base + "/auth/profile/avatar";
+                Response response = this.executeMultipart(url, file);
+                if (response.status == 401 && TokenRefresher.refreshNow()) {
+                    response = this.executeMultipart(url, file);
+                }
+                if (response.status >= 200 && response.status < 300) {
+                    this.deliver(ApiResult.success(
+                            toUserProfile(parseJson(response.text))), callback);
+                } else {
+                    this.deliver(ApiResult.<UserProfile>failure(
+                            toError(response.status, response.text)), callback);
+                }
+            } catch (JSONException e) {
+                this.deliver(ApiResult.<UserProfile>failure(
+                        new AuthError(AuthError.INTERNAL, "响应解析失败")), callback);
+            } catch (Exception e) {
+                String reason = e.getMessage() == null
+                        ? e.getClass().getSimpleName() : e.getMessage();
+                this.deliver(ApiResult.<UserProfile>failure(
+                        new AuthError(AuthError.NETWORK, reason)), callback);
+            }
+        });
+    }
+
+    @Override
     public void checkHealth(ApiCallback<HealthResult> callback) {
         // 依赖未就绪时后端返回 503 但响应体仍是 HealthStatus，需要照常解析。
         this.call("GET", "/auth/health", null, false, true, json -> new HealthResult(
@@ -302,6 +339,53 @@ public final class HttpAuthApi implements AuthApi {
                 connection.disconnect();
             }
         }
+    }
+
+    /** 单文件 multipart 上传，字段名固定 file；连接在返回前关闭。 */
+    private Response executeMultipart(String url, File file) throws IOException {
+        String boundary = "----fish" + System.currentTimeMillis();
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod("POST");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("Content-Type",
+                    "multipart/form-data; boundary=" + boundary);
+            LoginResult session = SessionStore.get().getSession();
+            if (session != null && session.getAccessToken() != null) {
+                connection.setRequestProperty(AuthHeaders.AUTHORIZATION,
+                        AuthHeaders.BEARER_PREFIX + session.getAccessToken());
+            }
+            try (OutputStream out = connection.getOutputStream()) {
+                write(out, "--" + boundary + "\r\n");
+                write(out, "Content-Disposition: form-data; name=\"file\"; filename=\""
+                        + file.getName() + "\"\r\n");
+                write(out, "Content-Type: application/octet-stream\r\n\r\n");
+                try (InputStream in = new FileInputStream(file)) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = in.read(buffer)) != -1) {
+                        out.write(buffer, 0, read);
+                    }
+                }
+                write(out, "\r\n--" + boundary + "--\r\n");
+            }
+            int status = connection.getResponseCode();
+            String text = readAll(status >= 400
+                    ? connection.getErrorStream() : connection.getInputStream());
+            return new Response(status, text, connection.getHeaderFields());
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    private static void write(OutputStream out, String text) throws IOException {
+        out.write(text.getBytes(StandardCharsets.UTF_8));
     }
 
     /** 登录与注册成功时把 Set-Cookie 里的 refresh 令牌落盘，供冷启动恢复。 */

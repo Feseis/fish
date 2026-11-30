@@ -13,7 +13,8 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "auth")
-public record AuthProperties(@Valid Token token, @Valid Cookie cookie, @Valid Sms sms) {
+public record AuthProperties(@Valid Token token, @Valid Cookie cookie, @Valid Sms sms,
+                             @Valid Logistics logistics, @Valid Avatar avatar) {
 
     public record Token(
             @NotNull Duration accessTtl,
@@ -29,5 +30,12 @@ public record AuthProperties(@Valid Token token, @Valid Cookie cookie, @Valid Sm
             @NotNull Duration codeTtl,
             @NotNull Duration resendInterval
     ) {
+    }
+
+    public record Logistics(@NotBlank String baseUrl) {
+    }
+
+    /** 头像落盘目录与单文件上限（字节）。 */
+    public record Avatar(@NotBlank String dir, @NotNull Long maxBytes) {
     }
 }

@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-26
+更新时间：2026-11-30
 
 ## 1 身份与调用方式
 
@@ -56,6 +56,7 @@
 | `/logistics/internal/sites/{siteCode}/handovers` | POST | 已实现 | 内部接口：网点工作台批量建待发交接单 |
 | `/logistics/internal/demo/locations/reset` | POST | 已实现 | 内部接口：工作台演示工具，空闲司机/车辆位置复位，`dryRun=true` 仅预览 |
 | `/logistics/internal/staff-trainings` | POST | 已实现 | 内部接口：签发培训凭证，按账号 + 岗位唯一 |
+| `/logistics/internal/staff/name-changed` | POST | 已实现 | 内部接口：姓名变更同步员工与培训记录 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
 | `/logistics/staff/me` | GET | 已实现 | 当前账号在职员工信息；无记录返回 403 `STAFF_FORBIDDEN` |
 | `/logistics/staff/waybills/pickup` | GET | 已实现 | 本网点待揽收列表，`page`/`size` 分页；仅营业网点快递员 |
@@ -549,6 +550,19 @@ POST /logistics/handover/{id}/load
 - 交接单不属于当前司机返回 404 `HANDOVER_NOT_FOUND`。
 - 装车、发车、到达复用 §12 的 `load` / `depart` / `arrive`。
 - App 物流 tab：快递员（`staffRole=1` 且营业网点）进入揽收页，司机（`staffRole=3`）进入交接单页。
+
+### 14.4 姓名变更同步
+
+`POST /logistics/internal/staff/name-changed`，内部接口，当前不鉴权。
+
+```json
+{"accountId":"...","newName":"杨浚铠"}
+```
+
+- 按 `accountId` 更新 `logistics_staff.staff_name` 与全部 `staff_training.trainee_name`。
+- 查不到员工或培训记录也返回 200，保证 Outbox 重复投递幂等。
+- 不更新 `waybill_pickup_evidence.staff_name`、`issued_by_staff_name` 等历史快照。
+- 由 auth 的 `auth_outbox(event_type=1)` 定时投递，失败按 3 次退避后置为已放弃。
 
 ## 15 内部支付回写
 
