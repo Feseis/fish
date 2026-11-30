@@ -240,7 +240,7 @@
 | `exceptionStatus` | `0正常 1异常` | 独立异常标记，不影响 `status` |
 | `routeDirection` | `1正向 2退回` | 路由按收件还是寄件 adcode 规划 |
 
-详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 运输阶段`）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）与 `cancelPending`（`true` 表示取消已受理但尚未生效）。
+详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 待支付 > 运输阶段`；`status=1` 且 `pay_status=0` 时显示「待支付」）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）与 `cancelPending`（`true` 表示取消已受理但尚未生效）。
 
 `pickupCode`：6 位发货码，仅详情接口对归属人返回；收件人、列表与员工侧返回 `null`。未支付时为 `null`，支付成功后生成且不再变化。
 

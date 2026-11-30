@@ -296,7 +296,7 @@ public class WaybillService {
         }
     }
 
-    /** 显示名：异常 > 已取消/退回中/已退回 > 运输阶段。 */
+    /** 显示名：异常 > 已取消/退回中/已退回 > 待支付 > 运输阶段。 */
     static String displayStatusName(WaybillRow row) {
         if (Integer.valueOf(1).equals(row.getExceptionStatus())) {
             return "异常";
@@ -310,6 +310,10 @@ public class WaybillService {
         }
         if (Integer.valueOf(3).equals(bizStatus)) {
             return "已退回";
+        }
+        if (Integer.valueOf(1).equals(row.getStatus())
+                && Integer.valueOf(0).equals(row.getPayStatus())) {
+            return "待支付";
         }
         return statusName(row.getStatus());
     }
