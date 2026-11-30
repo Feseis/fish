@@ -47,7 +47,6 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private static final int STATUS_PICKED = 2;
     private static final int STATUS_IN_TRANSIT = 3;
     private static final int STATUS_INBOUND = 10;
-    private static final int PAY_STATUS_UNPAID = 0;
 
     private LogisticsApi api;
     private String waybillId;
@@ -312,9 +311,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
     }
 
     private boolean canPay() {
-        return this.waybill.isOwner()
-                && this.waybill.getStatus() == STATUS_PENDING_PICKUP
-                && this.waybill.getPayStatus() == PAY_STATUS_UNPAID;
+        return this.waybill.isOwner() && this.waybill.isPayable();
     }
 
     private boolean canCancel() {

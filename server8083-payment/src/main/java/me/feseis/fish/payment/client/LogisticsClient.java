@@ -15,6 +15,7 @@ import org.springframework.web.client.RestClient;
 public class LogisticsClient {
 
     private static final String MARK_PAID = "/logistics/internal/waybills/paid";
+    private static final String PAYMENT_TIMEOUT = "/logistics/internal/waybills/payment-timeout";
 
     private final RestClient logisticsRestClient;
 
@@ -22,6 +23,16 @@ public class LogisticsClient {
     public void markWaybillPaid(String waybillId) {
         this.logisticsRestClient.post()
                 .uri(MARK_PAID)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("waybillId", waybillId))
+                .retrieve()
+                .toBodilessEntity();
+    }
+
+    /** 支付单已超时关闭，通知物流取消未支付运单。重复投递由物流侧幂等处理。 */
+    public void notifyPaymentTimeout(String waybillId) {
+        this.logisticsRestClient.post()
+                .uri(PAYMENT_TIMEOUT)
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(Map.of("waybillId", waybillId))
                 .retrieve()

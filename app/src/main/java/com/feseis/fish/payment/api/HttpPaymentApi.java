@@ -151,7 +151,8 @@ public final class HttpPaymentApi implements PaymentApi {
                 json.optInt("payChannel", 1),
                 json.optInt("status", 0),
                 json.optString("expireAt", ""),
-                json.optString("qrCode", ""));
+                json.optString("qrCode", ""),
+                json.optBoolean("payable", false));
     }
 
     private static String encode(String value) {

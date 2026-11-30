@@ -26,15 +26,15 @@ public interface PaymentOutboxMapper {
                 @Param("paymentId") String paymentId,
                 @Param("refundId") String refundId);
 
-    /** 投递 1 到付超时报备、2 退款完成、3 支付成功。 */
+    /** 投递 1 到付超时报备、2 退款完成、3 支付成功、4 支付超时关闭。 */
     @Select("SELECT * FROM payment_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
-            + "AND event_type IN (1, 2, 3) ORDER BY payment_outbox_id LIMIT #{limit}")
+            + "AND event_type IN (1, 2, 3, 4) ORDER BY payment_outbox_id LIMIT #{limit}")
     List<PaymentOutboxRow> findPending(@Param("targetService") Integer targetService,
                                        @Param("limit") int limit);
 
     /** 定时任务：只捞已到重试时间的待投递事件；手动 dispatch 仍走 findPending。 */
     @Select("SELECT * FROM payment_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
-            + "AND event_type IN (1, 2, 3) "
+            + "AND event_type IN (1, 2, 3, 4) "
             + "AND (next_retry_at IS NULL OR next_retry_at <= #{now}) "
             + "ORDER BY payment_outbox_id LIMIT #{limit}")
     List<PaymentOutboxRow> findDue(@Param("targetService") Integer targetService,

@@ -33,7 +33,8 @@ public record WaybillDetailRespVO(
         LocalDateTime createdAt,
         String pickupCode,
         boolean cancelPending,
-        boolean owner
+        boolean owner,
+        boolean payable
 ) {
 
     public record AddressView(

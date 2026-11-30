@@ -20,6 +20,7 @@ public record PaymentRespVO(
         LocalDateTime expireAt,
         LocalDateTime paidAt,
         LocalDateTime closedAt,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        boolean payable
 ) {
 }

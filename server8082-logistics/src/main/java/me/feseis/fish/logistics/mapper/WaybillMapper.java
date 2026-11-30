@@ -79,9 +79,13 @@ public interface WaybillMapper {
             + "SELECT * FROM waybill WHERE (auth_account_id = #{accountId} OR receiver_phone = #{phone}) "
             + "<if test='ownerOnly'> AND auth_account_id = #{accountId} </if>"
             + "<if test=\"tabMode == 'normal'\"> AND biz_status = 0 AND exception_status = 0 </if>"
+            + "<if test=\"tabMode == 'unpaid'\"> AND biz_status = 0 AND exception_status = 0 "
+            + "AND created_at > #{unpaidDeadline} </if>"
             + "<if test=\"tabMode == 'afterSale'\"> AND (biz_status IN (1,2,3) OR exception_status = 1) </if>"
             + "<if test=\"tabMode == 'other'\"> AND biz_status = 0 AND exception_status = 0 "
-            + "AND status NOT IN (1,2,3,4,5,10) </if>"
+            + "AND (status NOT IN (1,2,3,4,5,10) "
+            + "OR (status = 1 AND pay_status = 0 AND auth_account_id = #{accountId} "
+            + "AND created_at &lt;= #{unpaidDeadline})) </if>"
             + "<if test='statuses != null and statuses.size() > 0'>"
             + " AND status IN "
             + "<foreach collection='statuses' item='status' open='(' separator=',' close=')'>#{status}</foreach>"
@@ -98,6 +102,7 @@ public interface WaybillMapper {
                                              @Param("payStatuses") List<Integer> payStatuses,
                                              @Param("tabMode") String tabMode,
                                              @Param("ownerOnly") boolean ownerOnly,
+                                             @Param("unpaidDeadline") java.time.LocalDateTime unpaidDeadline,
                                              @Param("offset") int offset,
                                              @Param("limit") int limit);
 

@@ -27,6 +27,7 @@ public final class Waybill {
     private final String pickupCode;
     private final boolean cancelPending;
     private final boolean owner;
+    private final boolean payable;
 
     public Waybill(String waybillId, String waybillNo, int status, String statusName,
                    int bizStatus, int exceptionStatus, int routeDirection,
@@ -34,7 +35,7 @@ public final class Waybill {
                    String itemName, double itemWeight, double declaredValue,
                    double freightAmount, double insuredFee, double totalAmount,
                    String remark, String createdAt, String pickupCode,
-                   boolean cancelPending, boolean owner) {
+                   boolean cancelPending, boolean owner, boolean payable) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
         this.status = status;
@@ -57,6 +58,7 @@ public final class Waybill {
         this.pickupCode = pickupCode;
         this.cancelPending = cancelPending;
         this.owner = owner;
+        this.payable = payable;
     }
 
     public String getWaybillId() {
@@ -151,5 +153,10 @@ public final class Waybill {
     /** 当前账号是否为下单账号；收件人视角为 false。 */
     public boolean isOwner() {
         return this.owner;
+    }
+
+    /** 是否仍处于 30 分钟支付窗口内；由后端计算，避免设备时钟偏差。 */
+    public boolean isPayable() {
+        return this.payable;
     }
 }

@@ -225,12 +225,12 @@
 | tab | 附加条件 | 说明 |
 | --- | --- | --- |
 | `all` | 无 | 我寄的 + 我收的 |
-| `unpaid` | `status=1 AND pay_status=0 AND biz_status=0 AND exception_status=0 AND auth_account_id=当前账号` | 只看自己下的未支付单 |
+| `unpaid` | `status=1 AND pay_status=0 AND biz_status=0 AND exception_status=0 AND auth_account_id=当前账号 AND created_at > now-30min` | 只看自己下的、仍在 30 分钟支付窗口内的未支付单 |
 | `pickup` | `status=1 AND biz_status=0 AND exception_status=0 AND pay_status IN (1,2)` | 已支付/无需支付的待揽收 |
 | `shipping` | `status IN (2,3,4,10) AND biz_status=0 AND exception_status=0` | 已揽收、运输中、派送中、已入站 |
 | `completed` | `status=5 AND biz_status=0 AND exception_status=0` | 已签收 |
 | `afterSale` | `biz_status IN (1,2,3) OR exception_status=1` | 售后：已取消、退回中、已退回、异常 |
-| `other` | 不属于上述任一 tab | 历史与未知状态，兜底 |
+| `other` | 不属于上述任一 tab；另含下单账号自己超过 30 分钟、仍未支付的运单 | 历史与未知状态，以及「支付确认中」的 30～35 分钟缓冲单 |
 
 运单状态拆成四个维度，接口同时返回：
 
@@ -241,7 +241,7 @@
 | `exceptionStatus` | `0正常 1异常` | 独立异常标记，不影响 `status` |
 | `routeDirection` | `1正向 2退回` | 路由按收件还是寄件 adcode 规划 |
 
-详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 待支付 > 运输阶段`；`status=1` 且 `pay_status=0` 时显示「待支付」）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）与 `cancelPending`（`true` 表示取消已受理但尚未生效）。
+详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 支付确认中 > 待支付 > 运输阶段`；`status=1` 且 `pay_status=0` 时，30 分钟内显示「待支付」，超过 30 分钟显示「支付确认中」）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）、`cancelPending`（`true` 表示取消已受理但尚未生效）与 `payable`（`true` 表示仍在 30 分钟支付窗口内且可支付，由后端按服务器时间计算）。
 
 `pickupCode`：6 位发货码，仅详情接口对归属人返回；收件人、列表与员工侧返回 `null`。未支付时为 `null`，支付成功后生成且不再变化。
 
@@ -273,6 +273,8 @@
 **支付**：只有取消前实际处于 `1待揽收` 的取消写 `event_outbox(event_type=3 业务终止, biz_type=2)`，由支付服务关单或退款；`2已揽收` 及以后不退款、不写支付事件。
 
 **待生效**：`waybill_cancel.status=1`，`cancelled_at=NULL`。下一站入站时**先完成入站（`3→10`），再执行 `CANCEL_EFFECT`**：寄件网点置 `biz=1`；其他网点置 `biz=2`、`direction=2` 并写退回单；写轨迹与取消单 `status=2已生效`，不写支付事件。入站时 `status=5` 或 `biz_status≠0` 则取消单置 `3已失效`。
+
+**支付超时**：寄付单创建 30 分钟后离开「待支付」，进入「其他」并显示「支付确认中」；35 分钟仍未支付时，支付服务关闭支付单并投递 `payment_outbox(event_type=4)`，物流调 `POST /logistics/internal/waybills/payment-timeout` 执行系统取消：`biz=1`、原因「支付超时未支付」、写取消记录与轨迹，不发支付终止事件。已支付或已取消的运单直接跳过。
 
 返回（立即生效）：
 
@@ -577,6 +579,19 @@ POST /logistics/handover/{id}/load
 首次回写成功时同事务生成 6 位 `pickup_code`；重复投递不覆盖已有码。
 
 核验揽收接口对 `pay_status=0` 的运单返回 409 `PAYMENT_REQUIRED`。
+
+## 15.1 支付超时收口
+
+`POST /logistics/internal/waybills/payment-timeout`，内部接口，当前不鉴权。
+由支付服务 `payment_outbox(event_type=4)` 投递，重复投递幂等。
+
+```json
+{"waybillId":"..."}
+```
+
+- 只处理 `status=1`、`pay_status=0`、`biz_status=0`、`exception_status=0` 的运单。
+- 成功：`biz_status=1`，写 `waybill_cancel`（原因 8「支付超时未支付」）、`approval` 占位与 `waybill_trace(action=8)`。
+- 已支付、已取消、异常或非待揽收状态直接返回 200，不改数据。
 
 ## 16 物品类别字典
 

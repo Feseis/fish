@@ -57,6 +57,7 @@ public class WaybillCancelService {
 
     private static final int TRACE_CANCEL = 8;
     private static final int RETURN_REASON_CANCEL = 7;
+    private static final int CANCEL_REASON_PAYMENT_TIMEOUT = 8;
 
     private static final int APPROVAL_PASSED = 2;
     private static final int BIZ_TYPE_CANCEL = 2;
@@ -99,6 +100,43 @@ public class WaybillCancelService {
 
         return transactionTemplate.execute(tx -> doCancel(cancelId, waybillId, req,
                 operatorType, operatorId, operatorName));
+    }
+
+    /**
+     * 支付超时系统收口：只处理待揽收、未支付、未取消、无异常的运单。
+     * 已支付或已取消直接返回 false，供事件重复投递时幂等跳过。
+     */
+    public boolean timeoutCancel(String waybillId) {
+        return Boolean.TRUE.equals(transactionTemplate.execute(tx -> doTimeoutCancel(waybillId)));
+    }
+
+    private boolean doTimeoutCancel(String waybillId) {
+        WaybillRow locked = waybillMapper.findByIdForUpdate(waybillId).orElse(null);
+        if (locked == null) {
+            return false;
+        }
+        if (!Integer.valueOf(0).equals(locked.getPayStatus())
+                || !Integer.valueOf(STATUS_PENDING_PICKUP).equals(locked.getStatus())) {
+            return false;
+        }
+        int bizStatus = locked.getBizStatus() == null ? BIZ_NORMAL : locked.getBizStatus();
+        if (bizStatus != BIZ_NORMAL || Integer.valueOf(1).equals(locked.getExceptionStatus())) {
+            return false;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        int applyRound = waybillCancelMapper.countByWaybillId(waybillId) + 1;
+        WaybillCancelReqVO req = new WaybillCancelReqVO(
+                CANCEL_REASON_PAYMENT_TIMEOUT, "支付超时自动取消");
+        WaybillState to = stateMachine.fire(locked, WaybillEvent.CANCEL,
+                WaybillTransitionTable.VARIANT_ORIGIN);
+
+        String cancelId = UUID.randomUUID().toString();
+        insertCancel(cancelId, waybillId, applyRound, req, OP_SYSTEM, null, "系统",
+                locked.getStatus(), CANCEL_EFFECTIVE, now);
+        insertApproval(cancelId, req, OP_SYSTEM, null, "系统", now, "支付超时自动取消");
+        traceService.write(waybillId, OP_SYSTEM, null, "系统", TRACE_CANCEL, to, null, now);
+        return true;
     }
 
     /**
@@ -163,7 +201,8 @@ public class WaybillCancelService {
         if (isCommitted(locked)) {
             insertCancel(cancelId, waybillId, applyRound, req, operatorType, operatorId, operatorName,
                     locked.getStatus(), CANCEL_PENDING, null);
-            insertApproval(cancelId, req, operatorType, operatorId, operatorName, now);
+            insertApproval(cancelId, req, operatorType, operatorId, operatorName, now,
+                    "占位接口自动通过");
             return response(locked, true);
         }
 
@@ -172,7 +211,7 @@ public class WaybillCancelService {
 
         insertCancel(cancelId, waybillId, applyRound, req, operatorType, operatorId, operatorName,
                 locked.getStatus(), CANCEL_EFFECTIVE, now);
-        insertApproval(cancelId, req, operatorType, operatorId, operatorName, now);
+        insertApproval(cancelId, req, operatorType, operatorId, operatorName, now, "占位接口自动通过");
 
         if (WaybillTransitionTable.VARIANT_RETURN.equals(variant)) {
             waybillReturnMapper.insert(UUID.randomUUID().toString(), waybillId,
@@ -276,7 +315,8 @@ public class WaybillCancelService {
                                 int operatorType,
                                 String operatorId,
                                 String operatorName,
-                                LocalDateTime now) {
+                                LocalDateTime now,
+                                String auditRemark) {
         ApprovalRow approval = new ApprovalRow();
         approval.setApprovalId(UUID.randomUUID().toString());
         approval.setBizType(BIZ_TYPE_CANCEL);
@@ -288,7 +328,7 @@ public class WaybillCancelService {
         approval.setApplyRemark(req.cancelRemark());
         approval.setAuditOperatorType(OP_SYSTEM);
         approval.setAuditOperatorName("系统审核");
-        approval.setAuditRemark("占位接口自动通过");
+        approval.setAuditRemark(auditRemark);
         approval.setAuditedAt(now);
         approvalMapper.insert(approval);
     }

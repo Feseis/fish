@@ -179,6 +179,7 @@
     <string name="payment_qr_hint">请用支付宝扫码支付</string>
     <string name="payment_qr_tip">支付完成后点下方「我已完成支付」</string>
     <string name="payment_qr_unavailable">支付单已失效，请重新下单</string>
+    <string name="payment_expired_processing">支付已超时，订单正在处理</string>
     <string name="payment_channel_fixed">支付渠道由下单时选择</string>
     <string name="payment_pay_now">立即支付 %1$s</string>
     <string name="payment_paying">支付中…</string>

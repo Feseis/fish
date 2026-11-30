@@ -13,9 +13,11 @@ import org.apache.ibatis.annotations.Update;
 public interface PaymentMapper {
 
     @Insert("INSERT INTO payment (payment_id, payment_no, biz_type, biz_id, payer_type, payer_account_id, "
-            + "payer_phone, amount, pay_channel, status, pay_token, next_remind_at, expire_at) VALUES ("
+            + "payer_phone, amount, pay_channel, pay_method, status, pay_token, next_remind_at, "
+            + "expire_at) VALUES ("
             + "#{paymentId}, #{paymentNo}, #{bizType}, #{bizId}, #{payerType}, #{payerAccountId}, "
-            + "#{payerPhone}, #{amount}, #{payChannel}, #{status}, #{payToken}, #{nextRemindAt}, #{expireAt})")
+            + "#{payerPhone}, #{amount}, #{payChannel}, #{payMethod}, #{status}, #{payToken}, "
+            + "#{nextRemindAt}, #{expireAt})")
     void insert(PaymentRow row);
 
     @Select("SELECT * FROM payment WHERE payment_id = #{paymentId}")
@@ -81,10 +83,11 @@ public interface PaymentMapper {
             + "WHERE payment_id = #{paymentId} AND status IN (1, 3)")
     int close(@Param("paymentId") String paymentId, @Param("closedAt") LocalDateTime closedAt);
 
-    /** 定时任务：把已过期的待支付/支付失败单批量置为已关闭。 */
-    @Update("UPDATE payment SET status = 4, closed_at = #{now}, pay_token = NULL, next_remind_at = NULL "
-            + "WHERE status IN (1, 3) AND expire_at < #{now}")
-    int closeExpired(@Param("now") LocalDateTime now);
+    /** 定时任务：取出已过期的待支付/支付失败单，逐单关闭并写事件。 */
+    @Select("SELECT * FROM payment WHERE status IN (1, 3) AND expire_at < #{now} "
+            + "ORDER BY payment_id LIMIT #{limit}")
+    List<PaymentRow> listExpiredForClose(@Param("now") LocalDateTime now,
+                                         @Param("limit") int limit);
 
     /** 全额退款完成。只允许从已支付流转，重复调用影响行数为 0。 */
     @Update("UPDATE payment SET status = 5 WHERE payment_id = #{paymentId} AND status = 2")

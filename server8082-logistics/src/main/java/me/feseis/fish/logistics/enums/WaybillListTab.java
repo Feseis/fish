@@ -13,7 +13,7 @@ import me.feseis.fish.logistics.exp.ErrorCode;
 public enum WaybillListTab {
 
     ALL(null, null, false, null),
-    UNPAID(List.of(1), List.of(0), true, "normal"),
+    UNPAID(List.of(1), List.of(0), true, "unpaid"),
     PICKUP(List.of(1), List.of(1, 2), false, "normal"),
     SHIPPING(List.of(2, 3, 4, 10), null, false, "normal"),
     COMPLETED(List.of(5), null, false, "normal"),

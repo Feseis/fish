@@ -34,14 +34,19 @@ public class PaymentService {
     private static final int STATUS_FAILED = 3;
     private static final int STATUS_CLOSED = 4;
 
+    private static final int PAY_METHOD_PREPAID = 1;
     private static final int PAY_METHOD_COLLECT = 2;
+    private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int BIZ_TYPE_RETURN_FEE = 5;
     private static final int ARREARS_TTL_HOURS = 48;
 
     private static final int TARGET_LOGISTICS = 2;
     private static final int EVENT_PAYMENT_SUCCESS = 3;
+    private static final int EVENT_PAYMENT_TIMEOUT = 4;
 
-    private static final Duration PREPAID_TTL = Duration.ofMinutes(30);
+    /** 寄付支付单有效期：用户窗口 30 分钟，加 5 分钟确认缓冲。 */
+    private static final Duration PREPAID_TTL = Duration.ofMinutes(35);
+    private static final Duration USER_PAY_TTL = Duration.ofMinutes(30);
     private static final Duration COLLECT_TTL = Duration.ofHours(48);
 
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -76,18 +81,22 @@ public class PaymentService {
 
         row.setAmount(req.amount());
         row.setPayChannel(req.payChannel());
+        int payMethod = req.payMethod() == null ? PAY_METHOD_PREPAID : req.payMethod();
+        row.setPayMethod(payMethod);
         row.setStatus(STATUS_PENDING);
         row.setPayToken(anonymous ? newToken() : null);
         LocalDateTime now = LocalDateTime.now();
-        row.setExpireAt(now.plus(ttl(req.payMethod())));
-        if (Integer.valueOf(PAY_METHOD_COLLECT).equals(req.payMethod())) {
+        row.setExpireAt(now.plus(ttl(payMethod)));
+        if (Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)) {
             row.setNextRemindAt(now.plusHours(8));
         }
 
         paymentMapper.insert(row);
 
         if (Integer.valueOf(CHANNEL_ALIPAY).equals(req.payChannel())) {
-            alipayPaymentService.precreate(row);
+            int timeoutMinutes = Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)
+                    ? (int) COLLECT_TTL.toMinutes() : (int) USER_PAY_TTL.toMinutes();
+            alipayPaymentService.precreate(row, timeoutMinutes);
         }
 
         return toResponse(paymentMapper.findById(row.getPaymentId())
@@ -117,6 +126,9 @@ public class PaymentService {
         }
 
         LocalDateTime now = LocalDateTime.now();
+        if (userPayExpired(row, now)) {
+            throw BizException.of(ErrorCode.PAYMENT_EXPIRED);
+        }
         if (expiredAndClosable(row, now)) {
             paymentMapper.close(paymentId, now);
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单已过期");
@@ -166,10 +178,31 @@ public class PaymentService {
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
     }
 
-    /** 定时任务：批量关闭已过期的待支付/支付失败单，返回影响行数。 */
+    /**
+     * 定时任务：逐单关闭已过期的待支付/支付失败单。
+     * 寄付单关闭时在同一事务写 payment_outbox(event_type=4)，由投递器通知物流收口。
+     */
     @Transactional
     public int closeExpired() {
-        return paymentMapper.closeExpired(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        List<PaymentRow> due = paymentMapper.listExpiredForClose(now, 100);
+        int closed = 0;
+        for (PaymentRow row : due) {
+            if (paymentMapper.close(row.getPaymentId(), now) != 1) {
+                continue;
+            }
+            closed++;
+            boolean prepaidWaybill = Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())
+                    && !Integer.valueOf(PAY_METHOD_COLLECT).equals(row.getPayMethod());
+            if (!prepaidWaybill) {
+                continue;
+            }
+            outboxMapper.insert(
+                    eventId(EVENT_PAYMENT_TIMEOUT, row.getBizType(), row.getBizId(), row.getPaymentId()),
+                    TARGET_LOGISTICS, EVENT_PAYMENT_TIMEOUT,
+                    row.getBizType(), row.getBizId(), row.getPaymentId(), null);
+        }
+        return closed;
     }
 
     /** 欠费列表：退回运费单关闭后，按寄件人手机号查询。 */
@@ -207,6 +240,15 @@ public class PaymentService {
         return closable && !row.getExpireAt().isAfter(now);
     }
 
+    /** 寄付单 30 分钟后停止受理新支付；到付不受此限制。 */
+    private static boolean userPayExpired(PaymentRow row, LocalDateTime now) {
+        if (Integer.valueOf(PAY_METHOD_COLLECT).equals(row.getPayMethod())) {
+            return false;
+        }
+        return row.getCreatedAt() != null
+                && !row.getCreatedAt().plus(USER_PAY_TTL).isAfter(now);
+    }
+
     private static String eventId(int eventType, int bizType, String bizId, String relatedId) {
         return eventType + ":" + bizType + ":" + bizId + ":" + relatedId;
     }
@@ -235,9 +277,10 @@ public class PaymentService {
     }
 
     private static PaymentRespVO toResponse(PaymentRow row) {
-        String qrCode = Integer.valueOf(STATUS_PENDING).equals(row.getStatus())
-                ? row.getChannelPayUrl()
-                : null;
+        LocalDateTime now = LocalDateTime.now();
+        boolean payable = Integer.valueOf(STATUS_PENDING).equals(row.getStatus())
+                && !userPayExpired(row, now);
+        String qrCode = payable ? row.getChannelPayUrl() : null;
         return new PaymentRespVO(
                 row.getPaymentId(),
                 row.getPaymentNo(),
@@ -252,6 +295,7 @@ public class PaymentService {
                 row.getExpireAt(),
                 row.getPaidAt(),
                 row.getClosedAt(),
-                row.getCreatedAt());
+                row.getCreatedAt(),
+                payable);
     }
 }

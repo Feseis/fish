@@ -1,6 +1,5 @@
 package me.feseis.fish.payment.service;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
 
 import lombok.RequiredArgsConstructor;
@@ -31,12 +30,10 @@ public class AlipayPaymentService {
         return alipayClient.isConfigured();
     }
 
-    /** 生成二维码并落库，返回 qr_code 内容。 */
-    public String precreate(PaymentRow row) {
-        int minutes = (int) Math.max(1,
-                Duration.between(LocalDateTime.now(), row.getExpireAt()).toMinutes());
+    /** 生成二维码并落库，返回 qr_code 内容。timeoutMinutes 由调用方按用户支付窗口传入。 */
+    public String precreate(PaymentRow row, int timeoutMinutes) {
         AlipayResult result = alipayClient.precreate(row.getPaymentNo(), row.getAmount(),
-                "飞鱼速递 " + row.getPaymentNo(), minutes);
+                "飞鱼速递 " + row.getPaymentNo(), Math.max(1, timeoutMinutes));
         if (!result.success() || result.qrCode() == null || result.qrCode().isBlank()) {
             throw BizException.of(ErrorCode.CHANNEL_ERROR, result.message());
         }

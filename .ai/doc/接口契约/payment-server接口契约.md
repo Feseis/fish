@@ -1,7 +1,7 @@
 # 支付服务接口契约
 
 用途：物流服务与客户端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-11-26
+更新日期：2026-11-30
 
 ## 1 服务信息
 
@@ -57,7 +57,7 @@
 | `bizId` | 是 | `bizType=1` 为 `waybill_id`，`bizType=5` 为 `waybill_return_id` |
 | `amount` | 是 | > 0，2 位小数 |
 | `payChannel` | 是 | `1模拟支付 2支付宝沙箱`；2 需 `ALIPAY_ENABLED=true` 且密钥齐全，否则 422 |
-| `payMethod` | 是 | `1寄付`（30 分钟有效）`2到付`（48 小时有效） |
+| `payMethod` | 是 | `1寄付`（用户支付窗口 30 分钟，支付单 35 分钟后关闭）`2到付`（48 小时有效） |
 | `payerAccountId` | 否 | 空表示匿名付款，返回 `payToken` |
 | `payerPhone` | 否 | 付款人手机号快照 |
 
@@ -68,9 +68,11 @@
 ```json
 {"paymentId":"...","paymentNo":"P26111000000001","bizType":1,"bizId":"...",
  "amount":14.00,"payChannel":1,"status":1,"payToken":null,"qrCode":null,"payRemark":null,
- "expireAt":"2026-11-10T16:30:00","paidAt":null,"closedAt":null,
- "createdAt":"2026-11-10T16:00:00"}
+ "expireAt":"2026-11-10T16:35:00","paidAt":null,"closedAt":null,
+ "createdAt":"2026-11-10T16:00:00","payable":true}
 ```
+
+`payable`：后端判定的可支付窗口。寄付单创建 30 分钟后为 `false`，此时 `qrCode` 也为 `null`；到付单在有效期内保持 `true`。
 
 `paymentNo` 规则 `P + yyMMdd + 8 位日序号`，由 `biz_seq` 生成，纯字母数字，可直接作渠道 `out_trade_no`。
 
@@ -86,15 +88,19 @@
 
 同业务已有别的成功单时，本单记为重复支付：状态仍置 2，但 `paid_biz_key` 留空、`pay_remark='重复支付，待人工退款'`。
 
-错误码：`PAYMENT_NOT_FOUND` 404、`PAYMENT_STATUS_INVALID` 409、`CHANNEL_NOT_SUPPORTED` 422。
+错误码：`PAYMENT_NOT_FOUND` 404、`PAYMENT_STATUS_INVALID` 409、`PAYMENT_EXPIRED` 422（寄付单创建超过 30 分钟，不再受理新支付）、`CHANNEL_NOT_SUPPORTED` 422。
 
 ## 5 关闭
 
 `POST /payment/orders/{id}/close`：`status IN (1,3) → 4`，写 `closed_at`、清 `pay_token` 与 `next_remind_at`。否则 409。
 
+过期关闭由 `PaymentExpireJob` 逐单执行：寄付运单支付单关闭时，同一事务写 `payment_outbox(event_type=4 支付超时关闭)`，由 dispatch 投递物流收口；到付与退回运费单只关闭、不发该事件。
+
 ## 6 支付宝沙箱
 
 `POST /payment/orders/{id}/sync`：调 `alipay.trade.query`。`TRADE_SUCCESS` / `TRADE_FINISHED` 入账；`WAIT_BUYER_PAY`、`ACQ.TRADE_NOT_EXIST` 属正常中间态，原样返回当前状态。
+
+寄付单 `precreate` 的 `timeout_express` 固定为 30 分钟；DB `expire_at` 为 35 分钟，用于接收 30 分钟前已发起支付的迟到回调。
 
 `POST /payment/alipay/notify`：公开接口，不要求登录，安全性完全依赖验签。
 
@@ -170,4 +176,4 @@
 
 ### 9.3 事件投递
 
-`payment_outbox` 现在投递 `event_type=1 到付超时报备`、`2 退款完成`、`3 支付成功`。投递使用 MySQL 命名锁 `payment_outbox_dispatch` 做多实例互斥；`status=4已放弃` 事件通过 `/payment/internal/outbox/{id}/retry` 人工重投。
+`payment_outbox` 现在投递 `event_type=1 到付超时报备`、`2 退款完成`、`3 支付成功`、`4 支付超时关闭`。`event_type=4` 指向 `POST /logistics/internal/waybills/payment-timeout`，只对寄付运单生成。投递使用 MySQL 命名锁 `payment_outbox_dispatch` 做多实例互斥；`status=4已放弃` 事件通过 `/payment/internal/outbox/{id}/retry` 人工重投。

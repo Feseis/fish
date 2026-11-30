@@ -190,13 +190,25 @@ public class PaymentActivity extends AppCompatActivity {
         if (order == null) {
             this.setBusy(false, R.string.payment_pay_now);
             this.payButton.setEnabled(false);
-            Toast.makeText(this, R.string.payment_error_order_missing, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.payment_expired_processing,
+                    Toast.LENGTH_LONG).show();
             return;
         }
         this.pendingOrder = order;
         this.amount = order.getAmount();
         this.renderAmount();
         this.setBusy(false, R.string.payment_pay_now);
+        if (!order.isPayable()) {
+            this.mockRadio.setChecked(false);
+            this.alipayRadio.setChecked(false);
+            this.qrCard.setVisibility(View.GONE);
+            this.qrImage.setImageDrawable(null);
+            this.payButton.setEnabled(false);
+            this.payButton.setText(R.string.payment_expired_processing);
+            Toast.makeText(this, R.string.payment_expired_processing,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         this.renderChannel(order);
     }
 
@@ -224,7 +236,7 @@ public class PaymentActivity extends AppCompatActivity {
     }
 
     private void pay() {
-        if (this.pendingOrder == null || this.busy) {
+        if (this.pendingOrder == null || this.busy || !this.pendingOrder.isPayable()) {
             return;
         }
         if (this.pendingOrder.getPayChannel() == CHANNEL_ALIPAY) {
@@ -285,6 +297,8 @@ public class PaymentActivity extends AppCompatActivity {
             return this.getString(R.string.payment_error_generic, "");
         }
         switch (error.getCode()) {
+            case "PAYMENT_EXPIRED":
+                return this.getString(R.string.payment_expired_processing);
             case "PAYMENT_NOT_FOUND":
             case "PAYMENT_STATUS_INVALID":
                 return this.getString(R.string.payment_error_order_missing);

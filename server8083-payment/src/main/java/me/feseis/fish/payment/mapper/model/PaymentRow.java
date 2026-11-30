@@ -18,6 +18,7 @@ public class PaymentRow {
 
     private BigDecimal amount;
     private Integer payChannel;
+    private Integer payMethod;
     private Integer status;
     private String channelTradeNo;
     private String paidBizKey;

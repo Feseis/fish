@@ -40,6 +40,8 @@ public class WaybillService {
     private static final int PAY_STATUS_UNPAID = 0;
     private static final int PAY_STATUS_NOT_REQUIRED = 2;
     private static final int BIZ_TYPE_WAYBILL = 1;
+    /** 用户支付窗口；与 payment 的 USER_PAY_TTL 保持一致。 */
+    private static final int USER_PAY_MINUTES = 30;
 
     private static final int PICKUP_CODE_BOUND = 1_000_000;
     private static final int PICKUP_CODE_MAX_ATTEMPTS = 5;
@@ -180,9 +182,11 @@ public class WaybillService {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
         WaybillListTab filter = WaybillListTab.from(tab);
+        java.time.LocalDateTime unpaidDeadline = java.time.LocalDateTime.now()
+                .minusMinutes(USER_PAY_MINUTES);
         List<WaybillRow> rows = waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
                 filter.statuses(), filter.payStatuses(), filter.mode(), filter.ownerOnly(),
-                (safePage - 1) * safeSize, safeSize);
+                unpaidDeadline, (safePage - 1) * safeSize, safeSize);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -260,7 +264,25 @@ public class WaybillService {
                 row.getCreatedAt(),
                 pickupCode,
                 cancelPending,
-                owner);
+                owner,
+                payable(row));
+    }
+
+    /** 30 分钟用户支付窗口内、未支付且未取消/异常时才允许支付。 */
+    private static boolean payable(WaybillRow row) {
+        if (!Integer.valueOf(STATUS_PENDING_PICKUP).equals(row.getStatus())
+                || !Integer.valueOf(PAY_STATUS_UNPAID).equals(row.getPayStatus())) {
+            return false;
+        }
+        if (row.getBizStatus() != null && row.getBizStatus() != 0) {
+            return false;
+        }
+        if (Integer.valueOf(1).equals(row.getExceptionStatus())) {
+            return false;
+        }
+        return row.getCreatedAt() != null
+                && row.getCreatedAt().plusMinutes(USER_PAY_MINUTES)
+                .isAfter(java.time.LocalDateTime.now());
     }
 
     /** 账号绑定优先，账号资料为空时回退到请求值。 */
@@ -296,7 +318,7 @@ public class WaybillService {
         }
     }
 
-    /** 显示名：异常 > 已取消/退回中/已退回 > 待支付 > 运输阶段。 */
+    /** 显示名：异常 > 已取消/退回中/已退回 > 支付确认中 > 待支付 > 运输阶段。 */
     static String displayStatusName(WaybillRow row) {
         if (Integer.valueOf(1).equals(row.getExceptionStatus())) {
             return "异常";
@@ -313,6 +335,11 @@ public class WaybillService {
         }
         if (Integer.valueOf(1).equals(row.getStatus())
                 && Integer.valueOf(0).equals(row.getPayStatus())) {
+            if (row.getCreatedAt() != null
+                    && !row.getCreatedAt().plusMinutes(USER_PAY_MINUTES)
+                    .isAfter(java.time.LocalDateTime.now())) {
+                return "支付确认中";
+            }
             return "待支付";
         }
         return statusName(row.getStatus());

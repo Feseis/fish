@@ -506,7 +506,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 json.optString("createdAt", ""),
                 json.optString("pickupCode", ""),
                 json.optBoolean("cancelPending", false),
-                json.optBoolean("owner", false));
+                json.optBoolean("owner", false),
+                json.optBoolean("payable", false));
     }
 
     private static WaybillAddress toWaybillAddress(JSONObject json) {

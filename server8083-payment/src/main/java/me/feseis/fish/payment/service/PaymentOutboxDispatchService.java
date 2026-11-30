@@ -26,6 +26,7 @@ public class PaymentOutboxDispatchService {
     private static final int EVENT_PAYMENT_SUCCESS = 3;
     private static final int EVENT_REFUND_DONE = 2;
     private static final int EVENT_COLLECT_TIMEOUT = 1;
+    private static final int EVENT_PAYMENT_TIMEOUT = 4;
     private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int MAX_RETRY = 3;
 
@@ -116,6 +117,14 @@ public class PaymentOutboxDispatchService {
             case EVENT_COLLECT_TIMEOUT ->
                     log.info("到付超时报备已送达 logistics paymentId={} bizId={}",
                             row.getPaymentId(), row.getBizId());
+            case EVENT_PAYMENT_TIMEOUT -> {
+                if (!Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())) {
+                    log.info("支付超时事件无需收口运单 bizType={} bizId={}",
+                            row.getBizType(), row.getBizId());
+                    return;
+                }
+                logisticsClient.notifyPaymentTimeout(row.getBizId());
+            }
             default -> throw new IllegalStateException("未实现的支付事件：" + eventType);
         }
     }

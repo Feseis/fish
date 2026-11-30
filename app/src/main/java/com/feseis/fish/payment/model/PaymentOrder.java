@@ -12,9 +12,10 @@ public final class PaymentOrder {
     private final int status;
     private final String expireAt;
     private final String qrCode;
+    private final boolean payable;
 
     public PaymentOrder(String paymentId, String paymentNo, double amount, int payChannel,
-                        int status, String expireAt, String qrCode) {
+                        int status, String expireAt, String qrCode, boolean payable) {
         this.paymentId = paymentId;
         this.paymentNo = paymentNo;
         this.amount = amount;
@@ -22,6 +23,7 @@ public final class PaymentOrder {
         this.status = status;
         this.expireAt = expireAt;
         this.qrCode = qrCode;
+        this.payable = payable;
     }
 
     public String getPaymentId() {
@@ -51,5 +53,10 @@ public final class PaymentOrder {
     /** 支付宝二维码内容；模拟渠道为空。 */
     public String getQrCode() {
         return this.qrCode;
+    }
+
+    /** 后端判定的可支付窗口；30 分钟后为 false。 */
+    public boolean isPayable() {
+        return this.payable;
     }
 }
