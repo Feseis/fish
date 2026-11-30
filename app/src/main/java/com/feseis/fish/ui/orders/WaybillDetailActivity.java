@@ -14,6 +14,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -72,6 +74,8 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private LinearLayout traceContainer;
     private MaterialButton payButton;
     private MaterialButton cancelButton;
+    private ActivityResultLauncher<Intent> paymentLauncher;
+    private boolean paidJustNow;
 
     public static Intent newIntent(Context context, String waybillId) {
         Intent intent = new Intent(context, WaybillDetailActivity.class);
@@ -99,6 +103,17 @@ public class WaybillDetailActivity extends AppCompatActivity {
         }
         this.api = LogisticsApiProvider.get(this);
         this.waybillId = this.getIntent().getStringExtra(EXTRA_WAYBILL_ID);
+        this.paymentLauncher = this.registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK) {
+                        this.paidJustNow = true;
+                        if (this.waybill != null) {
+                            this.render();
+                        }
+                        this.load();
+                    }
+                });
         this.bindViews();
 
         if (this.waybillId == null || this.waybillId.isEmpty()) {
@@ -130,7 +145,13 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.payButton = this.findViewById(R.id.btn_detail_pay);
         this.cancelButton = this.findViewById(R.id.btn_detail_cancel);
 
-        this.payButton.setOnClickListener(v -> this.openPayment());
+        this.payButton.setOnClickListener(v -> {
+            if (this.paidJustNow) {
+                this.finish();
+            } else {
+                this.openPayment();
+            }
+        });
         this.cancelButton.setOnClickListener(v -> this.showCancelDialog());
         this.noView.setOnClickListener(v -> this.copyToClipboard(
                 this.getString(R.string.waybill_detail_waybill_no),
@@ -217,8 +238,15 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.insuredView.setText(WaybillUi.money(this.waybill.getInsuredFee()));
         this.totalView.setText(WaybillUi.money(this.waybill.getTotalAmount()));
 
-        this.payButton.setVisibility(this.canPay() ? View.VISIBLE : View.GONE);
-        this.cancelButton.setVisibility(this.canCancel() ? View.VISIBLE : View.GONE);
+        boolean showPay = this.paidJustNow || this.canPay();
+        this.payButton.setVisibility(showPay ? View.VISIBLE : View.GONE);
+        this.payButton.setText(this.paidJustNow
+                ? R.string.waybill_detail_done : R.string.waybill_detail_pay);
+        this.cancelButton.setVisibility(this.paidJustNow || !this.canCancel()
+                ? View.GONE : View.VISIBLE);
+        if (this.paidJustNow) {
+            this.statusView.setText(R.string.waybill_detail_status_paid);
+        }
     }
 
     private void renderTraces(List<WaybillTrace> traces) {
@@ -259,7 +287,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
     }
 
     private void openPayment() {
-        this.startActivity(PaymentActivity.newIntent(this, this.waybill.getWaybillId(),
+        this.paymentLauncher.launch(PaymentActivity.newIntent(this, this.waybill.getWaybillId(),
                 this.waybill.getWaybillNo(), this.waybill.getTotalAmount()));
     }
 

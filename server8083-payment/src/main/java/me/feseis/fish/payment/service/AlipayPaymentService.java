@@ -59,6 +59,28 @@ public class AlipayPaymentService {
         return TRADE_SUCCESS.equals(tradeStatus) || TRADE_FINISHED.equals(tradeStatus);
     }
 
+    /** App 支付订单串，供客户端 SDK 拉起支付宝。 */
+    public String appPay(PaymentRow row, int timeoutMinutes) {
+        if (!alipayClient.isConfigured()) {
+            throw BizException.of(ErrorCode.CHANNEL_NOT_SUPPORTED, "支付宝沙箱未配置");
+        }
+        return alipayClient.appPay(row.getPaymentNo(), row.getAmount(),
+                "飞鱼速递 " + row.getPaymentNo(), Math.max(1, timeoutMinutes));
+    }
+
+    /** 关闭未支付交易。交易已不存在也视为关闭成功，便于换渠道幂等。 */
+    public void closeTrade(String paymentNo) {
+        AlipayResult result = alipayClient.closeTrade(paymentNo);
+        if (result.success()) {
+            return;
+        }
+        if (result.subCode() != null
+                && result.subCode().toUpperCase().contains(SUB_CODE_NOT_EXIST)) {
+            return;
+        }
+        throw BizException.of(ErrorCode.CHANNEL_ERROR, result.message());
+    }
+
     /** 渠道全额退款；成功以支付宝 code=10000 为准。 */
     public boolean refund(String paymentNo, String refundNo, java.math.BigDecimal amount) {
         AlipayResult result = alipayClient.refund(paymentNo, refundNo, amount);

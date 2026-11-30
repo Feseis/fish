@@ -20,6 +20,7 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -92,6 +93,11 @@ public final class HttpPaymentApi implements PaymentApi {
 
     private <T> void send(String method, String path, BodyParser<T> parser,
                           ApiCallback<T> callback) {
+        this.send(method, path, null, parser, callback);
+    }
+
+    private <T> void send(String method, String path, JSONObject payload,
+                          BodyParser<T> parser, ApiCallback<T> callback) {
         String host = AuthEndpoint.host(this.context);
         if (host.isEmpty()) {
             this.mainHandler.post(() -> callback.onResult(ApiResult.<T>failure(
@@ -109,11 +115,18 @@ public final class HttpPaymentApi implements PaymentApi {
                 connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
                 connection.setReadTimeout(READ_TIMEOUT_MS);
                 connection.setRequestProperty("Accept", "application/json");
-
                 LoginResult session = SessionStore.get().getSession();
                 if (session != null && session.getAccessToken() != null) {
                     connection.setRequestProperty(AuthHeaders.AUTHORIZATION,
                             AuthHeaders.BEARER_PREFIX + session.getAccessToken());
+                }
+                if (payload != null) {
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Content-Type",
+                            "application/json; charset=utf-8");
+                    try (OutputStream out = connection.getOutputStream()) {
+                        out.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+                    }
                 }
 
                 int status = connection.getResponseCode();
@@ -141,6 +154,25 @@ public final class HttpPaymentApi implements PaymentApi {
 
     private <T> void deliver(ApiResult<T> result, ApiCallback<T> callback) {
         this.mainHandler.post(() -> callback.onResult(result));
+    }
+
+    @Override
+    public void switchChannel(String paymentId, int payChannel,
+                              ApiCallback<PaymentOrder> callback) {
+        JSONObject body = new JSONObject();
+        try {
+            body.put("payChannel", payChannel);
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        this.send("POST", "/payment/orders/" + encode(paymentId) + "/switch-channel",
+                body, text -> toOrder(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void appPay(String paymentId, ApiCallback<String> callback) {
+        this.send("POST", "/payment/orders/" + encode(paymentId) + "/app-pay",
+                text -> new JSONObject(text).optString("orderStr", ""), callback);
     }
 
     private static PaymentOrder toOrder(JSONObject json) {

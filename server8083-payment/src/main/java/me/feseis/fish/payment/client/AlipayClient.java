@@ -50,6 +50,7 @@ public class AlipayClient {
     private static final String PRECREATE_NODE = "alipay_trade_precreate_response";
     private static final String QUERY_NODE = "alipay_trade_query_response";
     private static final String REFUND_NODE = "alipay_trade_refund_response";
+    private static final String CLOSE_NODE = "alipay_trade_close_response";
     private static final DateTimeFormatter TIMESTAMP_FORMAT =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     private static final ZoneId TIMESTAMP_ZONE = ZoneId.of("Asia/Shanghai");
@@ -97,6 +98,39 @@ public class AlipayClient {
         Map<String, String> params = baseParams("alipay.trade.query");
         params.put("biz_content", toJson(bizContent));
         return execute(params, QUERY_NODE);
+    }
+
+    /**
+     * App 支付下单串。不请求网关，只按开放平台规则签名后交给客户端 SDK。
+     * 资金安全依赖服务端私钥，客户端只拿到已签名字符串。
+     */
+    public String appPay(String outTradeNo, BigDecimal amount, String subject, int timeoutMinutes) {
+        Map<String, String> bizContent = new LinkedHashMap<>();
+        bizContent.put("out_trade_no", outTradeNo);
+        bizContent.put("total_amount", amount.toPlainString());
+        bizContent.put("subject", subject);
+        bizContent.put("product_code", "QUICK_MSECURITY_PAY");
+        if (timeoutMinutes > 0) {
+            bizContent.put("timeout_express", timeoutMinutes + "m");
+        }
+
+        Map<String, String> params = baseParams("alipay.trade.app.pay");
+        params.put("biz_content", toJson(bizContent));
+        if (properties.hasNotifyUrl()) {
+            params.put("notify_url", properties.notifyUrl().trim());
+        }
+        params.put("sign", signRequest(params));
+        return formBody(params);
+    }
+
+    /** 关闭未支付的渠道交易，防止换渠道后旧二维码仍可支付。 */
+    public AlipayResult closeTrade(String outTradeNo) {
+        Map<String, String> bizContent = new LinkedHashMap<>();
+        bizContent.put("out_trade_no", outTradeNo);
+
+        Map<String, String> params = baseParams("alipay.trade.close");
+        params.put("biz_content", toJson(bizContent));
+        return execute(params, CLOSE_NODE);
     }
 
     /** 全额退款。out_request_no 用于渠道幂等，重复调用不会重复退款。 */

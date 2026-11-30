@@ -95,6 +95,9 @@ public class OrdersFragment extends Fragment {
     public void onResume() {
         super.onResume();
         this.renderSessionState();
+        if (!this.loading && SessionStore.get().isLoggedIn()) {
+            this.load(true);
+        }
         this.checkArrears();
     }
 

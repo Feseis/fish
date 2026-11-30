@@ -66,6 +66,8 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     // 仅用编码把支付宝 qr_code 渲染成图片，不引入相机与扫描
     implementation("com.google.zxing:core:3.5.3")
+    // 支付宝 App 支付，用于直接拉起沙箱支付宝
+    implementation("com.alipay.sdk:alipaysdk-android:15.8.42@aar")
     // 3dmap 包已内置定位 SDK，单独再加 com.amap.api:location 会产生重复类
     implementation("com.amap.api:3dmap:10.0.600")
 

@@ -23,6 +23,7 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.payment.api.PaymentApi;
 import com.feseis.fish.payment.api.PaymentApiProvider;
 import com.feseis.fish.payment.model.PaymentOrder;
+import com.alipay.sdk.app.PayTask;
 import com.feseis.fish.payment.support.QrCodeBitmap;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
@@ -30,6 +31,7 @@ import com.google.android.material.radiobutton.MaterialRadioButton;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * 收银台：模拟渠道立即到账；支付宝沙箱展示二维码，支付后主动查单入账。
@@ -46,6 +48,8 @@ public class PaymentActivity extends AppCompatActivity {
     private static final int PAY_STATUS_PENDING = 1;
     private static final int CHANNEL_MOCK = 1;
     private static final int CHANNEL_ALIPAY = 2;
+    private static final int PAY_STATUS_PAID = 2;
+    private static final int PAY_STATUS_CLOSED = 4;
     private static final int QR_SIZE_DP = 220;
 
     private PaymentApi api;
@@ -113,8 +117,10 @@ public class PaymentActivity extends AppCompatActivity {
         this.qrImage = this.findViewById(R.id.iv_payment_qr);
 
         this.findViewById(R.id.tv_payment_back).setOnClickListener(v -> this.finish());
-        this.findViewById(R.id.row_payment_mock).setOnClickListener(v -> this.hintFixedChannel());
-        this.findViewById(R.id.row_payment_alipay).setOnClickListener(v -> this.hintFixedChannel());
+        this.findViewById(R.id.row_payment_mock).setOnClickListener(
+                v -> this.switchChannel(CHANNEL_MOCK));
+        this.findViewById(R.id.row_payment_alipay).setOnClickListener(
+                v -> this.switchChannel(CHANNEL_ALIPAY));
         this.payButton.setOnClickListener(v -> this.pay());
 
         this.renderAmount();
@@ -128,8 +134,74 @@ public class PaymentActivity extends AppCompatActivity {
         this.loadPayment();
     }
 
-    private void hintFixedChannel() {
-        Toast.makeText(this, R.string.payment_channel_fixed, Toast.LENGTH_SHORT).show();
+    /** 切换渠道：关闭当前待支付单并新建目标渠道支付单。 */
+    private void switchChannel(int channel) {
+        PaymentOrder order = this.pendingOrder;
+        if (order == null || this.busy || !order.isPayable()) {
+            return;
+        }
+        if (order.getPayChannel() == channel) {
+            if (channel == CHANNEL_ALIPAY) {
+                this.startAlipay(order);
+            }
+            return;
+        }
+        this.setBusy(true, R.string.payment_switching);
+        this.api.switchChannel(order.getPaymentId(), channel, result -> {
+            if (this.isFinishing()) {
+                return;
+            }
+            this.setBusy(false, R.string.payment_pay_now);
+            if (!result.isSuccess() || result.getData() == null) {
+                Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
+                this.renderChannel(order);
+                return;
+            }
+            PaymentOrder switched = result.getData();
+            this.applyOrder(switched);
+            if (channel == CHANNEL_ALIPAY && switched.isPayable()) {
+                this.startAlipay(switched);
+            }
+        });
+    }
+
+    /** 拉起沙箱支付宝；失败或取消时保留二维码作为兜底。 */
+    private void startAlipay(PaymentOrder order) {
+        this.setBusy(true, R.string.payment_paying);
+        this.api.appPay(order.getPaymentId(), result -> {
+            if (this.isFinishing()) {
+                return;
+            }
+            if (!result.isSuccess() || result.getData() == null
+                    || result.getData().isEmpty()) {
+                this.setBusy(false, R.string.payment_pay_now);
+                Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
+                return;
+            }
+            String orderStr = result.getData();
+            new Thread(() -> {
+                PayTask payTask = new PayTask(PaymentActivity.this);
+                Map<String, String> payResult = payTask.payV2(orderStr, true);
+                this.runOnUiThread(() -> this.handleAlipayResult(payResult));
+            }).start();
+        });
+    }
+
+    private void handleAlipayResult(Map<String, String> result) {
+        String status = result == null ? "" : result.get("resultStatus");
+        if ("9000".equals(status)) {
+            this.syncAlipay();
+            return;
+        }
+        this.setBusy(false, R.string.payment_pay_now);
+        if ("6001".equals(status)) {
+            Toast.makeText(this, R.string.payment_alipay_cancel, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String memo = result == null || result.get("memo") == null
+                ? "" : result.get("memo");
+        Toast.makeText(this, this.getString(R.string.payment_alipay_failed, memo),
+                Toast.LENGTH_LONG).show();
     }
 
     private void syncAlipay() {
@@ -142,13 +214,22 @@ public class PaymentActivity extends AppCompatActivity {
             if (this.isFinishing()) {
                 return;
             }
-            if (result.isSuccess()) {
+            int status = result.isSuccess() && result.getData() != null
+                    ? result.getData().getStatus() : 0;
+            if (status == PAY_STATUS_PAID) {
                 Toast.makeText(this, R.string.payment_alipay_success, Toast.LENGTH_SHORT).show();
                 this.setResult(RESULT_OK);
                 this.finish();
                 return;
             }
             this.setBusy(false, R.string.payment_pay_now);
+            if (result.isSuccess()) {
+                Toast.makeText(this, status == PAY_STATUS_CLOSED
+                                ? R.string.payment_expired_processing
+                                : R.string.payment_alipay_pending,
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
             Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
         });
     }
@@ -176,8 +257,28 @@ public class PaymentActivity extends AppCompatActivity {
                 this.onLoadFailed(result.getError());
                 return;
             }
-            this.applyOrder(this.findPending(result.getData()));
+            List<PaymentOrder> orders = result.getData();
+            PaymentOrder pending = this.findPending(orders);
+            if (pending == null && this.hasPaid(orders)) {
+                Toast.makeText(this, R.string.payment_already_paid, Toast.LENGTH_LONG).show();
+                this.setResult(RESULT_OK);
+                this.finish();
+                return;
+            }
+            this.applyOrder(pending);
         });
+    }
+
+    private boolean hasPaid(List<PaymentOrder> orders) {
+        if (orders == null) {
+            return false;
+        }
+        for (PaymentOrder order : orders) {
+            if (order.getStatus() == PAY_STATUS_PAID) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void onLoadFailed(AuthError error) {
@@ -250,7 +351,8 @@ public class PaymentActivity extends AppCompatActivity {
                 Toast.makeText(this, this.describe(result.getError()), Toast.LENGTH_LONG).show();
                 return;
             }
-            // 静默结束，运单与支付状态留给订单页展示
+            // 返回结果给上一页，由订单列表/详情自行刷新
+            this.setResult(RESULT_OK);
             this.finish();
         });
     }

@@ -24,8 +24,10 @@
 | `/payment/orders?bizType=&bizId=` | GET | 已实现 | 按业务查未终结支付单 |
 | `/payment/orders/{id}/mock-pay` | POST | 已实现 | 模拟支付成功，仅 `pay_channel=1` |
 | `/payment/orders/{id}/sync` | POST | 已实现 | 支付宝主动查单，仅 `pay_channel=2` |
+| `/payment/orders/{id}/app-pay` | POST | 已实现 | 返回支付宝 App 支付签名串 `orderStr` |
 | `/payment/alipay/notify` | POST | 已实现 | 支付宝异步通知，验签后返回纯文本 `success` |
 | `/payment/orders/{id}/close` | POST | 已实现 | 关闭未支付单 |
+| `/payment/orders/{id}/switch-channel` | POST | 已实现 | 收银台切换支付渠道，关闭旧单并新建目标渠道单 |
 | `/payment/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `payment_outbox`，忽略 `next_retry_at`，`limit` 固定 50 |
 | `/payment/internal/outbox/{id}/retry` | POST | 已实现 | 内部接口：已放弃事件人工重投 |
 | `/payment/arrears?phone=` | GET | 已实现 | 退回运费欠费列表，按寄件手机号查询，内部接口不鉴权 |
@@ -96,11 +98,38 @@
 
 过期关闭由 `PaymentExpireJob` 逐单执行：寄付运单支付单关闭时，同一事务写 `payment_outbox(event_type=4 支付超时关闭)`，由 dispatch 投递物流收口；到付与退回运费单只关闭、不发该事件。
 
+### 5.1 切换渠道
+
+`POST /payment/orders/{id}/switch-channel`
+
+```json
+{"payChannel":2}
+```
+
+- 只允许 `status=1待支付` 且仍在 30 分钟用户支付窗口内的单。
+- 旧单是支付宝渠道时先调 `alipay.trade.close`，防止旧二维码继续可用；关闭失败返回 502 `CHANNEL_ERROR`，不切换。
+- 关闭旧单后按原 `bizType/bizId/amount/payMethod/付款人` 新建目标渠道支付单；支付宝渠道同步 precreate，返回新单（结构同建单响应）。
+- 新旧切换在同一事务；新单创建失败则回滚，旧单保持待支付。
+- 错误码：`PAYMENT_NOT_FOUND` 404、`PAYMENT_STATUS_INVALID` 409、`PAYMENT_EXPIRED` 422、`CHANNEL_NOT_SUPPORTED`/`CHANNEL_ERROR` 422/502。
+
 ## 6 支付宝沙箱
 
 `POST /payment/orders/{id}/sync`：调 `alipay.trade.query`。`TRADE_SUCCESS` / `TRADE_FINISHED` 入账；`WAIT_BUYER_PAY`、`ACQ.TRADE_NOT_EXIST` 属正常中间态，原样返回当前状态。
 
 寄付单 `precreate` 的 `timeout_express` 固定为 30 分钟；DB `expire_at` 为 35 分钟，用于接收 30 分钟前已发起支付的迟到回调。
+
+### 6.1 App 支付
+
+`POST /payment/orders/{id}/app-pay`，仅 `pay_channel=2`、`status=1`、30 分钟支付窗口内的单。
+
+```json
+{"orderStr":"app_id=...&biz_content=...&sign=..."}
+```
+
+- 服务端用 `alipay.trade.app.pay` 签名，`product_code=QUICK_MSECURITY_PAY`，私钥不出服务端。
+- 客户端把 `orderStr` 交给支付宝 SDK，在沙箱环境拉起沙箱支付宝；支付结果回调后再调 `POST /payment/orders/{id}/sync` 入账。
+- 二维码 `precreate` 保留：寄付端作为 SDK 拉起失败兜底，后续到付无账号收款继续复用。
+- 错误码：`PAYMENT_NOT_FOUND` 404、`PAYMENT_STATUS_INVALID` 409、`PAYMENT_EXPIRED` 422、`CHANNEL_NOT_SUPPORTED` 422。
 
 `POST /payment/alipay/notify`：公开接口，不要求登录，安全性完全依赖验签。
 

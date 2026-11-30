@@ -2,6 +2,7 @@ package com.feseis.fish;
 
 import android.app.Application;
 
+import com.alipay.sdk.app.EnvUtils;
 import com.amap.api.location.AMapLocationClient;
 import com.amap.api.maps.MapsInitializer;
 import com.feseis.fish.auth.api.AuthApiProvider;
@@ -19,6 +20,8 @@ public class FishApp extends Application {
         MapsInitializer.updatePrivacyAgree(this, true);
         AMapLocationClient.updatePrivacyShow(this, true, true);
         AMapLocationClient.updatePrivacyAgree(this, true);
+        // 本项目只接支付宝沙箱，SDK 必须在任何支付调用前切到沙箱环境
+        EnvUtils.setEnv(EnvUtils.EnvEnum.SANDBOX);
         AuthApiProvider.init(this);
         PersistentSessionStore.init(this);
         AccountStore.init(this);

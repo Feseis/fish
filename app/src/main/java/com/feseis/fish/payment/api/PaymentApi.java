@@ -17,6 +17,12 @@ public interface PaymentApi {
     /** 支付宝主动查单，已支付则入账。 */
     void sync(String paymentId, ApiCallback<PaymentOrder> callback);
 
+    /** 切换支付渠道，返回新建的支付单。 */
+    void switchChannel(String paymentId, int payChannel, ApiCallback<PaymentOrder> callback);
+
+    /** 获取支付宝 App 支付签名串。 */
+    void appPay(String paymentId, ApiCallback<String> callback);
+
     /** 支付单详情，用于按 paymentId 打开收银台。 */
     void findById(String paymentId, ApiCallback<PaymentOrder> callback);
 

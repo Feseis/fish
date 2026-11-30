@@ -116,6 +116,37 @@ public class PaymentService {
                 .toList();
     }
 
+    /**
+     * 收银台切换渠道：关闭当前待支付单，按原业务信息新建目标渠道支付单。
+     * 旧单是支付宝时先关渠道交易，避免旧二维码继续生效。
+     */
+    @Transactional
+    public PaymentRespVO switchChannel(String paymentId, Integer payChannel) {
+        validateChannel(payChannel);
+        PaymentRow row = paymentMapper.findById(paymentId)
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+        if (!Integer.valueOf(STATUS_PENDING).equals(row.getStatus())) {
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "只有待支付单可以切换渠道");
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (userPayExpired(row, now)) {
+            throw BizException.of(ErrorCode.PAYMENT_EXPIRED);
+        }
+        if (payChannel.equals(row.getPayChannel())) {
+            return toResponse(row);
+        }
+        if (Integer.valueOf(CHANNEL_ALIPAY).equals(row.getPayChannel())) {
+            alipayPaymentService.closeTrade(row.getPaymentNo());
+        }
+        if (paymentMapper.close(paymentId, now) != 1) {
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单状态已变更");
+        }
+        int payMethod = row.getPayMethod() == null ? PAY_METHOD_PREPAID : row.getPayMethod();
+        return this.create(new PaymentCreateReqDTO(
+                row.getBizType(), row.getBizId(), row.getAmount(), payChannel, payMethod,
+                row.getPayerAccountId(), row.getPayerPhone()));
+    }
+
     /** 模拟支付成功。同业务已有成功单时，本单记为重复支付，不占用 paid_biz_key。 */
     @Transactional
     public PaymentRespVO mockPay(String paymentId) {
@@ -152,6 +183,25 @@ public class PaymentService {
         }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
+    }
+
+    /** App 支付订单串：只对待支付、未过用户窗口的支付宝单开放。 */
+    public String appPay(String paymentId) {
+        PaymentRow row = paymentMapper.findById(paymentId)
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+        if (!Integer.valueOf(CHANNEL_ALIPAY).equals(row.getPayChannel())) {
+            throw BizException.of(ErrorCode.CHANNEL_NOT_SUPPORTED, "该单不是支付宝渠道");
+        }
+        if (!Integer.valueOf(STATUS_PENDING).equals(row.getStatus())) {
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "只有待支付单可以发起支付");
+        }
+        if (userPayExpired(row, LocalDateTime.now())) {
+            throw BizException.of(ErrorCode.PAYMENT_EXPIRED);
+        }
+        int payMethod = row.getPayMethod() == null ? PAY_METHOD_PREPAID : row.getPayMethod();
+        int timeoutMinutes = Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)
+                ? (int) COLLECT_TTL.toMinutes() : (int) USER_PAY_TTL.toMinutes();
+        return alipayPaymentService.appPay(row, timeoutMinutes);
     }
 
     /** 支付宝主动查单。渠道未配置时直接拒绝。 */
