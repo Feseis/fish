@@ -36,6 +36,7 @@ public class AuthBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.logistics().baseUrl())
+                .defaultHeader("X-Internal-Token", props.logistics().internalToken())
                 .requestFactory(factory)
                 .build();
     }

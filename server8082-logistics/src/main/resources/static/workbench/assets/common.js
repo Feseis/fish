@@ -132,13 +132,21 @@ window.WB = (function () {
 
     async function logout() {
         try {
+            try {
+                await refresh();
+            } catch (_) {
+                // access 已过期且无法续期，仍继续尝试注销
+            }
+            const current = token();
             await fetch('/logistics/workbench/session/logout', {
                 method: 'POST',
                 credentials: 'same-origin',
-                headers: { 'Authorization': 'Bearer ' + token() }
+                headers: current ? { 'Authorization': 'Bearer ' + current } : {}
             });
+        } catch (_) {
+            // 注销请求失败不影响本地清理
         } finally {
-            setToken('');
+            sessionStorage.clear();
             location.href = '/workbench/login';
         }
     }
@@ -151,7 +159,7 @@ window.WB = (function () {
 
     function formatTime(value) {
         if (!value) return '—';
-        return String(value).replace('T', ' ').slice(0, 16);
+        return escapeHtml(String(value).replace('T', ' ').slice(0, 16));
     }
 
     return {

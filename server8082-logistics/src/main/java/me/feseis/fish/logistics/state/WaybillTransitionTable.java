@@ -35,6 +35,7 @@ public final class WaybillTransitionTable {
             rule(WaybillEvent.CANCEL, VARIANT_ORIGIN, state(1, 0, 0, 1), state(1, 1, 0, 1)),
             rule(WaybillEvent.CANCEL, VARIANT_ORIGIN, state(2, 0, 0, 1), state(2, 1, 0, 1)),
             rule(WaybillEvent.CANCEL, VARIANT_ORIGIN, state(10, 0, 0, 1), state(10, 1, 0, 1)),
+            rule(WaybillEvent.CANCEL, VARIANT_RETURN, state(2, 0, 0, 1), state(2, 2, 0, 2)),
             rule(WaybillEvent.CANCEL, VARIANT_RETURN, state(10, 0, 0, 1), state(10, 2, 0, 2)),
             // 待生效取消在下一站入站后生效
             rule(WaybillEvent.CANCEL_EFFECT, VARIANT_ORIGIN, state(10, 0, 0, 1), state(10, 1, 0, 1)),
@@ -43,9 +44,14 @@ public final class WaybillTransitionTable {
             rule(WaybillEvent.EXCEPTION_MARK, state(1, 0, 0, 1), state(1, 0, 1, 1)),
             rule(WaybillEvent.EXCEPTION_MARK, state(2, 0, 0, 1), state(2, 0, 1, 1)),
             rule(WaybillEvent.EXCEPTION_MARK, state(10, 0, 0, 1), state(10, 0, 1, 1)),
+            // 运输中、派送中也可登记丢件，异常标记不改变运输阶段
+            rule(WaybillEvent.EXCEPTION_MARK, state(3, 0, 0, 1), state(3, 0, 1, 1)),
+            rule(WaybillEvent.EXCEPTION_MARK, state(4, 0, 0, 1), state(4, 0, 1, 1)),
             rule(WaybillEvent.EXCEPTION_RESOLVE, state(1, 0, 1, 1), state(1, 0, 0, 1)),
             rule(WaybillEvent.EXCEPTION_RESOLVE, state(2, 0, 1, 1), state(2, 0, 0, 1)),
             rule(WaybillEvent.EXCEPTION_RESOLVE, state(10, 0, 1, 1), state(10, 0, 0, 1)),
+            rule(WaybillEvent.EXCEPTION_RESOLVE, state(3, 0, 1, 1), state(3, 0, 0, 1)),
+            rule(WaybillEvent.EXCEPTION_RESOLVE, state(4, 0, 1, 1), state(4, 0, 0, 1)),
             // 退回路径：装车、下一站入站、退回签收；运输阶段与正向共用同一套取值
             rule(WaybillEvent.LOAD, state(10, 2, 0, 2), state(3, 2, 0, 2)),
             rule(WaybillEvent.INBOUND, state(3, 2, 0, 2), state(10, 2, 0, 2)),

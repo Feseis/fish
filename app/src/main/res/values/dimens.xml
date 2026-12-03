@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 间距（4 的倍数） -->
+    <dimen name="fish_space_4">4dp</dimen>
+    <dimen name="fish_space_8">8dp</dimen>
+    <dimen name="fish_space_12">12dp</dimen>
+    <dimen name="fish_space_16">16dp</dimen>
+    <dimen name="fish_space_24">24dp</dimen>
+    <dimen name="fish_space_32">32dp</dimen>
+
+    <!-- 圆角 -->
+    <dimen name="fish_radius_card">12dp</dimen>
+    <dimen name="fish_radius_control">10dp</dimen>
+    <dimen name="fish_radius_tag">6dp</dimen>
+
+    <!-- 布局 -->
+    <dimen name="fish_page_margin">16dp</dimen>
+    <dimen name="fish_row_height">56dp</dimen>
+    <dimen name="fish_button_height">48dp</dimen>
+</resources>

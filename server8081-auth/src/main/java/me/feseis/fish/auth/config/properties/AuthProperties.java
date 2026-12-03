@@ -32,7 +32,7 @@ public record AuthProperties(@Valid Token token, @Valid Cookie cookie, @Valid Sm
     ) {
     }
 
-    public record Logistics(@NotBlank String baseUrl) {
+    public record Logistics(@NotBlank String baseUrl, @NotBlank String internalToken) {
     }
 
     /** 头像落盘目录与单文件上限（字节）。 */

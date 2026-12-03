@@ -58,6 +58,15 @@ public class WaybillInboundTxService {
         int status = waybill.getStatus();
         if (status == STATUS_INBOUND) {
             WaybillState current = WaybillState.of(waybill);
+            // 已入站的运单若存在待生效取消，重复入站时直接收敛，避免永久停留在“取消处理中”
+            Optional<WaybillState> cancelled = waybillCancelService.applyPending(
+                    waybill, current, site.getSiteId(), occurredAt);
+            if (cancelled.isPresent()) {
+                WaybillState state = cancelled.get();
+                return new WaybillInboundRespVO.Accepted(
+                        waybill.getWaybillNo(), waybill.getWaybillId(),
+                        state.status(), state.bizStatus(), false);
+            }
             return new WaybillInboundRespVO.Accepted(
                     waybill.getWaybillNo(), waybill.getWaybillId(),
                     current.status(), current.bizStatus(), true);

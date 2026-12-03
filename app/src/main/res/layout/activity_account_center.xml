@@ -11,9 +11,10 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/white"
-        android:paddingStart="20dp"
-        android:paddingTop="16dp"
-        android:paddingEnd="20dp">
+        android:paddingStart="@dimen/fish_page_margin"
+        android:paddingTop="@dimen/fish_space_16"
+        android:paddingEnd="@dimen/fish_page_margin"
+        android:paddingBottom="@dimen/fish_space_12">
 
         <TextView
             android:id="@+id/tv_account_center_back"
@@ -50,14 +51,14 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="20dp">
+                android:padding="@dimen/fish_page_margin">
 
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     app:cardBackgroundColor="@color/white"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="2dp"
+                    app:cardCornerRadius="@dimen/fish_radius_card"
+                    app:cardElevation="1dp"
                     app:strokeColor="@color/fish_card_stroke"
                     app:strokeWidth="1dp">
 
@@ -70,7 +71,7 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="20dp">
+                        android:padding="@dimen/fish_space_16">
 
                         <FrameLayout
                             android:layout_width="56dp"
@@ -99,7 +100,7 @@
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="14dp"
+                            android:layout_marginStart="@dimen/fish_space_12"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
@@ -135,7 +136,7 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
+                    android:layout_marginTop="@dimen/fish_space_24"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -161,8 +162,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     app:cardBackgroundColor="@color/white"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="2dp"
+                    app:cardCornerRadius="@dimen/fish_radius_card"
+                    app:cardElevation="1dp"
                     app:strokeColor="@color/fish_card_stroke"
                     app:strokeWidth="1dp">
 
@@ -176,10 +177,10 @@
                 <com.google.android.material.card.MaterialCardView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
+                    android:layout_marginTop="@dimen/fish_space_24"
                     app:cardBackgroundColor="@color/white"
-                    app:cardCornerRadius="20dp"
-                    app:cardElevation="2dp"
+                    app:cardCornerRadius="@dimen/fish_radius_card"
+                    app:cardElevation="1dp"
                     app:strokeColor="@color/fish_card_stroke"
                     app:strokeWidth="1dp">
 
@@ -192,10 +193,10 @@
                         android:focusable="true"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:paddingStart="20dp"
-                        android:paddingTop="16dp"
-                        android:paddingEnd="20dp"
-                        android:paddingBottom="16dp">
+                        android:paddingStart="@dimen/fish_space_16"
+                        android:paddingTop="@dimen/fish_space_16"
+                        android:paddingEnd="@dimen/fish_space_16"
+                        android:paddingBottom="@dimen/fish_space_16">
 
                         <LinearLayout
                             android:layout_width="0dp"
@@ -208,7 +209,7 @@
                                 android:layout_height="wrap_content"
                                 android:text="@string/account_center_service"
                                 android:textColor="@color/fish_text_primary"
-                                android:textSize="16sp" />
+                                android:textSize="15sp" />
 
                             <TextView
                                 android:id="@+id/tv_account_center_service"
@@ -217,8 +218,8 @@
                                 android:layout_marginTop="4dp"
                                 android:ellipsize="end"
                                 android:maxLines="1"
-                                android:textColor="@color/fish_text_secondary"
-                                android:textSize="13sp" />
+                                android:textColor="@color/fish_text_muted"
+                                android:textSize="12sp" />
                         </LinearLayout>
 
                         <ImageView
@@ -232,15 +233,15 @@
                 <TextView
                     android:id="@+id/btn_account_center_logout"
                     android:layout_width="match_parent"
-                    android:layout_height="52dp"
-                    android:layout_marginTop="24dp"
-                    android:background="@drawable/bg_settings_button"
+                    android:layout_height="@dimen/fish_button_height"
+                    android:layout_marginTop="@dimen/fish_space_24"
+                    android:background="@drawable/bg_btn_secondary"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:text="@string/settings_logout"
-                    android:textColor="@color/fish_text_primary"
-                    android:textSize="16sp" />
+                    android:textColor="@color/fish_error_text"
+                    android:textSize="15sp" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -248,7 +249,7 @@
                     android:layout_marginTop="8dp"
                     android:gravity="center"
                     android:text="@string/account_center_logout_note"
-                    android:textColor="@color/fish_text_secondary"
+                    android:textColor="@color/fish_text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
         </ScrollView>

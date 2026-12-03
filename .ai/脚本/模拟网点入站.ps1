@@ -4,7 +4,8 @@
 # 说明：先查运单当前网点，再按该网点调入站接口；不询问确认、不直接读写数据库。
 
 param(
-    [string]$BaseUrl = "http://localhost:8082"
+    [string]$BaseUrl = "http://localhost:8082",
+    [string]$InternalToken = "fish-internal-dev"
 )
 
 $ErrorActionPreference = "Stop"
@@ -18,6 +19,10 @@ function Invoke-Utf8Json {
         [hashtable]$Headers = @{},
         $Body = $null
     )
+    if ($Uri -like "*/internal/*" -and -not $Headers.ContainsKey("X-Internal-Token")) {
+        $Headers = $Headers.Clone()
+        $Headers["X-Internal-Token"] = $InternalToken
+    }
     $request = @{
         Method          = $Method
         Uri             = $Uri

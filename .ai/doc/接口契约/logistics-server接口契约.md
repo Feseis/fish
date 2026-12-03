@@ -993,3 +993,29 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 `registered=false` 仍返回 200，由调用方决定是否阻断。当前 APP 在「填写收件地址」页点确认时阻断并提示；寄件人页不调用。
 
+## 22 内部接口鉴权与工作台工具代理（D-128）
+
+### 22.1 内部接口鉴权
+
+- 范围：`/logistics/internal/**` 全部接口。
+- 请求头：`X-Internal-Token: <token>`，值取 `LOGISTICS_INTERNAL_TOKEN`，未配置时默认 `fish-internal-dev`。
+- 缺失或错误返回 401，code `INTERNAL_TOKEN_INVALID`。
+- 调用方：payment（支付回写、超时关单）、auth（姓名变更）已默认携带。
+
+### 22.2 工作台工具代理
+
+管理台系统工具不再直连内部接口，统一走以下接口（需管理员 Bearer）：
+
+| 方法 | 路径 | 入参 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/logistics/workbench/tools/waybill-site?waybillNo=` | 运单号 | 查询运单当前网点 |
+| POST | `/logistics/workbench/tools/inbound` | `{waybillNo}` | 模拟网点入站 |
+| POST | `/logistics/workbench/tools/training-voucher` | `{phone, staffRole, siteNo}` | 生成培训凭证 |
+| POST | `/logistics/workbench/tools/reset-locations?dryRun=` | - | 复位空闲司机与车辆 |
+
+四个接口均写审计：`TOOL_INBOUND`、`TOOL_VOUCHER`、`TOOL_RESET`。
+
+### 22.3 交接单作废
+
+`POST /logistics/workbench/handovers/{id}/void` 请求体新增必填 `reason`（1–100 字），原固定文案不再使用。
+

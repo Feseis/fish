@@ -16,7 +16,7 @@ window.WBCrud = (function () {
         mask.innerHTML = `
             <div class="crud-drawer" role="dialog" aria-modal="true">
                 <div class="crud-drawer-head">
-                    <h2>${options.title || ''}</h2>
+                    <h2></h2>
                     <button type="button" class="crud-close">关闭</button>
                 </div>
                 <form class="crud-form">
@@ -29,6 +29,7 @@ window.WBCrud = (function () {
             </div>`;
         document.body.appendChild(mask);
         activeDrawer = mask;
+        mask.querySelector('.crud-drawer-head h2').textContent = options.title || '';
 
         const form = mask.querySelector('form');
         const submit = form.querySelector('button[type="submit"]');
@@ -61,13 +62,14 @@ window.WBCrud = (function () {
             mask.className = 'crud-confirm-mask';
             mask.innerHTML = `
                 <div class="crud-confirm">
-                    <p>${message}</p>
+                    <p></p>
                     <div class="crud-actions">
                         <button type="button" class="crud-no">取消</button>
                         <button type="button" class="primary crud-yes">确认</button>
                     </div>
                 </div>`;
             document.body.appendChild(mask);
+            mask.querySelector('.crud-confirm p').textContent = message;
             const finish = value => {
                 mask.remove();
                 resolve(value);

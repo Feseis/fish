@@ -13,20 +13,23 @@ public interface SessionMapper {
 
     @Insert("""
             INSERT INTO auth_session
-              (auth_session_id, auth_account_id, refresh_hash, pwd_version, status, login_at, last_active_at, expire_at)
+              (auth_session_id, auth_account_id, refresh_hash, pwd_version, status,
+               login_at, last_active_at, expire_at, absolute_expire_at)
             VALUES
-              (#{sessionId}, #{accountId}, #{refreshHash}, #{pwdVersion}, 1, #{loginAt}, #{loginAt}, #{expireAt})
+              (#{sessionId}, #{accountId}, #{refreshHash}, #{pwdVersion}, 1,
+               #{loginAt}, #{loginAt}, #{expireAt}, #{absoluteExpireAt})
             """)
     void insert(@Param("sessionId") String sessionId,
                 @Param("accountId") String accountId,
                 @Param("refreshHash") String refreshHash,
                 @Param("pwdVersion") int pwdVersion,
                 @Param("loginAt") LocalDateTime loginAt,
-                @Param("expireAt") LocalDateTime expireAt);
+                @Param("expireAt") LocalDateTime expireAt,
+                @Param("absoluteExpireAt") LocalDateTime absoluteExpireAt);
 
     @Select("""
             SELECT auth_session_id AS session_id, auth_account_id AS account_id,
-                   pwd_version, status, expire_at
+                   pwd_version, status, expire_at, absolute_expire_at
             FROM auth_session
             WHERE refresh_hash = #{refreshHash}
             """)
@@ -34,22 +37,20 @@ public interface SessionMapper {
 
     @Select("""
             SELECT auth_session_id AS session_id, auth_account_id AS account_id,
-                   pwd_version, status, expire_at
+                   pwd_version, status, expire_at, absolute_expire_at
             FROM auth_session
             WHERE auth_session_id = #{sessionId}
             """)
     Optional<SessionRow> findBySessionId(@Param("sessionId") String sessionId);
 
-    @Update("UPDATE auth_session SET last_active_at = #{now} WHERE auth_session_id = #{sessionId}")
-    void touch(@Param("sessionId") String sessionId, @Param("now") LocalDateTime now);
-
-    /** 自动续期：只顺延 refresh 过期时间，不轮换 refresh 令牌。 */
+    /** 续期轮换：写入新 refresh 哈希，expire_at 已由调用方按绝对上限收敛。 */
     @Update("""
             UPDATE auth_session
-            SET expire_at = #{expireAt}, last_active_at = #{now}
+            SET refresh_hash = #{refreshHash}, expire_at = #{expireAt}, last_active_at = #{now}
             WHERE auth_session_id = #{sessionId} AND status = 1
             """)
-    int extend(@Param("sessionId") String sessionId,
+    int rotate(@Param("sessionId") String sessionId,
+               @Param("refreshHash") String refreshHash,
                @Param("expireAt") LocalDateTime expireAt,
                @Param("now") LocalDateTime now);
 

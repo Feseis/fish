@@ -1,5 +1,6 @@
 package com.feseis.fish.ui.auth;
 
+import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -11,25 +12,24 @@ import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
-import androidx.appcompat.app.AlertDialog;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.R;
-import com.feseis.fish.account.AccountNicknameLoader;
 import com.feseis.fish.account.AccountSessionManager;
 import com.feseis.fish.auth.api.AuthApi;
 import com.feseis.fish.auth.api.AuthApiProvider;
+import com.feseis.fish.auth.config.AuthEndpoint;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.core.model.AuthError;
-import com.feseis.fish.ui.settings.AccountAdapter;
+import com.feseis.fish.ui.settings.ConnectServiceActivity;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
@@ -37,7 +37,6 @@ import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -64,11 +63,8 @@ public class AuthActivity extends AppCompatActivity {
     private View rootView;
     private TextView titleView;
     private TextView subtitleView;
-    private View savedAccountsCard;
-    private RecyclerView savedAccountsList;
-    private TextView savedAccountsTitle;
-    private CircularProgressIndicator savedAccountsProgress;
-    private AccountAdapter savedAccountsAdapter;
+    private TextView savedAccountsEntry;
+    private TextView connectServiceEntry;
     private MaterialButtonToggleGroup modeGroup;
     private TextInputLayout phoneLayout;
     private TextInputLayout passwordLayout;
@@ -90,10 +86,9 @@ public class AuthActivity extends AppCompatActivity {
     private int mode = MODE_LOGIN;
     private boolean addAccount;
     private boolean submitting;
-    private boolean savedAccountsBusy;
     private int remainingSeconds;
     private boolean countdownRunning;
-    private final AccountNicknameLoader nicknameLoader = new AccountNicknameLoader();
+    private ActivityResultLauncher<Intent> savedAccountsLauncher;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable countdownRunnable = new Runnable() {
@@ -136,8 +131,22 @@ public class AuthActivity extends AppCompatActivity {
                     ? savedMode : MODE_LOGIN;
         }
 
+        this.savedAccountsLauncher = this.registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK) {
+                        this.setResult(RESULT_OK);
+                        this.finish();
+                        return;
+                    }
+                    if (result.getResultCode() == SavedAccountsActivity.RESULT_RELOGIN
+                            && result.getData() != null) {
+                        this.prefillRelogin(result.getData().getStringExtra(
+                                SavedAccountsActivity.EXTRA_PHONE));
+                    }
+                    this.refreshEntries();
+                });
         this.bindViews();
-        this.setupSavedAccounts();
+        this.setupEntries();
         this.setupModeGroup();
         this.setupInputs();
         this.setupSendCode();
@@ -171,10 +180,8 @@ public class AuthActivity extends AppCompatActivity {
         this.rootView = this.findViewById(R.id.auth_root);
         this.titleView = this.findViewById(R.id.tv_title);
         this.subtitleView = this.findViewById(R.id.tv_subtitle);
-        this.savedAccountsCard = this.findViewById(R.id.card_saved_accounts);
-        this.savedAccountsList = this.findViewById(R.id.rv_login_accounts);
-        this.savedAccountsTitle = this.findViewById(R.id.tv_saved_accounts_title);
-        this.savedAccountsProgress = this.findViewById(R.id.progress_saved_accounts);
+        this.savedAccountsEntry = this.findViewById(R.id.tv_auth_saved_accounts);
+        this.connectServiceEntry = this.findViewById(R.id.tv_auth_connect_service);
         this.modeGroup = this.findViewById(R.id.mode_group);
         this.phoneLayout = this.findViewById(R.id.til_phone);
         this.passwordLayout = this.findViewById(R.id.til_password);
@@ -193,31 +200,32 @@ public class AuthActivity extends AppCompatActivity {
         this.agreementView = this.findViewById(R.id.tv_agreement);
     }
 
-    private void setupSavedAccounts() {
-        this.savedAccountsAdapter = new AccountAdapter(new AccountAdapter.Listener() {
-            @Override
-            public void onAccountClick(AccountStore.Account account) {
-                AuthActivity.this.onSavedAccountClick(account);
-            }
+    private void setupEntries() {
+        this.savedAccountsEntry.setOnClickListener(v ->
+                this.savedAccountsLauncher.launch(
+                        new Intent(this, SavedAccountsActivity.class)));
+        this.connectServiceEntry.setOnClickListener(v ->
+                this.startActivity(new Intent(this, ConnectServiceActivity.class)));
+    }
 
-            @Override
-            public void onAddClick() {
-                // 认证页只展示已保存账号，不提供添加入口
-            }
-        });
-        this.savedAccountsAdapter.setShowAdd(false);
-        this.savedAccountsList.setLayoutManager(new LinearLayoutManager(this));
-        this.savedAccountsList.setAdapter(this.savedAccountsAdapter);
-        this.savedAccountsList.setNestedScrollingEnabled(false);
-        this.reloadSavedAccounts();
-        if (!this.addAccount) {
-            this.nicknameLoader.load(() -> {
-                if (this.isFinishing() || this.isDestroyed()) {
-                    return;
-                }
-                this.reloadSavedAccounts();
-            });
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (this.savedAccountsEntry != null) {
+            this.refreshEntries();
         }
+    }
+
+    private void refreshEntries() {
+        List<AccountStore.Account> accounts = AccountStore.list();
+        boolean show = this.mode == MODE_LOGIN && !this.addAccount && !accounts.isEmpty();
+        this.savedAccountsEntry.setVisibility(show ? View.VISIBLE : View.GONE);
+        this.savedAccountsEntry.setText(this.getString(
+                R.string.login_saved_accounts_entry, accounts.size()));
+        String host = AuthEndpoint.host(this);
+        this.connectServiceEntry.setText(host.isEmpty()
+                ? this.getString(R.string.login_server_unset)
+                : this.getString(R.string.login_server_current, host));
     }
 
     private void setupModeGroup() {
@@ -282,7 +290,7 @@ public class AuthActivity extends AppCompatActivity {
 
     private void setupSubmit() {
         this.submitButton.setOnClickListener(v -> {
-            if (this.submitting || this.savedAccountsBusy) {
+            if (this.submitting) {
                 return;
             }
             this.clearErrors();
@@ -309,7 +317,7 @@ public class AuthActivity extends AppCompatActivity {
         this.getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (submitting || savedAccountsBusy) {
+                if (submitting) {
                     return;
                 }
                 if (mode != MODE_LOGIN) {
@@ -330,7 +338,7 @@ public class AuthActivity extends AppCompatActivity {
     }
 
     private void switchToMode(int newMode) {
-        if (this.submitting || this.savedAccountsBusy || this.mode == newMode) {
+        if (this.submitting || this.mode == newMode) {
             return;
         }
         this.mode = newMode;
@@ -355,7 +363,7 @@ public class AuthActivity extends AppCompatActivity {
         this.submitButton.setText(this.submitText());
         this.switchView.setText(this.switchText());
         this.updateSections();
-        this.reloadSavedAccounts();
+        this.refreshEntries();
     }
 
     private void updateSections() {
@@ -426,73 +434,9 @@ public class AuthActivity extends AppCompatActivity {
         return R.string.auth_switch_to_register;
     }
 
-    private void reloadSavedAccounts() {
-        List<AccountStore.Account> accounts = AccountStore.list();
-        boolean visible = this.mode == MODE_LOGIN && !this.addAccount && !accounts.isEmpty();
-        this.savedAccountsCard.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (accounts.isEmpty()) {
-            this.savedAccountsAdapter.submit(Collections.emptyList(), "");
-            return;
-        }
-        LoginResult session = SessionStore.get().getSession();
-        this.savedAccountsAdapter.submit(accounts,
-                session == null ? "" : session.getAccountId());
-        this.savedAccountsTitle.setText(this.getString(
-                R.string.login_saved_accounts_title, accounts.size()));
-    }
-
-    private void onSavedAccountClick(AccountStore.Account account) {
-        if (this.submitting || this.savedAccountsBusy) {
-            return;
-        }
-        if (account.isExpired()) {
-            this.showExpiredAccount(account);
-            return;
-        }
-        this.setSavedAccountsBusy(true);
-        AccountSessionManager.switchTo(this, account, result -> {
-            if (this.isFinishing() || this.isDestroyed()) {
-                return;
-            }
-            this.setSavedAccountsBusy(false);
-            if (result == AccountSessionManager.Result.OK) {
-                this.setResult(RESULT_OK);
-                this.finish();
-            } else if (result == AccountSessionManager.Result.EXPIRED) {
-                this.reloadSavedAccounts();
-                AccountStore.Account updated = AccountStore.find(account.getAccountId());
-                this.showExpiredAccount(updated == null ? account : updated);
-            } else {
-                Toast.makeText(this, R.string.account_switch_network,
-                        Toast.LENGTH_SHORT).show();
-            }
-        });
-    }
-
-    private void showExpiredAccount(AccountStore.Account account) {
-        String reason = account.getExpiredReason();
-        if (AccountStore.REASON_FROZEN.equals(reason)
-                || AccountStore.REASON_CLOSED.equals(reason)) {
-            int title = AccountStore.REASON_FROZEN.equals(reason)
-                    ? R.string.account_frozen : R.string.account_closed;
-            new AlertDialog.Builder(this)
-                    .setTitle(title)
-                    .setPositiveButton(R.string.account_switch_ack, null)
-                    .show();
-            return;
-        }
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.account_switch_expired)
-                .setPositiveButton(R.string.account_switch_relogin, (dialog, which) ->
-                        this.prefillRelogin(account))
-                .setNegativeButton(R.string.account_switch_cancel, null)
-                .show();
-    }
-
     /** 过期账号重新登录：回到登录态，手机号预填并聚焦密码。 */
-    private void prefillRelogin(AccountStore.Account account) {
+    private void prefillRelogin(String phone) {
         this.switchToMode(MODE_LOGIN);
-        String phone = account.getLoginPhone();
         if (phone != null && !phone.isEmpty()) {
             this.phoneInput.setText(phone);
             this.phoneInput.setSelection(phone.length());
@@ -667,12 +611,6 @@ public class AuthActivity extends AppCompatActivity {
         for (int i = 0; i < this.modeGroup.getChildCount(); i++) {
             this.modeGroup.getChildAt(i).setEnabled(!submitting);
         }
-    }
-
-    private void setSavedAccountsBusy(boolean busy) {
-        this.savedAccountsBusy = busy;
-        this.savedAccountsList.setAlpha(busy ? 0.5f : 1f);
-        this.savedAccountsProgress.setVisibility(busy ? View.VISIBLE : View.GONE);
     }
 
     private void startCountdown() {

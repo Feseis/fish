@@ -288,41 +288,57 @@
                 title: '运单详情 · ' + (detail.waybillNo || ''),
                 submitText: '关闭',
                 body: `
-                    <div class="detail-grid">
-                        <div class="detail-item"><div class="k">运输状态</div><div class="v">${statusBadge(detail.status)}</div></div>
-                        <div class="detail-item"><div class="k">业务状态</div><div class="v">${bizBadge(detail.bizStatus)}</div></div>
-                        <div class="detail-item"><div class="k">异常</div><div class="v">${exceptionBadge(detail.exceptionStatus)}</div></div>
-                        <div class="detail-item"><div class="k">支付</div><div class="v">${payBadge(detail.payStatus)}</div></div>
-                        <div class="detail-item"><div class="k">当前网点</div><div class="v">${detail.currentSiteCode ? esc(detail.currentSiteCode) + ' · ' + esc(detail.currentSiteName || '') : '—'}</div></div>
-                        <div class="detail-item"><div class="k">创建时间</div><div class="v">${time(detail.createdAt)}</div></div>
-                        <div class="detail-item"><div class="k">揽收时间</div><div class="v">${time(detail.pickedAt)}</div></div>
-                        <div class="detail-item"><div class="k">签收时间</div><div class="v">${time(detail.deliveredAt)}</div></div>
+                    <div class="detail-section">
+                        <div class="detail-section-title">基础信息</div>
+                        <div class="detail-grid">
+                            <div class="detail-item"><div class="k">运输状态</div><div class="v">${statusBadge(detail.status)}</div></div>
+                            <div class="detail-item"><div class="k">业务状态</div><div class="v">${bizBadge(detail.bizStatus)}</div></div>
+                            <div class="detail-item"><div class="k">异常</div><div class="v">${exceptionBadge(detail.exceptionStatus)}</div></div>
+                            <div class="detail-item"><div class="k">支付</div><div class="v">${payBadge(detail.payStatus)}</div></div>
+                            <div class="detail-item"><div class="k">当前网点</div><div class="v">${detail.currentSiteCode ? esc(detail.currentSiteCode) + ' · ' + esc(detail.currentSiteName || '') : '—'}</div></div>
+                            <div class="detail-item"><div class="k">创建时间</div><div class="v">${time(detail.createdAt)}</div></div>
+                            <div class="detail-item"><div class="k">揽收时间</div><div class="v">${time(detail.pickedAt)}</div></div>
+                            <div class="detail-item"><div class="k">签收时间</div><div class="v">${time(detail.deliveredAt)}</div></div>
+                        </div>
                     </div>
-                    <div class="detail-grid">
-                        <div class="detail-item"><div class="k">寄件人</div><div class="v">${esc(detail.senderName || '—')} ${esc(detail.senderPhone || '')}</div></div>
-                        <div class="detail-item"><div class="k">寄件地址</div><div class="v">${regionText(detail.senderProvince, detail.senderCity, detail.senderDistrict, detail.senderDetailAddr)}</div></div>
-                        <div class="detail-item"><div class="k">收件人</div><div class="v">${esc(detail.receiverName || '—')} ${esc(detail.receiverPhone || '')}</div></div>
-                        <div class="detail-item"><div class="k">收件地址</div><div class="v">${regionText(detail.receiverProvince, detail.receiverCity, detail.receiverDistrict, detail.receiverDetailAddr)}</div></div>
-                        <div class="detail-item"><div class="k">物品</div><div class="v">${esc(detail.itemName || '—')}</div></div>
-                        <div class="detail-item"><div class="k">重量</div><div class="v">${detail.itemWeight == null ? '—' : esc(detail.itemWeight) + ' kg'}</div></div>
-                        <div class="detail-item"><div class="k">运输保障</div><div class="v">${detail.insurance ? esc(detail.insurance.productName) + ' · 保额 ¥' + money(detail.insurance.coverageAmount) + ' · ' + (INSURANCE_STATUS[detail.insurance.status] || '—') : '未购买'}</div></div>
-                        <div class="detail-item"><div class="k">运费 / 保障费</div><div class="v">${money(detail.freightAmount)} / ${detail.insurance ? money(detail.insurance.premiumAmount) : '0.00'}</div></div>
-                        <div class="detail-item"><div class="k">应付总额</div><div class="v">${money(detail.totalAmount)}</div></div>
-                        <div class="detail-item"><div class="k">备注</div><div class="v">${esc(detail.remark || '—')}</div></div>
+                    <div class="detail-section">
+                        <div class="detail-section-title">寄收件与物品</div>
+                        <div class="detail-grid">
+                            <div class="detail-item"><div class="k">寄件人</div><div class="v">${esc(detail.senderName || '—')} ${esc(detail.senderPhone || '')}</div></div>
+                            <div class="detail-item"><div class="k">寄件地址</div><div class="v">${regionText(detail.senderProvince, detail.senderCity, detail.senderDistrict, detail.senderDetailAddr)}</div></div>
+                            <div class="detail-item"><div class="k">收件人</div><div class="v">${esc(detail.receiverName || '—')} ${esc(detail.receiverPhone || '')}</div></div>
+                            <div class="detail-item"><div class="k">收件地址</div><div class="v">${regionText(detail.receiverProvince, detail.receiverCity, detail.receiverDistrict, detail.receiverDetailAddr)}</div></div>
+                            <div class="detail-item"><div class="k">物品</div><div class="v">${esc(detail.itemName || '—')}</div></div>
+                            <div class="detail-item"><div class="k">重量</div><div class="v">${detail.itemWeight == null ? '—' : esc(detail.itemWeight) + ' kg'}</div></div>
+                            <div class="detail-item"><div class="k">备注</div><div class="v">${esc(detail.remark || '—')}</div></div>
+                        </div>
+                    </div>
+                    <div class="detail-section">
+                        <div class="detail-section-title">金额与保障</div>
+                        <div class="detail-grid">
+                            <div class="detail-item"><div class="k">运输保障</div><div class="v">${detail.insurance ? esc(detail.insurance.productName) + ' · 保额 ¥' + money(detail.insurance.coverageAmount) + ' · ' + (INSURANCE_STATUS[detail.insurance.status] || '—') : '未购买'}</div></div>
+                            <div class="detail-item"><div class="k">运费 / 保障费</div><div class="v">${money(detail.freightAmount)} / ${detail.insurance ? money(detail.insurance.premiumAmount) : '0.00'}</div></div>
+                            <div class="detail-item"><div class="k">应付总额</div><div class="v">${money(detail.totalAmount)}</div></div>
+                        </div>
                     </div>
                     ${detail.claim ? `
-                    <div class="detail-grid">
-                        <div class="detail-item"><div class="k">理赔单号</div><div class="v mono">${esc(detail.claim.claimNo)}</div></div>
-                        <div class="detail-item"><div class="k">理赔状态</div><div class="v">${esc(CLAIM_STATUS[detail.claim.status] || '—')}</div></div>
-                        <div class="detail-item"><div class="k">核定赔付</div><div class="v">${detail.claim.approvedAmount == null ? '—' : money(detail.claim.approvedAmount)}</div></div>
-                        <div class="detail-item"><div class="k">赔付单号</div><div class="v mono">${esc(detail.claim.payoutNo || '—')}</div></div>
+                    <div class="detail-section">
+                        <div class="detail-section-title">理赔</div>
+                        <div class="detail-grid">
+                            <div class="detail-item"><div class="k">理赔单号</div><div class="v mono">${esc(detail.claim.claimNo)}</div></div>
+                            <div class="detail-item"><div class="k">理赔状态</div><div class="v">${esc(CLAIM_STATUS[detail.claim.status] || '—')}</div></div>
+                            <div class="detail-item"><div class="k">核定赔付</div><div class="v">${detail.claim.approvedAmount == null ? '—' : money(detail.claim.approvedAmount)}</div></div>
+                            <div class="detail-item"><div class="k">赔付单号</div><div class="v mono">${esc(detail.claim.payoutNo || '—')}</div></div>
+                        </div>
                     </div>` : ''}
-                    <div class="card-head"><h2>轨迹</h2></div>
-                    <div class="table-wrap">
-                        <table>
-                            <thead><tr><th>时间</th><th>动作</th><th>运输状态</th><th>操作方</th><th>操作人</th><th>网点</th></tr></thead>
-                            <tbody>${traceRows}</tbody>
-                        </table>
+                    <div class="detail-section">
+                        <div class="detail-section-title">轨迹</div>
+                        <div class="table-wrap">
+                            <table>
+                                <thead><tr><th>时间</th><th>动作</th><th>运输状态</th><th>操作方</th><th>操作人</th><th>网点</th></tr></thead>
+                                <tbody>${traceRows}</tbody>
+                            </table>
+                        </div>
                     </div>`,
                 onSubmit: async () => {
                     WBCrud.closeDrawer();

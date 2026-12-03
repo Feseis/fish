@@ -14,4 +14,5 @@ public class SessionRow {
     private Integer pwdVersion;
     private Integer status;
     private LocalDateTime expireAt;
+    private LocalDateTime absoluteExpireAt;
 }

@@ -388,38 +388,23 @@ public final class HttpAuthApi implements AuthApi {
         out.write(text.getBytes(StandardCharsets.UTF_8));
     }
 
-    /** 登录与注册成功时把 Set-Cookie 里的 refresh 令牌落盘，供冷启动恢复。 */
+    /** 登录/注册成功写入账号；refresh 轮换成功则只更新当前账号与冷启动镜像。 */
     private static void rememberRefreshToken(Map<String, List<String>> headers, Object parsed) {
-        if (!(parsed instanceof LoginResult)) {
-            return;
-        }
-        String token = extractRefreshToken(headers);
+        String token = TokenRefresher.extractRefreshToken(headers);
         if (token == null || token.isEmpty()) {
             return;
         }
-        LoginResult login = (LoginResult) parsed;
-        AccountStore.upsert(login, token);
-    }
-
-    private static String extractRefreshToken(Map<String, List<String>> headers) {
-        if (headers == null) {
-            return null;
-        }
-        for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
-            if (entry.getKey() == null || !"Set-Cookie".equalsIgnoreCase(entry.getKey())) {
-                continue;
-            }
-            for (String value : entry.getValue()) {
-                if (value == null || !value.startsWith("refresh_token=")) {
-                    continue;
+        if (parsed instanceof LoginResult) {
+            AccountStore.upsert((LoginResult) parsed, token);
+        } else if (parsed instanceof RefreshResult) {
+            LoginResult current = SessionStore.get().getSession();
+            if (current != null) {
+                AccountStore.updateRefreshToken(current.getAccountId(), token);
+                if (current.getAccountId().equals(PersistentSessionStore.getAccountId())) {
+                    PersistentSessionStore.saveRefreshToken(token);
                 }
-                int end = value.indexOf(';');
-                return end < 0
-                        ? value.substring("refresh_token=".length())
-                        : value.substring("refresh_token=".length(), end);
             }
         }
-        return null;
     }
 
     private static final class Response {

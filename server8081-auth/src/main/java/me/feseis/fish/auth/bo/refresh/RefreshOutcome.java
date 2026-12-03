@@ -5,8 +5,8 @@ import java.time.Duration;
 import me.feseis.fish.auth.vo.refresh.RefreshRespVO;
 
 /**
- * 续期结果。续期令牌过期而 access 仍有效时，服务端会顺延 refresh 过期时间，
- * 并需要把原 refresh 令牌重新写入 Cookie，客户端才会保留新的 7 天有效期。
+ * 续期结果。每次续期都会轮换 refresh 令牌，由 Controller 写入 Set-Cookie；
+ * refreshTtl 为本次 refresh 到期时间减去当前时间，已按会话绝对上限收敛。
  */
 public record RefreshOutcome(RefreshRespVO response, String refreshToken, Duration refreshTtl) {
 }

@@ -179,29 +179,44 @@
             title: '理赔详情 · ' + item.claimNo,
             submitText: '关闭',
             body: `
-                <div class="detail-grid">
-                    <div class="detail-item"><div class="k">理赔单号</div><div class="v mono">${esc(item.claimNo)}</div></div>
-                    <div class="detail-item"><div class="k">运单号</div><div class="v mono">${esc(item.waybillNo || '—')}</div></div>
-                    <div class="detail-item"><div class="k">申请人</div><div class="v">${esc(item.applicantName || '—')}</div></div>
-                    <div class="detail-item"><div class="k">来源</div><div class="v">${esc(SOURCE[item.source] || '—')}</div></div>
-                    <div class="detail-item"><div class="k">类型</div><div class="v">${TYPE[item.claimType] || '—'}</div></div>
-                    <div class="detail-item"><div class="k">状态</div><div class="v">${statusBadge(item.status)}</div></div>
-                    <div class="detail-item"><div class="k">损失金额</div><div class="v">${money(item.lossAmount)}</div></div>
-                    <div class="detail-item"><div class="k">保额快照</div><div class="v">${money(item.coverageAmount)}</div></div>
-                    <div class="detail-item"><div class="k">核定赔付</div><div class="v">${item.approvedAmount == null ? '—' : money(item.approvedAmount)}</div></div>
-                    <div class="detail-item"><div class="k">赔付单号</div><div class="v mono">${esc(item.payoutNo || '—')}</div></div>
-                    <div class="detail-item"><div class="k">赔付时间</div><div class="v">${time(item.paidAt)}</div></div>
-                    <div class="detail-item"><div class="k">创建时间</div><div class="v">${time(item.createdAt)}</div></div>
+                <div class="detail-section">
+                    <div class="detail-section-title">基础信息</div>
+                    <div class="detail-grid">
+                        <div class="detail-item"><div class="k">理赔单号</div><div class="v mono">${esc(item.claimNo)}</div></div>
+                        <div class="detail-item"><div class="k">运单号</div><div class="v mono">${esc(item.waybillNo || '—')}</div></div>
+                        <div class="detail-item"><div class="k">申请人</div><div class="v">${esc(item.applicantName || '—')}</div></div>
+                        <div class="detail-item"><div class="k">来源</div><div class="v">${esc(SOURCE[item.source] || '—')}</div></div>
+                        <div class="detail-item"><div class="k">类型</div><div class="v">${TYPE[item.claimType] || '—'}</div></div>
+                        <div class="detail-item"><div class="k">状态</div><div class="v">${statusBadge(item.status)}</div></div>
+                        <div class="detail-item"><div class="k">创建时间</div><div class="v">${time(item.createdAt)}</div></div>
+                    </div>
                 </div>
-                <div class="crud-field"><label>理赔说明</label><div>${esc(item.claimReason || '—')}</div></div>
-                ${item.auditRemark ? `<div class="crud-field"><label>审核意见</label><div>${esc(item.auditRemark)}</div></div>` : ''}
-                ${evidenceHtml}
-                ${actionHtml}
-                ${item.status === 0 ? `<div class="table-actions" style="margin-top:12px;">
-                    <button type="button" id="btnApprove" class="primary">通过</button>
-                    <button type="button" id="btnReject" class="link-btn danger">驳回</button>
-                </div>` : ''}
-                ${payoutHtml}`,
+                <div class="detail-section">
+                    <div class="detail-section-title">金额与赔付</div>
+                    <div class="detail-grid">
+                        <div class="detail-item"><div class="k">损失金额</div><div class="v">${money(item.lossAmount)}</div></div>
+                        <div class="detail-item"><div class="k">保额快照</div><div class="v">${money(item.coverageAmount)}</div></div>
+                        <div class="detail-item"><div class="k">核定赔付</div><div class="v">${item.approvedAmount == null ? '—' : money(item.approvedAmount)}</div></div>
+                        <div class="detail-item"><div class="k">赔付单号</div><div class="v mono">${esc(item.payoutNo || '—')}</div></div>
+                        <div class="detail-item"><div class="k">赔付时间</div><div class="v">${time(item.paidAt)}</div></div>
+                    </div>
+                </div>
+                <div class="detail-section">
+                    <div class="detail-section-title">凭证与说明</div>
+                    <div class="crud-field"><label>理赔说明</label><div>${esc(item.claimReason || '—')}</div></div>
+                    ${item.auditRemark ? `<div class="crud-field"><label>审核意见</label><div>${esc(item.auditRemark)}</div></div>` : ''}
+                    ${evidenceHtml}
+                </div>
+                ${actionHtml || payoutHtml ? `
+                <div class="detail-section">
+                    <div class="detail-section-title">处理</div>
+                    ${actionHtml}
+                    ${item.status === 0 ? `<div class="table-actions" style="margin-top:12px;">
+                        <button type="button" id="btnApprove" class="primary">通过</button>
+                        <button type="button" id="btnReject" class="link-btn danger">驳回</button>
+                    </div>` : ''}
+                    ${payoutHtml}
+                </div>` : ''}`,
             onSubmit: async () => WBCrud.closeDrawer()
         });
         if (item.status === 0) {

@@ -32,10 +32,22 @@ public interface RefundMapper {
                      @Param("refundedAt") LocalDateTime refundedAt);
 
     /** 退款回查：支付宝渠道仍未完成的退款单。 */
-    @Select("SELECT r.refund_id, r.payment_id, r.refund_no, r.amount, "
+    @Select("SELECT r.refund_id, r.payment_id, r.refund_no, r.amount, r.retry_count, "
             + "p.payment_no, p.biz_type, p.biz_id "
             + "FROM refund r JOIN payment p ON p.payment_id = r.payment_id "
             + "WHERE r.status = 1 AND p.pay_channel = 2 "
             + "ORDER BY r.refund_id LIMIT #{limit}")
     List<RefundTaskRow> listPendingAlipay(@Param("limit") int limit);
+
+    /**
+     * 退款重试失败：次数 +1；达到上限置 status=3 失败终态并写备注。
+     * status 赋值在前，确保 CASE 读到的是自增前的 retry_count。
+     */
+    @Update("UPDATE refund SET "
+            + "status = CASE WHEN retry_count + 1 >= #{maxRetry} THEN 3 ELSE status END, "
+            + "retry_count = retry_count + 1, refund_remark = #{failReason} "
+            + "WHERE refund_id = #{refundId} AND status = 1")
+    int markRetryFailed(@Param("refundId") String refundId,
+                        @Param("maxRetry") int maxRetry,
+                        @Param("failReason") String failReason);
 }

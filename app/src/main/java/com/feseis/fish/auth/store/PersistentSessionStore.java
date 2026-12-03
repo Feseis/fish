@@ -54,6 +54,14 @@ public final class PersistentSessionStore {
         return !getRefreshToken().isEmpty();
     }
 
+    /** 只更新 refresh 令牌，保留账号摘要；续期轮换后供冷启动使用。 */
+    public static void saveRefreshToken(String refreshToken) {
+        if (prefs == null || refreshToken == null || refreshToken.isEmpty()) {
+            return;
+        }
+        prefs.edit().putString(KEY_REFRESH_TOKEN, refreshToken).apply();
+    }
+
     /** 只更新角色列表，保留 refresh 令牌与账号摘要。 */
     public static void saveRoles(List<Integer> roles) {
         if (prefs == null) {

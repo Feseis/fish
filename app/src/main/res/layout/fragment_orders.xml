@@ -11,10 +11,16 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/white"
+        android:paddingStart="@dimen/fish_space_8"
+        android:paddingEnd="@dimen/fish_space_8"
         android:saveEnabled="false"
         app:tabIndicatorColor="@color/fish_primary"
         app:tabIndicatorFullWidth="false"
+        app:tabIndicatorGravity="bottom"
+        app:tabIndicatorHeight="3dp"
         app:tabMode="scrollable"
+        app:tabPaddingEnd="@dimen/fish_space_12"
+        app:tabPaddingStart="@dimen/fish_space_12"
         app:tabSelectedTextColor="@color/fish_primary"
         app:tabTextColor="@color/fish_text_secondary" />
 
@@ -28,7 +34,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
-            android:padding="16dp" />
+            android:paddingStart="@dimen/fish_space_16"
+            android:paddingTop="@dimen/fish_space_16"
+            android:paddingEnd="@dimen/fish_space_16"
+            android:paddingBottom="@dimen/fish_space_8" />
 
         <LinearLayout
             android:id="@+id/empty_orders"
@@ -37,11 +46,20 @@
             android:layout_gravity="center"
             android:gravity="center"
             android:orientation="vertical"
+            android:padding="@dimen/fish_space_24"
             android:visibility="gone">
+
+            <ImageView
+                android:layout_width="64dp"
+                android:layout_height="64dp"
+                android:alpha="0.35"
+                android:contentDescription="@string/orders_empty"
+                android:src="@drawable/ic_nav_order" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/fish_space_12"
                 android:text="@string/orders_empty"
                 android:textColor="@color/fish_text_secondary"
                 android:textSize="15sp" />
@@ -65,7 +83,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="@dimen/fish_space_16"
                 android:text="@string/orders_guest"
                 android:textColor="@color/fish_text_secondary"
                 android:textSize="15sp" />
@@ -74,7 +92,7 @@
                 android:id="@+id/btn_orders_login"
                 android:layout_width="wrap_content"
                 android:layout_height="44dp"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="@dimen/fish_space_16"
                 android:minWidth="160dp"
                 android:text="@string/orders_go_login"
                 android:textSize="14sp"

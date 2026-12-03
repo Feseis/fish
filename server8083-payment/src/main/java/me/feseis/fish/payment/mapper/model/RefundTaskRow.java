@@ -14,4 +14,5 @@ public class RefundTaskRow {
     private String paymentNo;
     private Integer bizType;
     private String bizId;
+    private Integer retryCount;
 }

@@ -7,7 +7,8 @@
 param(
     [string]$AuthBaseUrl = "http://localhost:8081",
     [string]$LogisticsBaseUrl = "http://localhost:8082",
-    [string]$Password = "123456"
+    [string]$Password = "123456",
+    [string]$InternalToken = "fish-internal-dev"
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,6 +23,10 @@ function Invoke-Utf8Json {
         [hashtable]$Headers = @{},
         $Body = $null
     )
+    if ($Uri -like "*/internal/*" -and -not $Headers.ContainsKey("X-Internal-Token")) {
+        $Headers = $Headers.Clone()
+        $Headers["X-Internal-Token"] = $InternalToken
+    }
     $request = @{
         Method          = $Method
         Uri             = $Uri

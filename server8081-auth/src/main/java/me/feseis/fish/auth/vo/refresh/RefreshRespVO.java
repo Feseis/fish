@@ -3,8 +3,8 @@ package me.feseis.fish.auth.vo.refresh;
 import java.time.OffsetDateTime;
 
 /**
- * 续期出参。响应体只回新的短期令牌；refresh 已过期而被顺延时，
- * 服务端通过 Set-Cookie 重发同一个 refresh 令牌，不轮换。
+ * 续期出参。响应体只回新的短期令牌；每次续期都会轮换 refresh 令牌，
+ * 新令牌通过 Set-Cookie 下发（旧令牌在 60 秒宽限期后失效）。
  */
 public record RefreshRespVO(
         String accessToken,

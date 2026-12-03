@@ -28,7 +28,7 @@ public class HandoverResourceGuard {
     private final HandoverResourceRule resourceRule;
 
     public StaffOptionRow requireDriver(TransportLineRow line, String driverStaffId) {
-        StaffOptionRow driver = staffMapper.findOnDutyById(driverStaffId)
+        StaffOptionRow driver = staffMapper.findOnDutyByIdForUpdate(driverStaffId)
                 .orElseThrow(() -> BizException.of(
                         ErrorCode.STAFF_FORBIDDEN, "司机不存在或已离职"));
         if (!Integer.valueOf(STAFF_ROLE_DRIVER).equals(driver.getStaffRole())) {
@@ -46,7 +46,7 @@ public class HandoverResourceGuard {
     }
 
     public VehicleOptionRow requireVehicle(TransportLineRow line, String vehicleId) {
-        VehicleOptionRow vehicle = vehicleMapper.findAvailableById(vehicleId)
+        VehicleOptionRow vehicle = vehicleMapper.findAvailableByIdForUpdate(vehicleId)
                 .orElseThrow(() -> BizException.of(
                         ErrorCode.NOT_FOUND, "车辆不存在或不可用"));
         List<String> candidateSiteIds = resourceRule.candidateSiteIds(line);

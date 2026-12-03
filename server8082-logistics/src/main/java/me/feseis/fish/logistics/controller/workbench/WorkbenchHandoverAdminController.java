@@ -1,5 +1,6 @@
 package me.feseis.fish.logistics.controller.workbench;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
 import me.feseis.fish.logistics.service.workbench.WorkbenchAuditService;
@@ -26,12 +27,10 @@ public class WorkbenchHandoverAdminController {
     @PostMapping("/handovers/{handoverId}/void")
     public void voidHandover(
             @PathVariable String handoverId,
-            @RequestBody(required = false) HandoverVoidReqVO req,
+            @Valid @RequestBody HandoverVoidReqVO req,
             @RequestAttribute(WorkbenchAdminInterceptor.ATTR_PHONE) String phone,
             @RequestAttribute(WorkbenchAdminInterceptor.ATTR_NAME) String name) {
         handoverAdminService.voidHandover(handoverId);
-        String reason = req == null || req.reason() == null || req.reason().isBlank()
-                ? "管理员手动作废" : req.reason().trim();
-        auditService.record(phone, name, "HANDOVER_VOID", "HANDOVER", handoverId, reason);
+        auditService.record(phone, name, "HANDOVER_VOID", "HANDOVER", handoverId, req.reason().trim());
     }
 }

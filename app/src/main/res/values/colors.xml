@@ -2,16 +2,38 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="fish_primary">#FF1677FF</color>
-    <color name="fish_bg_top">#FFE7F1FF</color>
+
+    <!-- 品牌主色 -->
+    <color name="fish_primary">#FF2563EB</color>
+    <color name="fish_primary_dark">#FF1D4ED8</color>
+    <color name="fish_primary_soft">#FFEFF6FF</color>
+    <color name="fish_primary_soft_2">#FFDBEAFE</color>
+    <color name="fish_bg_top">#FFEFF6FF</color>
     <color name="fish_bg_bottom">#FFF8FBFF</color>
-    <color name="fish_text_primary">#FF17233D</color>
-    <color name="fish_text_secondary">#FF6B7A91</color>
-    <color name="fish_text_muted">#FF9AA6B2</color>
-    <color name="fish_card_stroke">#FFE5EDF8</color>
-    <color name="fish_success">#FF18A058</color>
-    <color name="fish_warning">#FFB76E00</color>
-    <color name="fish_error">#FFD03050</color>
+
+    <!-- 文字 -->
+    <color name="fish_text_primary">#FF0F172A</color>
+    <color name="fish_text_secondary">#FF475569</color>
+    <color name="fish_text_muted">#FF64748B</color>
+
+    <!-- 背景与描边 -->
+    <color name="fish_page_bg">#FFF5F7FA</color>
+    <color name="fish_divider">#FFE2E8F0</color>
+    <color name="fish_card_stroke">#FFE8EEF7</color>
+
+    <!-- 状态色 -->
+    <color name="fish_success">#FF16A34A</color>
+    <color name="fish_success_soft">#FFDCFCE7</color>
+    <color name="fish_success_text">#FF15803D</color>
+    <color name="fish_warning">#FFF59E0B</color>
+    <color name="fish_warning_soft">#FFFEF3C7</color>
+    <color name="fish_warning_text">#FFB45309</color>
+    <color name="fish_error">#FFEF4444</color>
+    <color name="fish_error_soft">#FFFEE2E2</color>
+    <color name="fish_error_text">#FFDC2626</color>
+    <color name="fish_return">#FF6D28D9</color>
+    <color name="fish_return_soft">#FFEDE9FE</color>
+
     <color name="fish_placeholder">#FFD9D9D9</color>
     <color name="fish_photo_mask">#CCFFFFFF</color>
 </resources>

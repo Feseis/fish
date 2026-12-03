@@ -15,7 +15,7 @@
     </div>
 
     <div class="alert warn">
-        以下操作调用内部接口，接口本身不鉴权，仅用于局域网演示环境。
+        以下操作通过管理台工具接口执行，需要有效的管理台登录态，操作会写入审计。
     </div>
 
     <div class="tool-grid">
@@ -25,6 +25,7 @@
                 <span class="route">查询运单当前网点后直接入站</span>
             </div>
             <div>
+                <p class="tool-risk">风险：会直接改变运单当前网点与运输状态，并写入轨迹，仅限演示环境使用。</p>
                 <div class="tool-row">
                     <input id="inboundWaybillNo" class="tool-input" type="text"
                            placeholder="运单号，如 FF261116000001">
@@ -41,6 +42,7 @@
                 <span class="route">按手机号、岗位与归属网点发证</span>
             </div>
             <div>
+                <p class="tool-risk">风险：凭证 7 天内有效，签发后同步认证服务，请先核对手机号与岗位。</p>
                 <div class="tool-form">
                     <div class="field">
                         <label for="trainingPhone">手机号</label>
@@ -71,6 +73,7 @@
                 <span class="route">把空闲资源的当前位置重置回归属网点</span>
             </div>
             <div>
+                <p class="tool-risk">风险：执行后会改写司机与车辆的当前位置，被占用资源会跳过；请先预览再执行。</p>
                 <div class="tool-row">
                     <button id="btnPreviewReset">预览</button>
                     <button id="btnExecuteReset" class="primary">执行复位</button>
@@ -87,10 +90,10 @@
 <script src="/workbench/assets/shell.js?v=20261203d"></script>
 <script>
 const API = {
-    locate: (waybillNo) => `/logistics/internal/waybills/${encodeURIComponent(waybillNo)}/site`,
-    inbound: '/logistics/internal/site/waybills/inbound',
-    training: '/logistics/internal/staff-trainings',
-    resetLocations: (dryRun) => `/logistics/internal/demo/locations/reset?dryRun=${dryRun}`,
+    locate: (waybillNo) => `/logistics/workbench/tools/waybill-site?waybillNo=${encodeURIComponent(waybillNo)}`,
+    inbound: '/logistics/workbench/tools/inbound',
+    training: '/logistics/workbench/tools/training-voucher',
+    resetLocations: (dryRun) => `/logistics/workbench/tools/reset-locations?dryRun=${dryRun}`,
     sites: '/logistics/workbench/sites'
 };
 
@@ -125,13 +128,6 @@ function setToolResult(id, type, html) {
     const el = $(id);
     el.className = 'tool-result' + (type ? ' ' + type : '');
     el.innerHTML = html;
-}
-
-function localDateTime() {
-    const d = new Date();
-    const pad = (value) => String(value).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-        + `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
 async function loadSites() {
@@ -180,20 +176,15 @@ async function submitInbound() {
     const button = $('btnInboundWaybill');
     button.disabled = true;
     try {
-        const site = await api(API.locate(waybillNo));
-        if (!site.siteCode) {
-            setToolResult('inboundResult', 'warn', `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
-            return;
-        }
         const result = await api(API.inbound, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                siteCode: site.siteCode,
-                occurredAt: localDateTime(),
-                waybillNos: [waybillNo]
-            })
+            body: JSON.stringify({ waybillNo })
         });
+        if (!result.siteCode) {
+            setToolResult('inboundResult', 'warn', `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
+            return;
+        }
         const rejected = (result.rejected || [])[0];
         if (rejected) {
             setToolResult('inboundResult', 'error', escapeHtml(rejected.message || '入站失败'));
@@ -206,7 +197,7 @@ async function submitInbound() {
         }
         setToolResult('inboundResult', accepted.already ? 'warn' : 'ok',
             `${escapeHtml(waybillNo)} ${accepted.already ? '已经入站' : '已入站'}`
-            + ` · ${escapeHtml(site.siteCode)} ${escapeHtml(site.siteName)}`);
+            + ` · ${escapeHtml(result.siteCode)} ${escapeHtml(result.siteName)}`);
     } catch (e) {
         setToolResult('inboundResult', 'error', escapeHtml(e.message));
     } finally {
@@ -232,7 +223,7 @@ async function submitTraining() {
         const result = await api(API.training, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ phone, staffRole, siteCode })
+            body: JSON.stringify({ phone, staffRole, siteNo: siteCode })
         });
         setToolResult('trainingResult', 'ok',
             `<div>凭证码 <span class="voucher-code">${escapeHtml(result.voucherCode)}</span>`

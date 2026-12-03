@@ -3,9 +3,9 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
+    android:layout_marginBottom="@dimen/fish_space_12"
     app:cardBackgroundColor="@color/white"
-    app:cardCornerRadius="16dp"
+    app:cardCornerRadius="@dimen/fish_radius_card"
     app:cardElevation="1dp"
     app:strokeColor="@color/fish_card_stroke"
     app:strokeWidth="1dp">
@@ -14,7 +14,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="@dimen/fish_space_16">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -35,30 +35,44 @@
                 android:id="@+id/tv_handover_status"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/fish_space_8"
+                android:background="@drawable/bg_status_tag"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="@dimen/fish_space_8"
+                android:paddingTop="3dp"
+                android:paddingEnd="@dimen/fish_space_8"
+                android:paddingBottom="3dp"
                 android:textColor="@color/fish_primary"
-                android:textSize="14sp" />
+                android:textSize="11sp" />
         </LinearLayout>
 
         <TextView
             android:id="@+id/tv_handover_route"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="@dimen/fish_space_12"
             android:textColor="@color/fish_text_primary"
-            android:textSize="14sp" />
+            android:textSize="15sp" />
 
         <TextView
             android:id="@+id/tv_handover_line"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/fish_text_secondary"
+            android:layout_marginTop="@dimen/fish_space_4"
+            android:textColor="@color/fish_text_muted"
             android:textSize="12sp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/fish_space_12"
+            android:background="@color/fish_divider" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="@dimen/fish_space_8"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -67,6 +81,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:fontFamily="monospace"
                 android:textColor="@color/fish_text_secondary"
                 android:textSize="12sp" />
 
@@ -74,8 +89,11 @@
                 android:id="@+id/tv_handover_progress"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/fish_space_8"
+                android:fontFamily="monospace"
                 android:textColor="@color/fish_primary"
-                android:textSize="13sp" />
+                android:textSize="13sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

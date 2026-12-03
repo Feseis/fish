@@ -42,6 +42,13 @@ public class InternalPaymentController {
         return paymentSettlementService.settle(req);
     }
 
+    /** 内部接口：支付超时补偿先行关单，关闭待支付单并补写 event_type=4，重复调用幂等。 */
+    @PostMapping("/payment/internal/waybills/{waybillId}/timeout-close")
+    public PaymentService.TimeoutCloseResult timeoutClose(
+            @org.springframework.web.bind.annotation.PathVariable String waybillId) {
+        return paymentService.timeoutCloseByWaybill(waybillId);
+    }
+
     /** 内部接口：手动投递 payment_outbox 到物流，limit 默认 50。 */
     @PostMapping(PaymentApiPaths.CLAIM_PAYOUT)
     public ClaimPayoutRespDTO claimPayout(@Valid @RequestBody ClaimPayoutReqDTO req) {

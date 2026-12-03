@@ -163,6 +163,14 @@ public final class AccountStore {
         });
     }
 
+    /** 续期成功且服务端轮换了 refresh 时，只更新对应账号的 refresh。 */
+    public static synchronized void updateRefreshToken(String accountId, String refreshToken) {
+        if (refreshToken == null || refreshToken.isEmpty()) {
+            return;
+        }
+        update(accountId, account -> account.refreshToken = refreshToken);
+    }
+
     /** 缓存物流岗位，供账号切换页直接展示，避免逐账号拉 staff/me。 */
     public static synchronized void updateStaffRole(String accountId, int staffRole) {
         update(accountId, account -> account.staffRole = staffRole);

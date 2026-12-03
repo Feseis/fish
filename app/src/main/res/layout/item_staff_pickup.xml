@@ -3,9 +3,10 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginBottom="12dp"
+    android:layout_marginBottom="@dimen/fish_space_12"
+    android:foreground="@drawable/bg_card_accent_left"
     app:cardBackgroundColor="@color/white"
-    app:cardCornerRadius="16dp"
+    app:cardCornerRadius="@dimen/fish_radius_card"
     app:cardElevation="1dp"
     app:strokeColor="@color/fish_card_stroke"
     app:strokeWidth="1dp">
@@ -14,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="16dp">
+        android:padding="@dimen/fish_space_16">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -24,17 +25,29 @@
 
             <TextView
                 android:id="@+id/tv_pickup_status"
-                android:layout_width="0dp"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:background="@drawable/bg_status_tag"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:paddingStart="@dimen/fish_space_8"
+                android:paddingTop="3dp"
+                android:paddingEnd="@dimen/fish_space_8"
+                android:paddingBottom="3dp"
                 android:textColor="@color/fish_primary"
-                android:textSize="14sp" />
+                android:textSize="11sp" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
 
             <TextView
                 android:id="@+id/tv_pickup_time"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/fish_text_secondary"
+                android:layout_marginStart="@dimen/fish_space_8"
+                android:textColor="@color/fish_text_muted"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -42,22 +55,31 @@
             android:id="@+id/tv_pickup_sender"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="@dimen/fish_space_12"
             android:textColor="@color/fish_text_primary"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/tv_pickup_address"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
+            android:layout_marginTop="@dimen/fish_space_4"
+            android:ellipsize="end"
+            android:maxLines="2"
             android:textColor="@color/fish_text_secondary"
             android:textSize="13sp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="@dimen/fish_space_12"
+            android:background="@color/fish_divider" />
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="@dimen/fish_space_8"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -66,21 +88,22 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/fish_text_secondary"
+                android:textColor="@color/fish_text_muted"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/tv_pickup_pay"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="@color/fish_text_secondary"
+                android:textColor="@color/fish_text_muted"
                 android:textSize="12sp" />
 
             <TextView
                 android:id="@+id/tv_pickup_amount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
+                android:layout_marginStart="@dimen/fish_space_12"
+                android:fontFamily="monospace"
                 android:textColor="@color/fish_text_primary"
                 android:textSize="16sp"
                 android:textStyle="bold" />

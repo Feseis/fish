@@ -57,6 +57,12 @@ public interface StaffMapper {
             + "WHERE st.logistics_staff_id = #{staffId} AND st.enabled = 1")
     Optional<StaffOptionRow> findOnDutyById(@Param("staffId") String staffId);
 
+    /** 占用校验前锁定司机行，串行化同一司机的并发建单。 */
+    @Select("SELECT logistics_staff_id AS staff_id, staff_name, staff_phone, staff_role, "
+            + "logistics_site_id AS site_id, current_site_id "
+            + "FROM logistics_staff WHERE logistics_staff_id = #{staffId} AND enabled = 1 FOR UPDATE")
+    Optional<StaffOptionRow> findOnDutyByIdForUpdate(@Param("staffId") String staffId);
+
     @Update("UPDATE logistics_staff SET current_site_id = #{siteId} "
             + "WHERE logistics_staff_id = #{staffId}")
     int updateCurrentSite(@Param("staffId") String staffId,

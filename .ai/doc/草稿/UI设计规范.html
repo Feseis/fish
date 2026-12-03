@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 设计规范（草稿）</title>
+<style>
+  :root{
+    --primary:#2563EB; --primary-hover:#1D4ED8; --primary-pressed:#1E40AF;
+    --primary-soft:#EFF6FF; --primary-soft-2:#DBEAFE;
+    --success:#15803D; --success-bg:#DCFCE7; --success-dot:#16A34A;
+    --warning:#B45309; --warning-bg:#FEF3C7; --warning-dot:#F59E0B;
+    --danger:#DC2626; --danger-bg:#FEE2E2; --danger-dot:#EF4444;
+    --return:#6D28D9; --return-bg:#EDE9FE;
+    --text:#0F172A; --text-2:#475569; --text-3:#64748B;
+    --line:#E2E8F0; --card-line:#E8EEF7; --page:#F5F7FA; --white:#FFFFFF;
+    --radius-card:12px; --radius-sm:10px; --radius-tag:6px;
+    --shadow-1:0 1px 2px rgba(15,23,42,.06);
+    --shadow-2:0 4px 12px rgba(15,23,42,.08);
+    --shadow-3:0 8px 24px rgba(15,23,42,.12);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--page);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:22px;}
+  .wrap{max-width:1080px;margin:0 auto;padding:32px 24px 72px}
+  header.hero{background:linear-gradient(135deg,#EAF2FF,#F8FBFF);border:1px solid var(--card-line);
+    border-radius:16px;padding:28px 32px;margin-bottom:28px;}
+  header.hero h1{margin:0 0 6px;font-size:26px;line-height:34px;letter-spacing:-.2px}
+  header.hero p{margin:0;color:var(--text-2)}
+  .badge{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;
+    background:var(--primary-soft);color:var(--primary);font-size:12px;vertical-align:middle}
+  section{background:var(--white);border:1px solid var(--card-line);border-radius:var(--radius-card);
+    padding:24px;margin-bottom:20px;box-shadow:var(--shadow-1)}
+  section h2{margin:0 0 4px;font-size:18px;line-height:26px}
+  section .sub{margin:0 0 18px;color:var(--text-3);font-size:12px}
+  h3{font-size:15px;margin:22px 0 10px}
+  .grid{display:grid;gap:12px}
+  .g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .swatch{border:1px solid var(--card-line);border-radius:10px;overflow:hidden;background:var(--white)}
+  .swatch .chip{height:56px}
+  .swatch .meta{padding:8px 10px;font-size:12px;color:var(--text-2)}
+  .swatch .meta b{display:block;color:var(--text);font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--text-3);font-weight:500;background:#FAFCFF}
+  .tag{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:var(--radius-tag);
+    font-size:11px;font-weight:500}
+  .tag::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+  .t-pay{color:var(--warning);background:var(--warning-bg)}
+  .t-ship{color:var(--primary);background:var(--primary-soft)}
+  .t-done{color:var(--success);background:var(--success-bg)}
+  .t-err{color:var(--danger);background:var(--danger-bg)}
+  .t-return{color:var(--return);background:var(--return-bg)}
+  .btn{display:inline-flex;align-items:center;justify-content:center;height:44px;padding:0 20px;
+    border-radius:var(--radius-sm);font-size:15px;font-weight:500;border:1px solid transparent}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-secondary{background:#fff;color:var(--text);border-color:#CBD5E1}
+  .btn-ghost{background:transparent;color:var(--primary)}
+  .card-demo{background:#fff;border:1px solid var(--card-line);border-radius:var(--radius-card);
+    padding:16px;box-shadow:var(--shadow-1)}
+  .timeline{border-left:2px solid var(--line);margin-left:6px;padding-left:18px}
+  .timeline .node{position:relative;padding-bottom:16px}
+  .timeline .node::before{content:"";position:absolute;left:-25px;top:4px;width:10px;height:10px;
+    border-radius:50%;background:#CBD5E1}
+  .timeline .node.active::before{background:var(--primary);box-shadow:0 0 0 4px var(--primary-soft-2)}
+  .timeline .time{font-size:12px;color:var(--text-3)}
+  .row{display:flex;gap:16px;flex-wrap:wrap}
+  .col{flex:1;min-width:240px}
+  .do,.dont{border-radius:10px;padding:14px 16px;font-size:13px}
+  .do{background:var(--success-bg);border:1px solid #BBF7D0}
+  .dont{background:var(--danger-bg);border:1px solid #FECACA}
+  .do li,.dont li{margin:6px 0}
+  code{background:#F1F5F9;border-radius:4px;padding:1px 6px;font-size:12px;color:#334155}
+  .note{background:var(--primary-soft);border:1px solid #DBEAFE;border-radius:10px;
+    padding:12px 14px;font-size:13px;color:#1E40AF}
+  footer{color:var(--text-3);font-size:12px;text-align:center;margin-top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <h1>飞鱼速递 · UI 设计规范<span class="badge">草稿 v0.1 · 待审核</span></h1>
+    <p>适用范围：Android App 与管理台。目标是把现有界面统一为「清爽蓝白」：白底、品牌蓝主色、大圆角卡片、浅描边、状态用浅底深字。</p>
+  </header>
+
+  <section>
+    <h2>1 色彩</h2>
+    <p class="sub">主色 #2563EB 对白字对比度约 5.2:1，满足 WCAG AA；状态色只在标签与关键数字上使用，不做整行铺色。</p>
+    <h3>品牌与功能色</h3>
+    <div class="grid g4">
+      <div class="swatch"><div class="chip" style="background:#2563EB"></div><div class="meta"><b>主色</b>#2563EB</div></div>
+      <div class="swatch"><div class="chip" style="background:#1D4ED8"></div><div class="meta"><b>主色 hover</b>#1D4ED8</div></div>
+      <div class="swatch"><div class="chip" style="background:#EFF6FF"></div><div class="meta"><b>主色浅底</b>#EFF6FF</div></div>
+      <div class="swatch"><div class="chip" style="background:#16A34A"></div><div class="meta"><b>成功</b>#16A34A</div></div>
+      <div class="swatch"><div class="chip" style="background:#F59E0B"></div><div class="meta"><b>警告</b>#F59E0B</div></div>
+      <div class="swatch"><div class="chip" style="background:#EF4444"></div><div class="meta"><b>危险</b>#EF4444</div></div>
+      <div class="swatch"><div class="chip" style="background:#6D28D9"></div><div class="meta"><b>退回</b>#6D28D9</div></div>
+      <div class="swatch"><div class="chip" style="background:#64748B"></div><div class="meta"><b>弱文字</b>#64748B</div></div>
+    </div>
+    <h3>文字与背景</h3>
+    <div class="grid g3">
+      <div class="swatch"><div class="chip" style="background:#0F172A"></div><div class="meta"><b>主文字</b>#0F172A</div></div>
+      <div class="swatch"><div class="chip" style="background:#475569"></div><div class="meta"><b>次文字</b>#475569</div></div>
+      <div class="swatch"><div class="chip" style="background:#F1F5F9"></div><div class="meta"><b>页面底</b>#F1F5F9（后台）/#F5F7FA（App）</div></div>
+    </div>
+    <p class="note" style="margin-top:14px">现有 App <code>colors.xml</code> 使用 #1677FF，管理台使用 #2563EB。建议统一收敛到 #2563EB，避免两套蓝各说各话。</p>
+  </section>
+
+  <section>
+    <h2>2 字体与字号</h2>
+    <p class="sub">App 用 sp，管理台用 px。中文正文不加字距，不使用 300 细体。</p>
+    <table>
+      <tr><th>层级</th><th>App</th><th>管理台</th><th>字重</th><th>用途</th></tr>
+      <tr><td>金额</td><td>28 / 34</td><td>34 / 40</td><td>Bold</td><td>结算金额、赔付金额</td></tr>
+      <tr><td>页面标题</td><td>20 / 26</td><td>20 / 28</td><td>Semibold</td><td>页面顶部标题</td></tr>
+      <tr><td>区块标题</td><td>16 / 22</td><td>16 / 24</td><td>Semibold</td><td>卡片标题</td></tr>
+      <tr><td>正文</td><td>14 / 22</td><td>13 / 20</td><td>Regular</td><td>常规信息</td></tr>
+      <tr><td>说明</td><td>12 / 18</td><td>12 / 18</td><td>Regular</td><td>辅助说明</td></tr>
+      <tr><td>标签</td><td>11 / 14</td><td>11 / 14</td><td>Medium</td><td>状态标签</td></tr>
+    </table>
+    <p style="margin-top:12px;color:var(--text-2)">运单号、金额、时间统一使用等宽数字（<code>font-variant-numeric: tabular-nums</code>），金额小数位右对齐。</p>
+  </section>
+
+  <section>
+    <h2>3 间距、圆角与阴影</h2>
+    <div class="row">
+      <div class="col">
+        <h3>间距（4 的倍数）</h3>
+        <table>
+          <tr><td>页面边距</td><td>App 16 / 后台 24</td></tr>
+          <tr><td>卡片内边距</td><td>16（紧凑 12）</td></tr>
+          <tr><td>卡片间距</td><td>12</td></tr>
+          <tr><td>区块间距</td><td>24</td></tr>
+          <tr><td>列表行高</td><td>56</td></tr>
+          <tr><td>最小点击区</td><td>48</td></tr>
+        </table>
+      </div>
+      <div class="col">
+        <h3>圆角与阴影</h3>
+        <table>
+          <tr><td>卡片</td><td>12</td></tr>
+          <tr><td>输入 / 按钮</td><td>10</td></tr>
+          <tr><td>标签</td><td>6</td></tr>
+          <tr><td>胶囊</td><td>999</td></tr>
+          <tr><td>阴影 L1</td><td>0 1px 2px rgba(15,23,42,.06)</td></tr>
+          <tr><td>阴影 L2</td><td>0 4px 12px rgba(15,23,42,.08)</td></tr>
+        </table>
+      </div>
+    </div>
+    <p class="note" style="margin-top:14px">卡片默认「白底 + 1px 描边」，阴影只给浮层与底部结算条，避免大圆角 + 重阴影 + 渐变三者叠加。</p>
+  </section>
+
+  <section>
+    <h2>4 组件</h2>
+    <h3>按钮</h3>
+    <div class="row" style="align-items:center">
+      <div class="btn btn-primary">确认下单</div>
+      <div class="btn btn-secondary">取消</div>
+      <div class="btn btn-ghost">查看详细清单</div>
+    </div>
+    <p style="color:var(--text-2);margin-top:10px">一屏只允许一个实心主按钮；危险操作使用红字白底，不做红色实心。</p>
+
+    <h3>状态标签</h3>
+    <div class="row">
+      <span class="tag t-pay">待支付</span>
+      <span class="tag t-ship">运输中</span>
+      <span class="tag t-done">已签收</span>
+      <span class="tag t-err">异常</span>
+      <span class="tag t-return">退回中</span>
+    </div>
+
+    <h3>卡片</h3>
+    <div class="card-demo">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b style="font-size:16px">FF261203000007</b>
+        <span class="tag t-done">已签收</span>
+      </div>
+      <div style="color:var(--text-2);margin-top:8px">杭州市西湖区 → 厦门市思明区</div>
+      <div style="color:var(--text-3);font-size:12px;margin-top:6px">2026-12-03 20:41 · 本人签收</div>
+    </div>
+
+    <h3>轨迹时间轴</h3>
+    <div class="timeline">
+      <div class="node active"><div>已签收 · 厦门思明营业网点</div><div class="time">2026-12-03 20:41</div></div>
+      <div class="node"><div>派送中 · 陈桂芬</div><div class="time">2026-12-03 20:39</div></div>
+      <div class="node"><div>到达厦门转运中心</div><div class="time">2026-12-03 20:38</div></div>
+    </div>
+
+    <h3>空态</h3>
+    <div class="card-demo" style="text-align:center;padding:28px">
+      <div style="font-size:40px;line-height:1;color:#CBD5E1">□</div>
+      <div style="font-size:15px;margin-top:10px">还没有寄件记录</div>
+      <div style="font-size:12px;color:var(--text-3);margin-top:4px">下单后可以在这里查看物流进度</div>
+      <div class="btn btn-primary" style="height:40px;margin-top:14px">去寄件</div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5 Do / Don't</h2>
+    <div class="row">
+      <div class="col do">
+        <b>Do</b>
+        <ul>
+          <li>先落 token 再改页面，App 与后台共用一套色值</li>
+          <li>间距只取 4 的倍数，常用 8/12/16/24</li>
+          <li>同状态全局同色，浅底深字</li>
+          <li>运单号、金额、时间用等宽数字</li>
+          <li>空态给出下一步动作，而不是「暂无数据」</li>
+          <li>加载用骨架屏，不用整页转圈</li>
+        </ul>
+      </div>
+      <div class="col dont">
+        <b>Don't</b>
+        <ul>
+          <li>不用 #94A3B8 做正文（对比度不足）</li>
+          <li>不混用 13/15/17 号字，不用 300 细体</li>
+          <li>不同时叠加大圆角 + 重阴影 + 渐变</li>
+          <li>不用高饱和实心色块铺满整行表示状态</li>
+          <li>这期不做深色模式，先保证浅色 AA</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>6 参考</h2>
+    <ul style="margin:0;padding-left:20px;color:var(--text-2)">
+      <li>顺丰速运 App 信息降噪与状态表达</li>
+      <li>UPS / FedEx / DHL：白底、大留白、单一主 CTA</li>
+      <li>Ant Design Pro / Arco / TDesign：8pt 栅格、14px 正文、白卡浅灰底</li>
+      <li>WCAG AA 对比度要求（正文 ≥ 4.5:1）</li>
+    </ul>
+  </section>
+
+  <footer>飞鱼速递 · 设计规范草稿 · 生成于 2026-12-03 · 审核后再落地代码</footer>
+</div>
+</body>
+</html>

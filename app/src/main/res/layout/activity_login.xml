@@ -5,7 +5,7 @@
     android:id="@+id/auth_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_auth_background"
+    android:background="@color/white"
     android:fillViewport="true"
     tools:context=".ui.auth.AuthActivity">
 
@@ -14,10 +14,10 @@
         android:layout_height="wrap_content"
         android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:paddingStart="24dp"
-        android:paddingTop="36dp"
-        android:paddingEnd="24dp"
-        android:paddingBottom="24dp">
+        android:paddingStart="@dimen/fish_space_24"
+        android:paddingTop="@dimen/fish_space_32"
+        android:paddingEnd="@dimen/fish_space_24"
+        android:paddingBottom="@dimen/fish_space_24">
 
         <ImageView
             android:id="@+id/img_logo"
@@ -44,73 +44,6 @@
             android:text="@string/login_subtitle"
             android:textColor="@color/fish_text_secondary"
             android:textSize="14sp" />
-
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_saved_accounts"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="18dp"
-            android:visibility="gone"
-            app:cardBackgroundColor="@color/white"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
-            app:strokeColor="@color/fish_card_stroke"
-            app:strokeWidth="1dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="14dp"
-                android:paddingBottom="4dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="4dp">
-
-                    <TextView
-                        android:id="@+id/tv_saved_accounts_title"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textColor="@color/fish_text_primary"
-                        android:textSize="15sp"
-                        android:textStyle="bold"
-                        tools:text="已登录账号（2）" />
-
-                    <com.google.android.material.progressindicator.CircularProgressIndicator
-                        android:id="@+id/progress_saved_accounts"
-                        android:layout_width="18dp"
-                        android:layout_height="18dp"
-                        android:indeterminate="true"
-                        android:visibility="gone"
-                        app:indicatorColor="@color/fish_primary"
-                        app:indicatorSize="18dp"
-                        app:trackThickness="2dp" />
-                </LinearLayout>
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingBottom="4dp"
-                    android:text="@string/login_saved_accounts_hint"
-                    android:textColor="@color/fish_text_secondary"
-                    android:textSize="12sp" />
-
-                <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rv_login_accounts"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:nestedScrollingEnabled="false" />
-            </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
 
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -156,10 +89,10 @@
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/til_phone"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
+                    android:layout_height="@dimen/fish_button_height"
+                    android:layout_marginTop="@dimen/fish_space_24"
                     android:hint="@string/login_phone_hint"
                     app:prefixText="@string/login_phone_prefix">
 
@@ -182,9 +115,9 @@
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/til_code"
-                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                        style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="@dimen/fish_button_height"
                         android:layout_weight="1"
                         android:hint="@string/login_code_hint">
 
@@ -200,8 +133,8 @@
                         android:id="@+id/btn_send_code"
                         style="?attr/materialButtonOutlinedStyle"
                         android:layout_width="wrap_content"
-                        android:layout_height="56dp"
-                        android:layout_marginStart="12dp"
+                        android:layout_height="@dimen/fish_button_height"
+                        android:layout_marginStart="@dimen/fish_space_12"
                         android:minWidth="0dp"
                         android:paddingStart="14dp"
                         android:paddingEnd="14dp"
@@ -211,10 +144,10 @@
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/til_password"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_height="@dimen/fish_button_height"
+                    android:layout_marginTop="@dimen/fish_space_12"
                     android:hint="@string/login_password_hint"
                     app:endIconMode="password_toggle">
 
@@ -228,10 +161,10 @@
 
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/til_confirm"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox.Dense"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
+                    android:layout_height="@dimen/fish_button_height"
+                    android:layout_marginTop="@dimen/fish_space_12"
                     android:hint="@string/register_confirm_hint"
                     android:visibility="gone"
                     app:endIconMode="password_toggle">
@@ -264,10 +197,10 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btn_auth_submit"
                         android:layout_width="match_parent"
-                        android:layout_height="52dp"
+                        android:layout_height="@dimen/fish_button_height"
                         android:text="@string/login_action"
                         android:textSize="16sp"
-                        app:cornerRadius="26dp" />
+                        app:cornerRadius="@dimen/fish_radius_control" />
 
                     <com.google.android.material.progressindicator.CircularProgressIndicator
                         android:id="@+id/progress_auth"
@@ -300,12 +233,41 @@
         </com.google.android.material.card.MaterialCardView>
 
         <TextView
+            android:id="@+id/tv_auth_saved_accounts"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:layout_marginTop="@dimen/fish_space_24"
+            android:background="@drawable/bg_btn_secondary"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="@dimen/fish_space_24"
+            android:paddingEnd="@dimen/fish_space_24"
+            android:textColor="@color/fish_text_primary"
+            android:textSize="14sp"
+            android:visibility="gone"
+            tools:text="切换已登录账号（2）" />
+
+        <TextView
+            android:id="@+id/tv_auth_connect_service"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/fish_space_8"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:padding="4dp"
+            android:textColor="@color/fish_text_muted"
+            android:textSize="12sp"
+            tools:text="服务器：192.168.1.7 · 点击修改" />
+
+        <TextView
             android:id="@+id/tv_agreement"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
+            android:layout_marginTop="@dimen/fish_space_16"
             android:text="@string/login_agreement"
-            android:textColor="@color/fish_text_secondary"
+            android:textColor="@color/fish_text_muted"
             android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>

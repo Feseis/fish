@@ -2,6 +2,7 @@ package me.feseis.fish.logistics.controller;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import me.feseis.fish.logistics.client.PaymentClient;
 import me.feseis.fish.logistics.service.WaybillCancelService;
 import me.feseis.fish.logistics.service.WaybillService;
 import me.feseis.fish.logistics.vo.waybill.WaybillPaidReqVO;
@@ -23,14 +24,23 @@ public class InternalWaybillController {
 
     private final WaybillService waybillService;
     private final WaybillCancelService waybillCancelService;
+    private final PaymentClient paymentClient;
 
     @PostMapping(PAID)
     public void markPaid(@Valid @RequestBody WaybillPaidReqVO req) {
         waybillService.markPaid(req.waybillId());
     }
 
+    /**
+     * 支付超时收口：先关闭支付单（写 event_type=4），再执行系统取消。
+     * 已支付运单不取消；重复调用由支付侧条件关闭与物流侧状态校验共同保证幂等。
+     */
     @PostMapping(PAYMENT_TIMEOUT)
     public void paymentTimeout(@Valid @RequestBody WaybillPaymentTimeoutReqVO req) {
+        PaymentClient.TimeoutCloseResult result = paymentClient.closeTimeoutPayment(req.waybillId());
+        if (result.paid()) {
+            return;
+        }
         waybillCancelService.timeoutCancel(req.waybillId());
     }
 }

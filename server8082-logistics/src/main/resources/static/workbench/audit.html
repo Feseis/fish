@@ -120,7 +120,7 @@
                 <td>${time(item.createdAt)}</td>
                 <td>${esc(item.operatorName || '—')}</td>
                 <td class="mono">${esc(item.operatorPhone || '—')}</td>
-                <td class="mono">${esc(item.action || '—')}</td>
+                <td><span class="action-tag">${esc(item.action || '—')}</span></td>
                 <td>${esc(item.targetType || '—')}</td>
                 <td class="mono">${esc(item.targetId || '—')}</td>
                 <td>${esc(item.detail || '—')}</td>

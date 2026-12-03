@@ -66,10 +66,12 @@ public final class AccountSessionManager {
             return;
         }
         TokenRefresher.refreshFor(account.getRefreshToken(), account.getAccessToken(),
-                (result, reason, accessToken, accessExpiresAt) -> {
+                (result, reason, accessToken, accessExpiresAt, refreshToken) -> {
                     if (result == TokenRefresher.RESULT_OK) {
                         AccountStore.updateTokens(account.getAccountId(),
                                 accessToken, accessExpiresAt);
+                        // 轮换制：只更新被切换账号的 refresh
+                        AccountStore.updateRefreshToken(account.getAccountId(), refreshToken);
                         activate(context, account.getAccountId());
                         callback.onResult(Result.OK);
                     } else if (result == TokenRefresher.RESULT_EXPIRED) {

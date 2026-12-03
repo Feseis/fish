@@ -5,13 +5,13 @@
     android:layout_height="match_parent"
     android:background="@color/fish_bg_bottom"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="@dimen/fish_page_margin">
 
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/toggle_staff_mode"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp"
+        android:layout_marginBottom="@dimen/fish_space_12"
         app:checkedButton="@id/btn_mode_pickup"
         app:selectionRequired="true"
         app:singleSelection="true">
@@ -20,41 +20,45 @@
             android:id="@+id/btn_mode_pickup"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:text="@string/staff_mode_pickup"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/fish_radius_control" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_mode_delivery"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:text="@string/staff_mode_delivery"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/fish_radius_control" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_mode_return"
             style="@style/Widget.MaterialComponents.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="40dp"
             android:layout_weight="1"
             android:text="@string/staff_mode_return"
-            android:textSize="14sp" />
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/fish_radius_control" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="@dimen/fish_space_16"
         android:layout_weight="1">
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_staff_pickup"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:clipToPadding="false" />
+            android:clipToPadding="false"
+            android:paddingBottom="@dimen/fish_space_4" />
 
         <LinearLayout
             android:id="@+id/empty_staff_pickup"
@@ -69,9 +73,10 @@
                 android:id="@+id/tv_staff_empty"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:gravity="center"
                 android:text="@string/staff_pickup_empty"
-                android:textColor="@color/fish_text_secondary"
-                android:textSize="15sp" />
+                android:textColor="@color/fish_text_muted"
+                android:textSize="14sp" />
         </LinearLayout>
     </FrameLayout>
 </LinearLayout>

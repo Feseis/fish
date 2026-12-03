@@ -188,7 +188,7 @@
         const id = button.dataset.id;
         const enabled = button.dataset.enabled === '1';
         const next = enabled ? 0 : 1;
-        const name = esc(button.dataset.name || '该字典项');
+        const name = button.dataset.name || '该字典项';
         const message = next === 1
             ? `启用「${name}」？`
             : `停用「${name}」？停用后 App 下拉不再展示。`;

@@ -1,20 +1,31 @@
 package me.feseis.fish.payment.service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import me.feseis.fish.payment.client.PaymentSmsClient;
 import me.feseis.fish.payment.exp.BizException;
 import me.feseis.fish.payment.exp.ErrorCode;
 import me.feseis.fish.payment.mapper.PaymentMapper;
 import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
+import me.feseis.fish.payment.mapper.RefundMapper;
 import me.feseis.fish.payment.mapper.model.PaymentRow;
+import me.feseis.fish.payment.mapper.model.RefundRow;
+import me.feseis.fish.payment.support.PaymentNoGenerator;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 渠道支付成功入账。sync 与异步通知共用，三种结果：正常入账、重复通知幂等、关闭后迟到支付。
+ * 关闭后迟到支付与重复支付都会落待退款单并告警，避免渠道已收款而本地不记账。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentPaidService {
@@ -26,8 +37,20 @@ public class PaymentPaidService {
     private static final int TARGET_LOGISTICS = 2;
     private static final int EVENT_PAYMENT_SUCCESS = 3;
 
+    private static final int REFUND_PENDING = 1;
+    private static final int REFUND_SOURCE_EXCEPTION = 2;
+    private static final int REFUND_SOURCE_MANUAL = 3;
+
+    private static final String TEMPLATE_ALERT = "ALERT_NOTICE";
+
     private final PaymentMapper paymentMapper;
     private final PaymentOutboxMapper outboxMapper;
+    private final RefundMapper refundMapper;
+    private final PaymentNoGenerator paymentNoGenerator;
+    private final PaymentSmsClient smsClient;
+
+    @Value("${payment.alert.phone:}")
+    private String alertPhone;
 
     @Transactional
     public void applyPaid(String paymentId, String tradeNo, LocalDateTime paidAt) {
@@ -40,8 +63,34 @@ public class PaymentPaidService {
             return;
         }
 
-        int updated = paymentMapper.applyPaid(paymentId, tradeNo, paidAt);
+        PaymentRow current = paymentMapper.findById(paymentId)
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+
+        boolean duplicate = paymentMapper.findActiveByBiz(current.getBizType(), current.getBizId()).stream()
+                .anyMatch(item -> Integer.valueOf(STATUS_PAID).equals(item.getStatus())
+                        && item.getPaidBizKey() != null
+                        && !item.getPaymentId().equals(paymentId));
+
+        int updated;
+        try {
+            updated = duplicate
+                    ? paymentMapper.markDuplicateChannelPaid(paymentId, tradeNo, paidAt)
+                    : paymentMapper.applyPaid(paymentId, tradeNo, paidAt);
+        } catch (DuplicateKeyException e) {
+            // 并发回调撞 uk_paid_biz：该业务已有成功单或本渠道流水已入账，按重复支付收口，不抛出。
+            if (paymentMapper.findByChannelTradeNo(CHANNEL_ALIPAY, tradeNo).isPresent()) {
+                return;
+            }
+            duplicate = true;
+            updated = paymentMapper.markDuplicateChannelPaid(paymentId, tradeNo, paidAt);
+        }
+
         if (updated == 1) {
+            if (duplicate) {
+                createPendingRefund(current, REFUND_SOURCE_MANUAL, "重复支付退款");
+                alert("重复支付待退款", current, tradeNo);
+                return;
+            }
             paymentMapper.findById(paymentId).ifPresent(paid ->
                     outboxMapper.insert(eventId(EVENT_PAYMENT_SUCCESS, paid.getBizType(), paid.getBizId(), paymentId),
                             TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
@@ -49,16 +98,49 @@ public class PaymentPaidService {
             return;
         }
 
-        PaymentRow current = paymentMapper.findById(paymentId)
+        PaymentRow latest = paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
-        if (Integer.valueOf(STATUS_PAID).equals(current.getStatus())) {
+        if (Integer.valueOf(STATUS_PAID).equals(latest.getStatus())) {
             return;
         }
-        if (Integer.valueOf(STATUS_CLOSED).equals(current.getStatus())) {
+        if (Integer.valueOf(STATUS_CLOSED).equals(latest.getStatus())) {
             paymentMapper.markLatePaid(paymentId, tradeNo, paidAt);
+            createPendingRefund(latest, REFUND_SOURCE_EXCEPTION, "关闭后迟到支付退款");
+            alert("关闭后迟到支付待退款", latest, tradeNo);
             return;
         }
         throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID);
+    }
+
+    /** 渠道已收款但本单不应占用业务成功位：同一事务落待退款单，按 uk_payment 幂等。 */
+    private void createPendingRefund(PaymentRow payment, int refundSource, String reason) {
+        if (refundMapper.findByPaymentId(payment.getPaymentId()).isPresent()) {
+            return;
+        }
+        RefundRow refund = new RefundRow();
+        refund.setRefundId(UUID.randomUUID().toString());
+        refund.setRefundNo(paymentNoGenerator.nextRefundNo());
+        refund.setPaymentId(payment.getPaymentId());
+        refund.setAmount(payment.getAmount());
+        refund.setRefundSource(refundSource);
+        refund.setReason(reason);
+        refund.setStatus(REFUND_PENDING);
+        try {
+            refundMapper.insert(refund);
+        } catch (DuplicateKeyException e) {
+            log.info("退款单已存在，跳过 paymentId={}", payment.getPaymentId());
+        }
+    }
+
+    /** 资金异常告警走 sms ALERT_NOTICE，发送失败只记录，不影响入账与退款。 */
+    private void alert(String scene, PaymentRow payment, String tradeNo) {
+        String text = scene + " paymentNo=" + payment.getPaymentNo()
+                + " tradeNo=" + tradeNo + " amount=" + payment.getAmount();
+        boolean sent = smsClient.send(alertPhone, TEMPLATE_ALERT, List.of(text),
+                "payment:" + payment.getPaymentId());
+        if (!sent) {
+            log.warn("资金告警未送达 scene={} paymentId={}", scene, payment.getPaymentId());
+        }
     }
 
     private static String eventId(int eventType, int bizType, String bizId, String relatedId) {

@@ -61,6 +61,15 @@ public interface PaymentMapper {
             + "WHERE payment_id = #{paymentId} AND status IN (1, 3, 6)")
     int markDuplicatePaid(@Param("paymentId") String paymentId, @Param("paidAt") LocalDateTime paidAt);
 
+    /** 渠道重复支付：真实渠道流水照常记账，但不占 paid_biz_key，等待人工退款。 */
+    @Update("UPDATE payment SET status = 2, paid_at = #{paidAt}, channel_trade_no = #{tradeNo}, "
+            + "pay_remark = '重复支付，待人工退款', "
+            + "channel_pay_url = NULL, pay_token = NULL, next_remind_at = NULL "
+            + "WHERE payment_id = #{paymentId} AND status IN (1, 3, 6)")
+    int markDuplicateChannelPaid(@Param("paymentId") String paymentId,
+                                 @Param("tradeNo") String tradeNo,
+                                 @Param("paidAt") LocalDateTime paidAt);
+
     /** 渠道确认支付成功。status 含 6 表示超时待介入的单也允许被渠道回调救回。 */
     @Update("UPDATE payment SET status = 2, paid_at = #{paidAt}, channel_trade_no = #{tradeNo}, "
             + "paid_biz_key = CONCAT(biz_type, ':', biz_id), "
@@ -104,6 +113,11 @@ public interface PaymentMapper {
             + "WHERE payment_id = #{paymentId} AND status = 1")
     int markReminded(@Param("paymentId") String paymentId,
                      @Param("nextRemindAt") LocalDateTime nextRemindAt);
+
+    /** 第 6 次催付前条件递增：仅当仍是第 5 次且待支付时生效，抢占本次收尾权。 */
+    @Update("UPDATE payment SET remind_count = remind_count + 1 "
+            + "WHERE payment_id = #{paymentId} AND status = 1 AND remind_count = 5")
+    int incrementRemindCount(@Param("paymentId") String paymentId);
 
     /** 催付 6 次用尽：置超时待介入，等待人工处理。 */
     @Update("UPDATE payment SET status = 6, pay_token = NULL, next_remind_at = NULL, "

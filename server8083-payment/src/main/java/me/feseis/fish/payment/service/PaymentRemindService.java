@@ -56,6 +56,10 @@ public class PaymentRemindService {
         for (PaymentRow row : rows) {
             int next = (row.getRemindCount() == null ? 0 : row.getRemindCount()) + 1;
             boolean finalRemind = next >= MAX_COLLECT;
+            if (finalRemind && paymentMapper.incrementRemindCount(row.getPaymentId()) == 0) {
+                log.info("到付催付第 {} 次已被并发处理，跳过 paymentId={}", next, row.getPaymentId());
+                continue;
+            }
             boolean ok = smsClient.send(phoneOf(row),
                     finalRemind ? TEMPLATE_PAY_FINAL : TEMPLATE_PAY_REMIND,
                     finalRemind

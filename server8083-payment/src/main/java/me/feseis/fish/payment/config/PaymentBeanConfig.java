@@ -18,6 +18,7 @@ public class PaymentBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.baseUrl())
+                .defaultHeader("X-Internal-Token", props.internalToken())
                 .requestFactory(factory)
                 .build();
     }

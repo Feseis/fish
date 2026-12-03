@@ -22,6 +22,16 @@ public interface WaybillCancelMapper {
             + "ORDER BY created_at DESC, waybill_cancel_id DESC LIMIT 1 FOR UPDATE")
     Optional<WaybillCancelRow> findPendingForUpdate(@Param("waybillId") String waybillId);
 
+    @Select("SELECT * FROM waybill_cancel WHERE status = 1 AND created_at < #{deadline} "
+            + "ORDER BY created_at, waybill_cancel_id LIMIT #{limit}")
+    List<WaybillCancelRow> findExpiredPending(@Param("deadline") LocalDateTime deadline,
+                                              @Param("limit") int limit);
+
+    @Select("SELECT * FROM waybill_cancel WHERE waybill_cancel_id = #{waybillCancelId} "
+            + "AND status = 1 FOR UPDATE")
+    Optional<WaybillCancelRow> findPendingByIdForUpdate(
+            @Param("waybillCancelId") String waybillCancelId);
+
     @Select("<script>SELECT waybill_id FROM waybill_cancel WHERE status = 1 AND waybill_id IN "
             + "<foreach collection='waybillIds' item='id' open='(' separator=',' close=')'>#{id}</foreach>"
             + "</script>")

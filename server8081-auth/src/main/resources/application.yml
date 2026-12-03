@@ -47,6 +47,8 @@ auth:
   logistics:
     # 姓名变更同步的目标地址
     base-url: ${LOGISTICS_SERVICE_URL:http://localhost:8082}
+    # 调用 logistics 内部接口的共享令牌
+    internal-token: ${LOGISTICS_INTERNAL_TOKEN:fish-internal-dev}
   avatar:
     # 头像落盘目录；URL 只存 /auth/avatar/{文件名}
     dir: ${AUTH_AVATAR_DIR:./a_run_env/uploads/avatar}

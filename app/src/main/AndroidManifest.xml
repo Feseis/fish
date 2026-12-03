@@ -90,6 +90,9 @@
             android:name=".ui.orders.ClaimListActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.auth.SavedAccountsActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.address.AddressEntryActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

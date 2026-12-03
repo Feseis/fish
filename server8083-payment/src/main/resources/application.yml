@@ -26,6 +26,8 @@ payment:
   logistics:
     # 支付成功后回写运单 pay_status 的目标地址
     base-url: ${LOGISTICS_BASE_URL:http://localhost:8082}
+    # 调用 logistics 内部接口的共享令牌
+    internal-token: ${LOGISTICS_INTERNAL_TOKEN:fish-internal-dev}
   sms:
     # 催付与欠费短信的目标地址
     base-url: ${SMS_BASE_URL:http://localhost:8084}

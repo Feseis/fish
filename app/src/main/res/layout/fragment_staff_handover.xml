@@ -9,7 +9,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:padding="16dp" />
+        android:padding="@dimen/fish_page_margin" />
 
     <LinearLayout
         android:id="@+id/empty_staff_handover"
@@ -24,7 +24,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/staff_handover_empty"
-            android:textColor="@color/fish_text_secondary"
-            android:textSize="15sp" />
+            android:textColor="@color/fish_text_muted"
+            android:textSize="14sp" />
     </LinearLayout>
 </FrameLayout>

@@ -43,6 +43,7 @@ public class WaybillLifecycleService {
     private static final int STATUS_INBOUND = 10;
 
     private static final int PAY_STATUS_PAID = 1;
+    private static final int PAY_STATUS_COLLECT = 2;
 
     private static final int STAFF_ROLE_COURIER = 1;
     private static final int SITE_TYPE_BUSINESS = 1;
@@ -87,7 +88,9 @@ public class WaybillLifecycleService {
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_PENDING_PICKUP);
-        if (!Integer.valueOf(PAY_STATUS_PAID).equals(waybill.getPayStatus())) {
+        boolean paid = Integer.valueOf(PAY_STATUS_PAID).equals(waybill.getPayStatus());
+        boolean collect = Integer.valueOf(PAY_STATUS_COLLECT).equals(waybill.getPayStatus());
+        if (!paid && !collect) {
             throw BizException.of(ErrorCode.PAYMENT_REQUIRED, "该运单尚未支付，不能揽收");
         }
         if (waybill.getPickupCode() == null || !waybill.getPickupCode().equals(req.pickupCode().trim())) {
@@ -156,9 +159,25 @@ public class WaybillLifecycleService {
     @Transactional
     public WaybillOperationRespVO deliver(String accountId, String waybillId, WaybillDeliverReqVO req) {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
+        SiteOptionRow site = siteMapper.findById(staff.getLogisticsSiteId())
+                .orElseThrow(() -> BizException.of(ErrorCode.SITE_NOT_FOUND));
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持签收");
+        }
+
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_DELIVERING);
+        if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
+        }
+        String coveringSiteId = routingMapper.findCoveringSiteId(waybill.getReceiverAdcode())
+                .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
+                        "收件地址暂无网点覆盖"));
+        if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
+        }
 
         int signType = req.signType();
         if (signType == 2 && (isBlank(req.signName()) || isBlank(req.signPhone()))) {
@@ -261,9 +280,25 @@ public class WaybillLifecycleService {
     @Transactional
     public WaybillOperationRespVO deliverFail(String accountId, String waybillId) {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
-        WaybillRow waybill = waybillMapper.findById(waybillId)
+        SiteOptionRow site = siteMapper.findById(staff.getLogisticsSiteId())
+                .orElseThrow(() -> BizException.of(ErrorCode.SITE_NOT_FOUND));
+        if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                || !Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持投递失败");
+        }
+
+        WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_DELIVERING);
+        if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
+        }
+        String coveringSiteId = routingMapper.findCoveringSiteId(waybill.getReceiverAdcode())
+                .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
+                        "收件地址暂无网点覆盖"));
+        if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
+        }
 
         traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
                 TRACE_DELIVER_FAIL, STATUS_DELIVERING);

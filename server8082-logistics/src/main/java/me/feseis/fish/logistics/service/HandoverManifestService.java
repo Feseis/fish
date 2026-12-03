@@ -10,9 +10,12 @@ import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.HandoverMapper;
+import me.feseis.fish.logistics.mapper.VehicleMapper;
+import me.feseis.fish.logistics.mapper.WaybillCancelMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.HandoverRow;
 import me.feseis.fish.logistics.mapper.model.TransportLineRow;
+import me.feseis.fish.logistics.mapper.model.VehicleOptionRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import me.feseis.fish.logistics.routing.RouteResolver;
 import me.feseis.fish.logistics.routing.RoutingSnapshot;
@@ -34,9 +37,12 @@ public class HandoverManifestService {
     private static final int WAYBILL_INBOUND = 10;
     private static final int BIZ_NORMAL = 0;
     private static final int BIZ_RETURNING = 2;
+    private static final int EXCEPTION_NONE = 0;
 
     private final HandoverMapper handoverMapper;
     private final WaybillMapper waybillMapper;
+    private final WaybillCancelMapper waybillCancelMapper;
+    private final VehicleMapper vehicleMapper;
     private final RouteResolver routeResolver;
     private final HandoverNoGenerator handoverNoGenerator;
 
@@ -71,7 +77,10 @@ public class HandoverManifestService {
         row.setFromSiteId(line.getOriginSiteId());
         row.setToSiteId(line.getDestSiteId());
         row.setVehicleId(vehicleId);
-        row.setVehiclePlate(null);
+        // 车牌快照：建单时固化，避免车辆改牌后历史交接单追溯失真
+        row.setVehiclePlate(vehicleMapper.findAvailableById(vehicleId)
+                .map(VehicleOptionRow::getPlateNo)
+                .orElse(null));
         row.setDriverStaffId(driverStaffId);
         row.setDriverName(driverName);
         row.setOperatorName(operatorName);
@@ -111,10 +120,15 @@ public class HandoverManifestService {
             if (locked == null
                     || !Integer.valueOf(WAYBILL_INBOUND).equals(locked.getStatus())
                     || !line.getOriginSiteId().equals(locked.getCurrentSiteId())
-                    || !Integer.valueOf(expectedBiz).equals(locked.getBizStatus())) {
+                    || !Integer.valueOf(expectedBiz).equals(locked.getBizStatus())
+                    || !Integer.valueOf(EXCEPTION_NONE).equals(locked.getExceptionStatus())) {
                 continue;
             }
-            if (handoverMapper.countActiveItem(candidate.getWaybillId()) > 0) {
+            // 锁内复核，均为当前读：待生效取消、已被其他未完成交接单占用。
+            if (waybillCancelMapper.findPendingForUpdate(candidate.getWaybillId()).isPresent()) {
+                continue;
+            }
+            if (handoverMapper.findActiveItemForUpdate(candidate.getWaybillId()).isPresent()) {
                 continue;
             }
             manifest.add(candidate.getWaybillId());

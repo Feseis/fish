@@ -222,3 +222,10 @@
 ### 9.3 事件投递
 
 `payment_outbox` 现在投递 `event_type=1 到付超时报备`、`2 退款完成`、`3 支付成功`、`4 支付超时关闭`。`event_type=4` 指向 `POST /logistics/internal/waybills/payment-timeout`，只对寄付运单生成。投递使用 MySQL 命名锁 `payment_outbox_dispatch` 做多实例互斥；`status=4已放弃` 事件通过 `/payment/internal/outbox/{id}/retry` 人工重投。
+
+### 9.4 超时关单与退款重试（D-128）
+
+- 新增 `POST /payment/internal/waybills/{waybillId}/timeout-close`：按 `biz_type=1` 关闭该运单下 `status IN (1,3)` 的支付单；寄付未支付时写 `payment_outbox(event_type=4)`；返回 `found/paid/closed`。
+- logistics 的 `POST /logistics/internal/waybills/payment-timeout` 现在先调用上述接口：已支付则不再取消运单，未支付才执行超时取消，保证支付单与运单状态一致。
+- 关闭后迟到支付、重复渠道支付：同一事务生成 `refund(status=1)` 并发 `ALERT_NOTICE`，不再把异常抛给渠道回调。
+- `refund` 新增 `retry_count`（V7）；退款失败累计 3 次置 `status=3失败` 并发告警，不再无限重试。

@@ -59,6 +59,22 @@ public class WorkbenchSessionService {
         return new WorkbenchTokenRespVO(refreshed.accessToken(), refreshed.accessExpiresAt());
     }
 
+    /**
+     * 页面级会话校验：无 Cookie、续期失败或非管理员都视为未登录。
+     * 仅供页面跳转判定，不抛业务异常。
+     */
+    public boolean hasSession(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return false;
+        }
+        try {
+            AuthClient.RefreshResult refreshed = authClient.refresh(refreshToken, null);
+            return properties.isAdmin(authClient.verify(refreshed.accessToken()).phone());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     public void logout(String refreshToken, String accessToken, String phone, String name,
                        HttpServletResponse response) {
         authClient.logout(refreshToken, accessToken);

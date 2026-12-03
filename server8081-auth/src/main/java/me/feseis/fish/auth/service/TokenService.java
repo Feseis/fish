@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 public class TokenService {
 
     private static final String KEY_PREFIX = "auth:st:";
+    private static final String GRACE_PREFIX = "auth:rt:grace:";
     private static final String FIELD_SEPARATOR = "|";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
@@ -82,6 +83,21 @@ public class TokenService {
             return;
         }
         redis.delete(KEY_PREFIX + sha256Hex(raw));
+    }
+
+    /** 轮换后旧 refresh 哈希在宽限期内仍能定位到会话，容忍并发续期与 Set-Cookie 回写延迟。 */
+    public void graceRefresh(String oldRaw, String sessionId, Duration grace) {
+        if (oldRaw == null || oldRaw.isBlank()) {
+            return;
+        }
+        redis.opsForValue().set(GRACE_PREFIX + sha256Hex(oldRaw), sessionId, grace);
+    }
+
+    public Optional<String> sessionIdByGrace(String oldRaw) {
+        if (oldRaw == null || oldRaw.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(redis.opsForValue().get(GRACE_PREFIX + sha256Hex(oldRaw)));
     }
 
     public record SessionView(String sessionId, String accountId, int pwdVersion) {

@@ -38,6 +38,8 @@ public class SessionService {
     private static final int SESSION_LOGGED_OUT = 2;
     private static final int SESSION_KICKED = 3;
     private static final int SESSION_EXPIRED = 4;
+    private static final Duration SESSION_ABSOLUTE_TTL = Duration.ofDays(30);
+    private static final Duration ROTATE_GRACE = Duration.ofSeconds(60);
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
     private final SessionMapper sessionMapper;
@@ -54,9 +56,11 @@ public class SessionService {
         Duration refreshTtl = props.token().refreshTtl();
         Duration accessTtl = props.token().accessTtl();
         LocalDateTime now = LocalDateTime.now();
+        LocalDateTime absoluteExpireAt = now.plus(SESSION_ABSOLUTE_TTL);
+        LocalDateTime refreshExpireAt = earlier(now.plus(refreshTtl), absoluteExpireAt);
 
         sessionMapper.insert(sessionId, accountId, tokenService.sha256Hex(refreshToken),
-                pwdVersion, now, now.plus(refreshTtl));
+                pwdVersion, now, refreshExpireAt, absoluteExpireAt);
 
         tokenService.storeAccess(accessToken, new SessionView(sessionId, accountId, pwdVersion), accessTtl);
 
@@ -64,38 +68,35 @@ public class SessionService {
 
         OffsetDateTime accessExpiresAt = now.plus(accessTtl).atZone(ZONE).toOffsetDateTime();
         LoginRespVO body = new LoginRespVO(accountId, mask(phone), roles, accessToken, accessExpiresAt);
-        return new LoginOutcome(body, refreshToken, refreshTtl);
+        return new LoginOutcome(body, refreshToken, Duration.between(now, refreshExpireAt));
     }
 
     /**
-     * 续期：refresh 未过期时只签发新 access；refresh 已过期但 access 仍有效时，
-     * 顺延 refresh 过期时间 7 天（不轮换 refresh 令牌），让活跃用户不必 7 天强制重登。
+     * 续期：refresh 未过期时签发新 access 并轮换 refresh；refresh 已过期但 access 仍有效时，
+     * 同样凭 access 换新令牌。refresh 过期时间顺延，但任何情况下都不得越过会话绝对上限（登录后 30 天）。
+     * 旧 refresh 哈希在宽限期（60 秒）内仍可定位到会话，随后失效。
      */
     public RefreshOutcome refresh(String refreshToken, String accessToken) {
         LocalDateTime now = LocalDateTime.now();
         SessionRow session = null;
-        boolean renewRefresh = false;
 
         if (refreshToken != null && !refreshToken.isBlank()) {
-            session = sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken)).orElse(null);
-            if (session != null) {
-                if (session.getStatus() != SESSION_ACTIVE) {
-                    throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
-                }
-                if (session.getExpireAt().isAfter(now)) {
-                    // 常规续期：refresh 仍在有效期内
-                    renewRefresh = false;
-                } else {
-                    // 过期续期：必须凭同一会话的有效 access 才能顺延
-                    requireSameSession(session, accessToken);
-                    renewRefresh = true;
-                }
-            }
+            session = findByRefreshOrGrace(refreshToken);
         }
         if (session == null) {
             // refresh 缺失或无效：只有 access 仍有效且其会话的 refresh 已过期时才允许顺延
             session = sessionByExpiredAccess(accessToken, now);
-            renewRefresh = true;
+        }
+        if (session.getStatus() != SESSION_ACTIVE) {
+            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
+        }
+        if (!session.getExpireAt().isAfter(now)) {
+            // refresh 已过期：必须凭同一会话的有效 access 才能顺延并重新发令牌
+            requireSameSession(session, accessToken);
+        }
+        if (!session.getAbsoluteExpireAt().isAfter(now)) {
+            sessionMapper.close(session.getSessionId(), SESSION_EXPIRED, now);
+            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
         }
 
         int pwdVersion = requireActiveAccount(session, now);
@@ -104,16 +105,28 @@ public class SessionService {
         tokenService.storeAccess(newAccessToken,
                 new SessionView(session.getSessionId(), session.getAccountId(), pwdVersion), accessTtl);
 
-        if (renewRefresh) {
-            sessionMapper.extend(session.getSessionId(),
-                    now.plus(props.token().refreshTtl()), now);
-        } else {
-            sessionMapper.touch(session.getSessionId(), now);
-        }
+        String newRefreshToken = tokenService.randomToken();
+        LocalDateTime refreshExpireAt = earlier(now.plus(props.token().refreshTtl()),
+                session.getAbsoluteExpireAt());
+        sessionMapper.rotate(session.getSessionId(), tokenService.sha256Hex(newRefreshToken),
+                refreshExpireAt, now);
+        tokenService.graceRefresh(refreshToken, session.getSessionId(), ROTATE_GRACE);
 
         OffsetDateTime accessExpiresAt = now.plus(accessTtl).atZone(ZONE).toOffsetDateTime();
         RefreshRespVO body = new RefreshRespVO(newAccessToken, accessExpiresAt);
-        return new RefreshOutcome(body, renewRefresh ? refreshToken : null, props.token().refreshTtl());
+        return new RefreshOutcome(body, newRefreshToken, Duration.between(now, refreshExpireAt));
+    }
+
+    /** 先按当前 refresh 哈希查会话；轮换后 60 秒宽限期内，旧哈希也能定位到同一会话。 */
+    private SessionRow findByRefreshOrGrace(String refreshToken) {
+        SessionRow session = sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken))
+                .orElse(null);
+        if (session != null) {
+            return session;
+        }
+        return tokenService.sessionIdByGrace(refreshToken)
+                .flatMap(sessionMapper::findBySessionId)
+                .orElse(null);
     }
 
     /** 校验 access 与会话属于同一会话；不一致一律按过期处理。 */
@@ -186,6 +199,10 @@ public class SessionService {
     public int closeExpiredSessions() {
         LocalDateTime cutoff = LocalDateTime.now().minus(props.token().accessTtl());
         return sessionMapper.closeExpired(SESSION_EXPIRED, cutoff);
+    }
+
+    private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
+        return a.isBefore(b) ? a : b;
     }
 
     private static String mask(String phone) {

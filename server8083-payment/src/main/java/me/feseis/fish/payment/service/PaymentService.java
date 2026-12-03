@@ -255,6 +255,46 @@ public class PaymentService {
         return closed;
     }
 
+    /**
+     * 内部接口：手工支付超时补偿时，先按运单关闭该业务下待支付/支付失败单，并补写 event_type=4。
+     * 已支付返回 paid=true，物流侧据此跳过取消；重复调用时关闭与事件写入均幂等。
+     */
+    @Transactional
+    public TimeoutCloseResult timeoutCloseByWaybill(String waybillId) {
+        List<PaymentRow> rows = paymentMapper.findByBizAll(BIZ_TYPE_WAYBILL, waybillId);
+        if (rows.isEmpty()) {
+            return new TimeoutCloseResult(false, false, false);
+        }
+        boolean paid = rows.stream()
+                .anyMatch(item -> Integer.valueOf(STATUS_PAID).equals(item.getStatus()));
+        LocalDateTime now = LocalDateTime.now();
+        int closed = 0;
+        for (PaymentRow row : rows) {
+            int status = row.getStatus() == null ? 0 : row.getStatus();
+            if (!Integer.valueOf(STATUS_PENDING).equals(status)
+                    && !Integer.valueOf(STATUS_FAILED).equals(status)) {
+                continue;
+            }
+            if (paymentMapper.close(row.getPaymentId(), now) != 1) {
+                continue;
+            }
+            closed++;
+            boolean prepaid = !Integer.valueOf(PAY_METHOD_COLLECT).equals(row.getPayMethod());
+            if (paid || !prepaid) {
+                continue;
+            }
+            outboxMapper.insert(
+                    eventId(EVENT_PAYMENT_TIMEOUT, row.getBizType(), row.getBizId(), row.getPaymentId()),
+                    TARGET_LOGISTICS, EVENT_PAYMENT_TIMEOUT,
+                    row.getBizType(), row.getBizId(), row.getPaymentId(), null);
+        }
+        return new TimeoutCloseResult(true, paid, closed > 0);
+    }
+
+    /** 支付超时关单结果：found 是否有支付单，paid 是否已支付，closed 本次是否发生关闭。 */
+    public record TimeoutCloseResult(boolean found, boolean paid, boolean closed) {
+    }
+
     /** 欠费列表：退回运费单关闭后，按寄件人手机号查询。 */
     @Transactional(readOnly = true)
     public List<PaymentRespVO> arrears(String phone) {

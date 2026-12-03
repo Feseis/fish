@@ -6,6 +6,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.HandoverMapper;
+import me.feseis.fish.logistics.mapper.WaybillCancelMapper;
 import me.feseis.fish.logistics.mapper.WaybillExceptionMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.WaybillExceptionRow;
@@ -31,6 +33,8 @@ public class WaybillLostService {
 
     private final WaybillMapper waybillMapper;
     private final WaybillExceptionMapper exceptionMapper;
+    private final WaybillCancelMapper waybillCancelMapper;
+    private final HandoverMapper handoverMapper;
     private final WaybillTraceService traceService;
     private final WaybillStateMachine stateMachine;
     private final TransactionTemplate transactionTemplate;
@@ -50,6 +54,15 @@ public class WaybillLostService {
             }
             if (Integer.valueOf(STATUS_SIGNED).equals(locked.getStatus())) {
                 throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "已签收运单不能登记丢件");
+            }
+            // 已封单且尚未装车：包裹仍在网点，不能按运输中丢件登记
+            if (handoverMapper.countActiveItem(waybillId) > handoverMapper.countLoadedActiveItem(waybillId)) {
+                throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
+                        "运单已封单未装车，不能登记丢件");
+            }
+            if (waybillCancelMapper.countPending(waybillId) > 0) {
+                throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
+                        "运单存在待生效取消，不能登记丢件");
             }
 
             WaybillState to = stateMachine.fire(locked, WaybillEvent.EXCEPTION_MARK);

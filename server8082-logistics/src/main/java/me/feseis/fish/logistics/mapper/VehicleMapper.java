@@ -32,6 +32,12 @@ public interface VehicleMapper {
             + "WHERE v.vehicle_id = #{vehicleId} AND v.status = 1")
     Optional<VehicleOptionRow> findAvailableById(@Param("vehicleId") String vehicleId);
 
+    /** 占用校验前锁定车辆行，串行化同一车辆的并发建单。 */
+    @Select("SELECT vehicle_id, plate_no, vehicle_type, load_weight, "
+            + "logistics_site_id AS site_id, current_site_id "
+            + "FROM vehicle WHERE vehicle_id = #{vehicleId} AND status = 1 FOR UPDATE")
+    Optional<VehicleOptionRow> findAvailableByIdForUpdate(@Param("vehicleId") String vehicleId);
+
     @Update("UPDATE vehicle SET current_site_id = #{siteId} WHERE vehicle_id = #{vehicleId}")
     int updateCurrentSite(@Param("vehicleId") String vehicleId,
                           @Param("siteId") String siteId);

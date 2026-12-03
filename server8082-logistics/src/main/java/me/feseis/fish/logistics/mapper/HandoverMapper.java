@@ -97,6 +97,15 @@ public interface HandoverMapper {
             + "ORDER BY hi.handover_item_id LIMIT 1")
     Optional<HandoverItemRow> findActiveItem(@Param("waybillId") String waybillId);
 
+    /**
+     * 封单锁内复查：当前读，绕过 RR 快照，避免并发建单把同一运单写进两张单。
+     */
+    @Select("SELECT hi.handover_item_id, hi.handover_id, h.handover_no, hi.waybill_id, hi.loaded_at "
+            + "FROM handover_item hi JOIN handover h ON h.handover_id = hi.handover_id "
+            + "WHERE hi.waybill_id = #{waybillId} AND h.status IN (0, 1) "
+            + "ORDER BY hi.handover_item_id LIMIT 1 FOR UPDATE")
+    Optional<HandoverItemRow> findActiveItemForUpdate(@Param("waybillId") String waybillId);
+
     @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
             + "h.from_site_id, fs.site_name AS from_site_name, "
             + "h.to_site_id, ts.site_name AS to_site_name, h.status, h.direction, "

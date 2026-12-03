@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Select;
 public interface PricingMapper {
 
     @Select("SELECT price_rule_id, freight_relation_id, first_weight, first_price, extra_unit, extra_price "
-            + "FROM price_rule WHERE freight_relation_id = #{relationId} AND enabled = 1 LIMIT 1")
+            + "FROM price_rule WHERE freight_relation_id = #{relationId} AND enabled = 1 "
+            + "ORDER BY price_rule_id DESC LIMIT 1")
     Optional<PriceRuleRow> findEnabledPriceRule(@Param("relationId") int relationId);
 }

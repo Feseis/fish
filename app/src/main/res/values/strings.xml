@@ -338,6 +338,11 @@
     <string name="claim_status_paid">已赔付</string>
     <string name="claim_status_rejected">已驳回</string>
     <string name="claim_status_cancelled">已撤销</string>
+    <string name="login_saved_accounts_entry">切换已登录账号（%1$d）</string>
+    <string name="login_server_unset">未配置服务器地址，点击设置</string>
+    <string name="login_server_current">服务器：%1$s · 点击修改</string>
+    <string name="saved_accounts_title">已登录账号</string>
+    <string name="saved_accounts_empty">暂无已登录账号</string>
     <string name="waybill_detail_remark_format">备注：%1$s</string>
     <string name="waybill_detail_no_remark">无备注</string>
     <string name="waybill_detail_pickup_code">发货码</string>

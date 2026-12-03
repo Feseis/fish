@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:width="3dp"
+        android:gravity="start">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/fish_primary" />
+            <corners
+                android:bottomLeftRadius="@dimen/fish_radius_card"
+                android:topLeftRadius="@dimen/fish_radius_card" />
+        </shape>
+    </item>
+</layer-list>

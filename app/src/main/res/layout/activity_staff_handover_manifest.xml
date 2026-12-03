@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="20dp">
+        android:padding="@dimen/fish_page_margin">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -44,8 +44,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             app:cardBackgroundColor="@color/white"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
+            app:cardCornerRadius="@dimen/fish_radius_card"
+            app:cardElevation="1dp"
             app:strokeColor="@color/fish_card_stroke"
             app:strokeWidth="1dp">
 
@@ -53,21 +53,26 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:padding="@dimen/fish_space_16">
 
                 <TextView
                     android:id="@+id/tv_manifest_progress"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:textColor="@color/fish_primary"
-                    android:textSize="15sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="@dimen/fish_space_12"
+                    android:background="@color/fish_divider" />
 
                 <LinearLayout
                     android:id="@+id/ll_manifest_items"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
                     android:orientation="vertical" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

@@ -10,6 +10,7 @@ public enum ErrorCode {
     INVALID_PARAM(HttpStatus.BAD_REQUEST, "参数校验失败"),
     DATA_CONFLICT(HttpStatus.CONFLICT, "数据冲突"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "登录已失效"),
+    INTERNAL_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "内部调用凭证无效"),
     ADDRESS_NOT_FOUND(HttpStatus.NOT_FOUND, "地址不存在"),
     ADDRESS_DUPLICATED(HttpStatus.CONFLICT, "地址已存在"),
     WAYBILL_NOT_FOUND(HttpStatus.NOT_FOUND, "运单不存在"),

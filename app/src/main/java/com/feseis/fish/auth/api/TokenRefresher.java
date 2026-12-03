@@ -21,6 +21,7 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -121,6 +122,7 @@ public final class TokenRefresher {
                     return RESULT_OK;
                 }
                 String accessExpiresAt = json.optString("accessExpiresAt", "");
+                String rotatedRefresh = extractRefreshToken(call.headers);
                 LoginResult current = SessionStore.get().getSession();
                 AccountStore.Account fallback = fromAccount ? active : null;
                 String accountId = current != null ? current.getAccountId()
@@ -135,9 +137,18 @@ public final class TokenRefresher {
                 SessionStore.get().save(new LoginResult(accountId, phone, roles,
                         accessToken, accessExpiresAt));
                 AccountStore.updateTokens(accountId, accessToken, accessExpiresAt);
+                String latestRefresh = rotatedRefresh == null || rotatedRefresh.isEmpty()
+                        ? refreshToken : rotatedRefresh;
+                if (rotatedRefresh != null && !rotatedRefresh.isEmpty()) {
+                    // 轮换制：只更新当前账号，避免多账号串号
+                    AccountStore.updateRefreshToken(accountId, rotatedRefresh);
+                    if (accountId.equals(PersistentSessionStore.getAccountId())) {
+                        PersistentSessionStore.saveRefreshToken(rotatedRefresh);
+                    }
+                }
                 if (fromAccount) {
                     // 从账号列表兜底恢复时补齐单账号镜像，下一次冷启动直接可用
-                    PersistentSessionStore.save(accountId, phone, roles, refreshToken);
+                    PersistentSessionStore.save(accountId, phone, roles, latestRefresh);
                 }
                 lastSuccessAt = System.currentTimeMillis();
                 return RESULT_OK;
@@ -176,6 +187,7 @@ public final class TokenRefresher {
             String reason = "";
             String newAccessToken = "";
             String accessExpiresAt = "";
+            String rotatedRefresh = "";
             String base = AuthEndpoint.get(appContext);
             if (refreshToken == null || refreshToken.isEmpty() || base.isEmpty()) {
                 result = RESULT_EXPIRED;
@@ -187,6 +199,8 @@ public final class TokenRefresher {
                         JSONObject json = new JSONObject(call.text);
                         newAccessToken = json.optString("accessToken", "");
                         accessExpiresAt = json.optString("accessExpiresAt", "");
+                        String token = extractRefreshToken(call.headers);
+                        rotatedRefresh = token == null ? "" : token;
                         result = newAccessToken.isEmpty() ? RESULT_EXPIRED : RESULT_OK;
                         if (newAccessToken.isEmpty()) {
                             reason = AccountStore.REASON_EXPIRED;
@@ -206,8 +220,9 @@ public final class TokenRefresher {
             String finalReason = reason;
             String finalToken = newAccessToken;
             String finalExpiresAt = accessExpiresAt;
+            String finalRefresh = rotatedRefresh;
             mainHandler.post(() -> callback.onFinished(
-                    finalResult, finalReason, finalToken, finalExpiresAt));
+                    finalResult, finalReason, finalToken, finalExpiresAt, finalRefresh));
         });
     }
 
@@ -237,7 +252,7 @@ public final class TokenRefresher {
             int status = connection.getResponseCode();
             String text = readAll(status >= 400
                     ? connection.getErrorStream() : connection.getInputStream());
-            return new CallResult(status, text);
+            return new CallResult(status, text, connection.getHeaderFields());
         } finally {
             if (connection != null) {
                 connection.disconnect();
@@ -290,13 +305,37 @@ public final class TokenRefresher {
         }
     }
 
+    /** 从 Set-Cookie 中取轮换后的 refresh_token；缺失或格式异常返回 null。 */
+    static String extractRefreshToken(Map<String, List<String>> headers) {
+        if (headers == null) {
+            return null;
+        }
+        for (Map.Entry<String, List<String>> entry : headers.entrySet()) {
+            if (entry.getKey() == null || !"Set-Cookie".equalsIgnoreCase(entry.getKey())) {
+                continue;
+            }
+            for (String value : entry.getValue()) {
+                if (value == null || !value.startsWith("refresh_token=")) {
+                    continue;
+                }
+                int end = value.indexOf(';');
+                return end < 0
+                        ? value.substring("refresh_token=".length())
+                        : value.substring("refresh_token=".length(), end);
+            }
+        }
+        return null;
+    }
+
     private static final class CallResult {
         private final int status;
         private final String text;
+        private final Map<String, List<String>> headers;
 
-        private CallResult(int status, String text) {
+        private CallResult(int status, String text, Map<String, List<String>> headers) {
             this.status = status;
             this.text = text;
+            this.headers = headers;
         }
     }
 
@@ -305,7 +344,8 @@ public final class TokenRefresher {
     }
 
     public interface AccountCallback {
-        void onFinished(int result, String reason, String accessToken, String accessExpiresAt);
+        void onFinished(int result, String reason, String accessToken, String accessExpiresAt,
+                        String refreshToken);
     }
 
     public interface RestoreCallback {

@@ -2,30 +2,32 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/white"
+    android:layout_margin="@dimen/fish_space_12"
+    android:background="@drawable/bg_account_add"
     android:foreground="?attr/selectableItemBackground"
     android:gravity="center_vertical"
+    android:minHeight="@dimen/fish_row_height"
     android:orientation="horizontal"
-    android:paddingStart="20dp"
-    android:paddingTop="14dp"
-    android:paddingEnd="20dp"
-    android:paddingBottom="14dp">
+    android:paddingStart="@dimen/fish_space_16"
+    android:paddingTop="@dimen/fish_space_12"
+    android:paddingEnd="@dimen/fish_space_16"
+    android:paddingBottom="@dimen/fish_space_12">
 
     <TextView
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
         android:background="@drawable/bg_avatar"
-        android:backgroundTint="@color/fish_card_stroke"
+        android:backgroundTint="@color/fish_primary_soft_2"
         android:gravity="center"
         android:text="+"
         android:textColor="@color/fish_primary"
-        android:textSize="24sp" />
+        android:textSize="22sp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="12dp"
+        android:layout_marginStart="@dimen/fish_space_12"
         android:text="@string/account_switch_add"
-        android:textColor="@color/fish_text_primary"
-        android:textSize="16sp" />
+        android:textColor="@color/fish_primary"
+        android:textSize="15sp" />
 </LinearLayout>

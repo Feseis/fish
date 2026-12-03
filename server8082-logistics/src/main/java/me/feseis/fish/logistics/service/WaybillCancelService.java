@@ -221,7 +221,7 @@ public class WaybillCancelService {
         if (WaybillTransitionTable.VARIANT_RETURN.equals(variant)) {
             waybillReturnMapper.insert(UUID.randomUUID().toString(), waybillId,
                     RETURN_REASON_CANCEL, "运单取消联动退回",
-                    operatorType, operatorId, operatorName, STATUS_INBOUND);
+                    operatorType, operatorId, operatorName, locked.getStatus());
         }
 
         traceService.write(waybillId, operatorType, operatorId, operatorName,
@@ -249,8 +249,11 @@ public class WaybillCancelService {
         return false;
     }
 
-    /** 已入站且不在寄件网点时走退回分支，其余取消只置已取消。 */
+    /** 已揽收或已入站且不在寄件网点时走退回分支，其余取消只置已取消。 */
     private String resolveVariant(WaybillRow waybill) {
+        if (waybill.getStatus() == STATUS_PICKED) {
+            return WaybillTransitionTable.VARIANT_RETURN;
+        }
         if (waybill.getStatus() == STATUS_INBOUND
                 && !isOriginSite(waybill.getSenderAdcode(), waybill.getCurrentSiteId())) {
             return WaybillTransitionTable.VARIANT_RETURN;

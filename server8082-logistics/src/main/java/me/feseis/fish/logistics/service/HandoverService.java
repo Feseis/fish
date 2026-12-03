@@ -47,6 +47,8 @@ public class HandoverService {
     private static final int TRACE_ARRIVE = 2;
     private static final int TRACE_LEAVE = 3;
 
+    private static final int STAFF_ROLE_DRIVER = 3;
+
     private final HandoverMapper handoverMapper;
     private final WaybillMapper waybillMapper;
     private final RoutingMapper routingMapper;
@@ -79,8 +81,14 @@ public class HandoverService {
     @Transactional
     public HandoverRespVO load(String accountId, String handoverId, HandoverLoadReqVO req) {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
+        if (!Integer.valueOf(STAFF_ROLE_DRIVER).equals(staff.getStaffRole())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "需要司机岗位才能装车");
+        }
         HandoverRow handover = handoverMapper.findByIdForUpdate(handoverId)
                 .orElseThrow(() -> BizException.of(ErrorCode.HANDOVER_NOT_FOUND));
+        if (!handover.getFromSiteId().equals(staff.getLogisticsSiteId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "司机不属于交出网点");
+        }
         if (!Integer.valueOf(STATUS_PENDING).equals(handover.getStatus())) {
             throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID, "交接单已发车或已到达");
         }
@@ -113,6 +121,14 @@ public class HandoverService {
         return detail(handoverId);
     }
 
+    /** 发车、到达只能由本单指定司机操作。 */
+    private static void requireAssignedDriver(HandoverRow handover, StaffRow staff) {
+        if (handover.getDriverStaffId() == null
+                || !handover.getDriverStaffId().equals(staff.getLogisticsStaffId())) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "仅本单司机可操作");
+        }
+    }
+
     /** 正向交接单只装正常运单，退回交接单只装退回中运单。 */
     private static void requireDirectionMatches(HandoverRow handover, WaybillRow waybill) {
         int direction = handover.getDirection() == null ? 1 : handover.getDirection();
@@ -127,9 +143,18 @@ public class HandoverService {
 
     @Transactional
     public HandoverRespVO depart(String accountId, String handoverId) {
-        staffGuard.requireOnDuty(accountId);
-        handoverMapper.findByIdForUpdate(handoverId)
+        StaffRow staff = staffGuard.requireOnDuty(accountId);
+        HandoverRow handover = handoverMapper.findByIdForUpdate(handoverId)
                 .orElseThrow(() -> BizException.of(ErrorCode.HANDOVER_NOT_FOUND));
+        requireAssignedDriver(handover, staff);
+        if (handover.getDriverStaffId() != null) {
+            staffMapper.findOnDutyById(handover.getDriverStaffId())
+                    .orElseThrow(() -> BizException.of(ErrorCode.STAFF_FORBIDDEN, "司机已离职，无法发车"));
+        }
+        if (handover.getVehicleId() != null) {
+            vehicleMapper.findAvailableById(handover.getVehicleId())
+                    .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND, "车辆不存在或不可用，无法发车"));
+        }
         if (handoverMapper.listItemWaybillIds(handoverId).isEmpty()) {
             throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID, "交接单没有清单");
         }
@@ -150,6 +175,7 @@ public class HandoverService {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
         HandoverRow handover = handoverMapper.findByIdForUpdate(handoverId)
                 .orElseThrow(() -> BizException.of(ErrorCode.HANDOVER_NOT_FOUND));
+        requireAssignedDriver(handover, staff);
         if (Integer.valueOf(STATUS_ARRIVED).equals(handover.getStatus())) {
             return detail(handoverId);
         }
@@ -163,8 +189,9 @@ public class HandoverService {
         if (handover.getVehicleId() != null) {
             vehicleMapper.updateCurrentSite(handover.getVehicleId(), handover.getToSiteId());
         }
-        if (handover.getDriverStaffId() != null) {
-            staffMapper.updateCurrentSite(handover.getDriverStaffId(), handover.getToSiteId());
+        // 到达后司机当前网点必须落到目的网点；更新失败说明人员记录已失效。
+        if (staffMapper.updateCurrentSite(handover.getDriverStaffId(), handover.getToSiteId()) != 1) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "司机不存在，无法登记到达网点");
         }
 
         LocalDateTime now = LocalDateTime.now();

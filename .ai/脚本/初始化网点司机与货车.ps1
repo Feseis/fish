@@ -12,7 +12,8 @@ param(
     [int]$DbPort = 3306,
     [string]$DbUser = "root",
     [string]$DbPassword = "123456",
-    [string]$DbName = "fish_logistics"
+    [string]$DbName = "fish_logistics",
+    [string]$InternalToken = "fish-internal-dev"
 )
 
 $ErrorActionPreference = "Stop"
@@ -27,6 +28,10 @@ function Invoke-Utf8Json {
         [hashtable]$Headers = @{},
         $Body = $null
     )
+    if ($Uri -like "*/internal/*" -and -not $Headers.ContainsKey("X-Internal-Token")) {
+        $Headers = $Headers.Clone()
+        $Headers["X-Internal-Token"] = $InternalToken
+    }
     $request = @{
         Method          = $Method
         Uri             = $Uri

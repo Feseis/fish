@@ -604,7 +604,7 @@ async function submitHandovers() {
             : 0);
     }, 0);
     const confirmed = await WBCrud.confirm(
-        `将为 <strong>${assignments.length}</strong> 条线路、<strong>${totalTickets}</strong> 票生成待发交接单。<br>`
+        `将为 ${assignments.length} 条线路、${totalTickets} 票生成待发交接单。`
         + '司机需要在 App 逐票装车后发车，确认继续？');
     if (!confirmed) {
         return;

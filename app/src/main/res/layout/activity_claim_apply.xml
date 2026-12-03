@@ -5,13 +5,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/fish_bg_bottom"
+    android:clipToPadding="false"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -32,7 +32,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="@dimen/fish_space_8"
                 android:text="@string/claim_apply_title"
                 android:textColor="@color/fish_text_primary"
                 android:textSize="20sp"
@@ -42,10 +42,10 @@
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="@dimen/fish_space_16"
             app:cardBackgroundColor="@color/white"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="2dp"
+            app:cardCornerRadius="@dimen/fish_radius_card"
+            app:cardElevation="0dp"
             app:strokeColor="@color/fish_card_stroke"
             app:strokeWidth="1dp">
 
@@ -53,7 +53,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:padding="18dp">
+                android:padding="@dimen/fish_space_16">
 
                 <TextView
                     android:layout_width="wrap_content"
@@ -66,8 +66,9 @@
                     android:id="@+id/cg_claim_type"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    app:chipSpacingVertical="4dp"
+                    android:layout_marginTop="@dimen/fish_space_8"
+                    app:chipSpacingHorizontal="@dimen/fish_space_8"
+                    app:chipSpacingVertical="@dimen/fish_space_8"
                     app:selectionRequired="false"
                     app:singleSelection="true" />
 
@@ -76,16 +77,25 @@
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:hint="@string/claim_loss_hint">
+                    android:layout_marginTop="@dimen/fish_space_16"
+                    android:hint="@string/claim_loss_hint"
+                    app:boxCornerRadiusBottomEnd="@dimen/fish_radius_control"
+                    app:boxCornerRadiusBottomStart="@dimen/fish_radius_control"
+                    app:boxCornerRadiusTopEnd="@dimen/fish_radius_control"
+                    app:boxCornerRadiusTopStart="@dimen/fish_radius_control"
+                    app:boxStrokeColor="@color/fish_primary">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_claim_loss"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
                         android:inputType="numberDecimal"
                         android:maxLength="11"
-                        android:maxLines="1" />
+                        android:maxLines="1"
+                        android:textColor="@color/fish_text_primary"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
                 </com.google.android.material.textfield.TextInputLayout>
 
                 <com.google.android.material.textfield.TextInputLayout
@@ -93,8 +103,13 @@
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:hint="@string/claim_reason_hint">
+                    android:layout_marginTop="@dimen/fish_space_12"
+                    android:hint="@string/claim_reason_hint"
+                    app:boxCornerRadiusBottomEnd="@dimen/fish_radius_control"
+                    app:boxCornerRadiusBottomStart="@dimen/fish_radius_control"
+                    app:boxCornerRadiusTopEnd="@dimen/fish_radius_control"
+                    app:boxCornerRadiusTopStart="@dimen/fish_radius_control"
+                    app:boxStrokeColor="@color/fish_primary">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_claim_reason"
@@ -102,41 +117,56 @@
                         android:layout_height="wrap_content"
                         android:inputType="textMultiLine"
                         android:maxLength="255"
-                        android:maxLines="4" />
+                        android:maxLines="4"
+                        android:textColor="@color/fish_text_primary"
+                        android:textSize="14sp" />
                 </com.google.android.material.textfield.TextInputLayout>
 
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_claim_photo"
-                    style="@style/Widget.Material3.Button.OutlinedButton"
-                    android:layout_width="match_parent"
-                    android:layout_height="46dp"
-                    android:layout_marginTop="12dp"
-                    android:text="@string/claim_photo_add"
-                    android:textSize="14sp"
-                    app:cornerRadius="23dp" />
-
-                <TextView
-                    android:id="@+id/tv_claim_photo_hint"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:textColor="@color/fish_text_secondary"
-                    android:textSize="12sp" />
+                    android:layout_marginTop="@dimen/fish_space_16"
+                    android:background="@drawable/bg_photo_slot"
+                    android:orientation="vertical"
+                    android:padding="@dimen/fish_space_12">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_claim_photo"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="46dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="@string/claim_photo_add"
+                        android:textSize="14sp"
+                        app:cornerRadius="23dp" />
+
+                    <TextView
+                        android:id="@+id/tv_claim_photo_hint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/fish_space_8"
+                        android:gravity="center"
+                        android:textColor="@color/fish_text_secondary"
+                        android:textSize="12sp" />
+                </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp">
+            android:layout_marginTop="@dimen/fish_space_24">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_claim_submit"
                 android:layout_width="match_parent"
-                android:layout_height="50dp"
+                android:layout_height="@dimen/fish_button_height"
+                android:insetTop="0dp"
+                android:insetBottom="0dp"
                 android:text="@string/claim_apply_submit"
                 android:textSize="16sp"
-                app:cornerRadius="25dp" />
+                app:cornerRadius="24dp" />
 
             <com.google.android.material.progressindicator.CircularProgressIndicator
                 android:id="@+id/progress_claim_submit"

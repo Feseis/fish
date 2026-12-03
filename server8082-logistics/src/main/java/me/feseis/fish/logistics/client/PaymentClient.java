@@ -98,6 +98,28 @@ public class PaymentClient {
         }
     }
 
+    /** 支付超时补偿：先让支付服务关闭该运单下待支付单，返回结果供物流决定是否取消。 */
+    public TimeoutCloseResult closeTimeoutPayment(String waybillId) {
+        try {
+            TimeoutCloseResult resp = paymentRestClient.post()
+                    .uri("/payment/internal/waybills/{waybillId}/timeout-close", waybillId)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError,
+                            (request, response) -> {
+                                throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE);
+                            })
+                    .body(TimeoutCloseResult.class);
+            return resp == null ? new TimeoutCloseResult(false, false, false) : resp;
+        } catch (RestClientException e) {
+            log.warn("支付超时关单调用失败 waybillId={}: {}", waybillId, e.getMessage());
+            throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE);
+        }
+    }
+
+    /** 支付超时关单结果：found 是否有支付单，paid 是否已支付，closed 本次是否发生关闭。 */
+    public record TimeoutCloseResult(boolean found, boolean paid, boolean closed) {
+    }
+
     /** 业务终止事件：通知支付服务关闭待支付单或建全额退款。 */
     public void notifyBizTerminated(String waybillId,
                                     Integer bizType,
