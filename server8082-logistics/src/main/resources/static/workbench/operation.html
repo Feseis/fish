@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 网点作业</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
 </head>
 <body data-page="operation" data-title="网点作业">
 
@@ -35,12 +35,17 @@
             <div>
                 <h1 id="detailTitle"></h1>
                 <div id="detailSub" class="muted"></div>
+                <div class="detail-meta">
+                    <span id="lastUpdated" class="muted"></span>
+                    <label class="auto-refresh"><input id="autoRefresh" type="checkbox" checked> 自动刷新</label>
+                </div>
             </div>
             <span class="spacer"></span>
             <button id="btnReloadDetail">刷新</button>
         </div>
 
         <div id="resultBanner" class="alert hidden"></div>
+        <div id="flowSteps" class="flow-steps"></div>
         <div id="summaryStrip" class="summary-strip"></div>
 
         <div class="action-bar">
@@ -57,11 +62,13 @@
 </main>
 <div id="toast" class="toast"></div>
 
-<script src="/workbench/assets/common.js"></script>
-<script src="/workbench/assets/shell.js"></script>
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
 <script>
 const API = {
     sites: '/logistics/workbench/sites',
+    dashboard: '/logistics/workbench/dashboard',
     stored: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/stored-waybills`,
     resources: '/logistics/workbench/handover-resources',
     handovers: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/handovers`
@@ -78,7 +85,11 @@ const state = {
     drivers: [],
     vehicles: [],
     selections: {},
-    selectionWarned: new Set()
+    selectionWarned: new Set(),
+    dashboard: null,
+    loadingDetail: false,
+    submitting: false,
+    autoRefresh: true
 };
 
 function $(id) { return document.getElementById(id); }
@@ -113,7 +124,12 @@ async function api(path, options) {
 
 async function loadSites() {
     try {
-        state.sites = (await api(API.sites)) || [];
+        const [sites, dashboard] = await Promise.all([
+            api(API.sites),
+            api(API.dashboard).catch(() => null)
+        ]);
+        state.sites = sites || [];
+        state.dashboard = dashboard;
         renderSiteSummary();
         renderSites();
     } catch (e) {
@@ -121,13 +137,29 @@ async function loadSites() {
     }
 }
 
+function siteStats(code) {
+    const site = state.dashboard && state.dashboard.sites
+        ? state.dashboard.sites.find(item => item.siteCode === code)
+        : null;
+    return {
+        stored: site ? site.storedCount : null,
+        delivery: site ? site.deliveryCount : null,
+        transit: site ? site.transitHandoverCount : null
+    };
+}
+
 function renderSiteSummary() {
     const sites = state.sites;
+    const metrics = state.dashboard ? state.dashboard.metrics : null;
+    const activeSites = sites.filter(site => {
+        const stats = siteStats(site.siteCode);
+        return (stats.stored || 0) + (stats.delivery || 0) > 0;
+    }).length;
     const cards = [
         ['网点总数', sites.length],
-        ['营业网点', sites.filter(site => site.siteType === 1).length],
-        ['转运中心', sites.filter(site => site.siteType === 2).length],
-        ['启用中', sites.filter(site => site.enabled === 1).length]
+        ['有货网点', activeSites],
+        ['待交接票', metrics ? metrics.storedWaybills : '—'],
+        ['待派送票', metrics ? metrics.deliveryWaybills : '—']
     ];
     $('siteSummary').innerHTML = cards.map(([label, value]) => `
         <div class="kpi">
@@ -139,22 +171,47 @@ function renderSiteSummary() {
 function renderSites() {
     const keyword = ($('siteSearch').value || '').trim().toLowerCase();
     const sites = state.sites.filter(site => !keyword
-        || (site.siteCode || '').toLowerCase().includes(keyword)
-        || (site.siteName || '').toLowerCase().includes(keyword));
+            || (site.siteCode || '').toLowerCase().includes(keyword)
+            || (site.siteName || '').toLowerCase().includes(keyword))
+        .slice()
+        .sort((a, b) => {
+            const sa = siteStats(a.siteCode);
+            const sb = siteStats(b.siteCode);
+            const wa = (sa.stored || 0) + (sa.delivery || 0);
+            const wb = (sb.stored || 0) + (sb.delivery || 0);
+            return wb - wa || (a.siteCode || '').localeCompare(b.siteCode || '');
+        });
     const list = $('siteList');
     if (!sites.length) {
         list.innerHTML = '<div class="empty">没有匹配的网点</div>';
         return;
     }
-    list.innerHTML = sites.map(site => `
-        <div class="site-card" data-code="${escapeHtml(site.siteCode)}">
-            <div class="code">${escapeHtml(site.siteCode)}</div>
+    const recommended = sites.find(site => {
+        const stats = siteStats(site.siteCode);
+        return (stats.stored || 0) > 0;
+    }) || sites[0];
+    list.innerHTML = sites.map(site => {
+        const stats = siteStats(site.siteCode);
+        const hasStats = stats.stored !== null;
+        const isRecommended = recommended && site.siteCode === recommended.siteCode && hasStats;
+        return `
+        <div class="site-card ${isRecommended ? 'recommended' : ''}" data-code="${escapeHtml(site.siteCode)}">
+            <div class="site-card-top">
+                <div class="code">${escapeHtml(site.siteCode)}</div>
+                ${isRecommended ? '<span class="badge ok">推荐</span>' : ''}
+            </div>
             <div class="name">${escapeHtml(site.siteName)}</div>
             <div class="meta">
                 <span class="badge ${site.siteType === 1 ? '' : 'gray'}">${siteTypeName(site.siteType)}</span>
                 <span class="badge ${site.enabled === 1 ? 'ok' : 'warn'}">${site.enabled === 1 ? '启用' : '停用'}</span>
             </div>
-        </div>`).join('');
+            ${hasStats ? `<div class="site-work">
+                <span class="badge ${stats.stored ? 'warn' : 'gray'}">待交接 ${stats.stored}</span>
+                <span class="badge ${stats.delivery ? 'ok' : 'gray'}">待派送 ${stats.delivery}</span>
+                <span class="badge ${stats.transit ? '' : 'gray'}">在途 ${stats.transit}</span>
+            </div>` : ''}
+        </div>`;
+    }).join('');
     list.querySelectorAll('.site-card').forEach(card => {
         card.addEventListener('click', () => openSite(card.dataset.code));
     });
@@ -180,9 +237,12 @@ function showSites() {
     $('viewSites').classList.remove('hidden');
 }
 
-async function loadDetail() {
-    if (!state.siteCode) return;
-    $('btnReloadDetail').disabled = true;
+async function loadDetail(silent) {
+    if (!state.siteCode || state.loadingDetail) return;
+    state.loadingDetail = true;
+    if (!silent) {
+        $('btnReloadDetail').disabled = true;
+    }
     try {
         const [stored, resources] = await Promise.all([
             api(API.stored(state.siteCode)),
@@ -196,10 +256,12 @@ async function loadDetail() {
         state.drivers = resources.drivers || [];
         state.vehicles = resources.vehicles || [];
         renderDetail();
+        $('lastUpdated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     } catch (e) {
         $('detailSub').textContent = '';
         $('groupList').innerHTML = `<div class="card empty">加载失败：${escapeHtml(e.message)}</div>`;
     } finally {
+        state.loadingDetail = false;
         $('btnReloadDetail').disabled = false;
     }
 }
@@ -246,10 +308,13 @@ function renderDetail() {
         sum + group.waybills.filter(waybill => !waybill.handoverNo).length, 0);
     const sealed = state.groups.reduce((sum, group) =>
         sum + group.waybills.filter(waybill => waybill.handoverNo).length, 0);
+    const lineCount = state.groups.filter(group =>
+        group.waybills.some(waybill => !waybill.handoverNo)).length;
 
+    renderFlowSteps(pending, sealed);
     renderSummaryStrip(pending, sealed);
     $('actionHint').textContent = pending
-        ? `待交接 ${pending} 票 · 已封单 ${sealed} 票`
+        ? `将生成 ${lineCount} 张交接单 · 待交接 ${pending} 票（已封单 ${sealed} 票）`
         : '当前没有待交接运单';
     $('btnHandover').disabled = pending === 0;
 
@@ -257,6 +322,25 @@ function renderDetail() {
     renderDelivery();
     renderReturnSign();
     renderUnrouted();
+}
+
+function renderFlowSteps(pending, sealed) {
+    const steps = [
+        { label: '到站', hint: '包裹已入站', state: 'done' },
+        { label: '分拣封单', hint: pending ? `待处理 ${pending} 票` : '本站已处理完',
+            state: pending ? 'active' : 'done' },
+        { label: '司机装车', hint: 'App 逐票装车', state: 'todo' },
+        { label: '发车', hint: '清单装完后发车', state: 'todo' },
+        { label: '到达', hint: '下一站入站', state: 'todo' }
+    ];
+    $('flowSteps').innerHTML = steps.map(step => `
+        <div class="flow-step ${step.state}">
+            <span class="dot"></span>
+            <div>
+                <div class="t">${step.label}</div>
+                <div class="s">${step.hint}</div>
+            </div>
+        </div>`).join('');
 }
 
 function renderSummaryStrip(pending, sealed) {
@@ -286,7 +370,19 @@ function renderGroups() {
         };
     });
     if (!state.groups.length) {
-        container.innerHTML = '<div class="card empty">暂无待交接运单</div>';
+        container.innerHTML = `
+            <div class="card empty-state">
+                <div class="empty-title">暂无待交接运单</div>
+                <div class="muted">本站暂存已清空。如果是演示环境数据未就绪，可以先去系统工具模拟入站。</div>
+                <div class="empty-actions">
+                    <button type="button" id="btnEmptyBack">返回网点</button>
+                    <a class="btn primary" href="/workbench/tools">打开系统工具</a>
+                </div>
+            </div>`;
+        const back = container.querySelector('#btnEmptyBack');
+        if (back) {
+            back.addEventListener('click', showSites);
+        }
         return;
     }
     container.innerHTML = state.groups.map((group, index) => renderGroup(group, index)).join('');
@@ -394,7 +490,7 @@ function renderGroup(group, index) {
     const returning = (group.direction || 1) === 2;
     const key = groupKey(group);
     const rows = group.waybills.map(waybill => `
-        <tr>
+        <tr class="${waybill.handoverNo ? 'row-sealed' : ''}">
             <td class="mono">${escapeHtml(waybill.waybillNo)}</td>
             <td>${escapeHtml(waybill.senderName)}<div class="muted">${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</div></td>
             <td>${escapeHtml(waybill.receiverCity || '')}${escapeHtml(waybill.receiverDistrict || '')}</td>
@@ -417,7 +513,7 @@ function renderGroup(group, index) {
     const missingResources = !driverCandidates.length || !vehicleCandidates.length;
 
     return `
-    <div class="group-card" data-index="${index}" data-key="${escapeHtml(key)}" data-line="${escapeHtml(group.transportLineId)}" data-direction="${group.direction || 1}" data-missing="${missingResources}">
+    <div class="group-card ${returning ? 'group-return' : 'group-forward'}" data-index="${index}" data-key="${escapeHtml(key)}" data-line="${escapeHtml(group.transportLineId)}" data-direction="${group.direction || 1}" data-missing="${missingResources}">
         <div class="group-head">
             <span class="line">${escapeHtml(group.lineCode)}</span>
             <span class="badge ${returning ? 'warn' : 'ok'}">${returning ? '退回' : '正向'}</span>
@@ -499,6 +595,22 @@ async function submitHandovers() {
         return;
     }
 
+    const totalTickets = assignments.reduce((sum, assignment) => {
+        const group = state.groups.find(item =>
+            item.transportLineId === assignment.transportLineId
+            && (item.direction || 1) === assignment.direction);
+        return sum + (group
+            ? group.waybills.filter(waybill => !waybill.handoverNo).length
+            : 0);
+    }, 0);
+    const confirmed = await WBCrud.confirm(
+        `将为 <strong>${assignments.length}</strong> 条线路、<strong>${totalTickets}</strong> 票生成待发交接单。<br>`
+        + '司机需要在 App 逐票装车后发车，确认继续？');
+    if (!confirmed) {
+        return;
+    }
+
+    state.submitting = true;
     $('btnHandover').disabled = true;
     $('btnHandover').textContent = '提交中…';
     try {
@@ -508,25 +620,46 @@ async function submitHandovers() {
             body: JSON.stringify({ assignments })
         });
         renderResults(result.results || []);
-        await loadDetail();
+        await loadDetail(true);
     } catch (e) {
         showBanner('error', escapeHtml(e.message));
     } finally {
+        state.submitting = false;
         $('btnHandover').disabled = false;
         $('btnHandover').textContent = '立即交接';
     }
 }
 
 function renderResults(results) {
-    const lines = results.map(result => {
-        if (result.success) {
-            return `<div>成功：${escapeHtml(result.lineCode || result.transportLineId)}，已生成 ${escapeHtml(result.handoverNo)}，共 ${result.waybillCount} 票</div>`;
-        }
-        return `<div>失败：${escapeHtml(result.lineCode || result.transportLineId)}，${escapeHtml(result.message || '建单失败')}</div>`;
-    }).join('');
-    const anySuccess = results.some(result => result.success);
-    showBanner(anySuccess ? 'ok' : 'error', `<strong>交接结果</strong>${lines}`);
-    toast(anySuccess ? '交接单已生成，等待司机装车' : '交接失败，请查看结果');
+    const success = results.filter(result => result.success).length;
+    const cards = results.map(result => result.success ? `
+        <div class="result-card ok">
+            <div class="result-line">${escapeHtml(result.lineCode || result.transportLineId)}</div>
+            <div class="result-no mono">${escapeHtml(result.handoverNo)}</div>
+            <div class="result-meta">${result.waybillCount} 票 · 待发</div>
+        </div>` : `
+        <div class="result-card error">
+            <div class="result-line">${escapeHtml(result.lineCode || result.transportLineId)}</div>
+            <div class="result-no">建单失败</div>
+            <div class="result-meta">${escapeHtml(result.message || '未知错误')}</div>
+        </div>`).join('');
+    const type = success === 0 ? 'error' : (success === results.length ? 'ok' : 'warn');
+    showBanner(type, `
+        <div class="result-head">
+            <strong>交接结果</strong>
+            <span>成功 ${success} / ${results.length} 条线路</span>
+        </div>
+        <div class="result-cards">${cards}</div>
+        <div class="result-actions">
+            <a class="btn" href="/workbench/handovers">查看交接单</a>
+            <button type="button" id="btnDismissResult">继续处理</button>
+        </div>`);
+    const dismiss = $('btnDismissResult');
+    if (dismiss) {
+        dismiss.addEventListener('click', () => $('resultBanner').classList.add('hidden'));
+    }
+    $('resultBanner').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    toast(success ? '交接单已生成，等待司机装车' : '交接失败，请查看结果');
 }
 
 function showBanner(type, html) {
@@ -537,10 +670,26 @@ function showBanner(type, html) {
 }
 
 $('btnReloadSites').addEventListener('click', loadSites);
-$('btnReloadDetail').addEventListener('click', loadDetail);
+$('btnReloadDetail').addEventListener('click', () => loadDetail());
 $('btnBack').addEventListener('click', showSites);
 $('btnHandover').addEventListener('click', submitHandovers);
 $('siteSearch').addEventListener('input', renderSites);
+$('autoRefresh').addEventListener('change', event => {
+    state.autoRefresh = event.target.checked;
+});
+
+setInterval(() => {
+    if (!state.autoRefresh || !state.siteCode || document.hidden) {
+        return;
+    }
+    if (state.loadingDetail || state.submitting) {
+        return;
+    }
+    if (document.querySelector('.crud-confirm-mask')) {
+        return;
+    }
+    loadDetail(true);
+}, 5000);
 
 WB.boot().then(ok => {
     if (ok) {

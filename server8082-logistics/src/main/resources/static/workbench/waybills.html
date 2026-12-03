@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 运单监管</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+</head>
+<body data-page="waybills" data-title="运单监管">
+
+<main>
+    <div class="page-head">
+        <h1>运单监管</h1>
+        <span class="muted">按单号、寄收件手机号或网点筛选</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <form id="filterForm" class="filters">
+            <div class="field">
+                <label for="keyword">关键字</label>
+                <input id="keyword" type="text" placeholder="运单号 / 寄件手机 / 收件手机">
+            </div>
+            <div class="field">
+                <label for="status">运输状态</label>
+                <select id="status">
+                    <option value="">全部</option>
+                    <option value="1">待揽收</option>
+                    <option value="2">已揽收</option>
+                    <option value="3">运输中</option>
+                    <option value="10">已入站</option>
+                    <option value="4">派送中</option>
+                    <option value="5">已签收</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="bizStatus">业务状态</label>
+                <select id="bizStatus">
+                    <option value="">全部</option>
+                    <option value="0">正常</option>
+                    <option value="1">已取消</option>
+                    <option value="2">退回中</option>
+                    <option value="3">已退回</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="payStatus">支付状态</label>
+                <select id="payStatus">
+                    <option value="">全部</option>
+                    <option value="0">未支付</option>
+                    <option value="1">已支付</option>
+                    <option value="2">无需支付</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="siteCode">当前网点</label>
+                <select id="siteCode"><option value="">全部网点</option></select>
+            </div>
+            <div class="field">
+                <label for="from">创建起始</label>
+                <input id="from" type="date">
+            </div>
+            <div class="field">
+                <label for="to">创建截止</label>
+                <input id="to" type="date">
+            </div>
+            <button class="primary" type="submit">查询</button>
+            <button id="btnReset" type="button">重置</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>运单号</th>
+                    <th>寄件人</th>
+                    <th>收件人</th>
+                    <th>收件区域</th>
+                    <th>运输状态</th>
+                    <th>业务状态</th>
+                    <th>异常</th>
+                    <th>支付</th>
+                    <th>当前网点</th>
+                    <th>金额</th>
+                    <th>创建</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button id="btnPrev">上一页</button>
+            <span id="pageInfo"></span>
+            <button id="btnNext">下一页</button>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const time = WB.formatTime;
+    const state = { page: 1, size: 20, total: 0 };
+    const STATUS = { 1: '待揽收', 2: '已揽收', 3: '运输中', 10: '已入站', 4: '派送中', 5: '已签收' };
+    const BIZ = { 0: '正常', 1: '已取消', 2: '退回中', 3: '已退回' };
+    const PAY = { 0: '未支付', 1: '已支付', 2: '无需支付' };
+    const OPERATOR = { 1: '系统', 2: '物流人员', 3: '网点', 4: '用户' };
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function statusBadge(status) {
+        const text = STATUS[status] || '—';
+        const cls = status === 1 ? 'warn' : (status === 5 ? 'ok' : '');
+        return `<span class="badge ${cls}">${text}</span>`;
+    }
+
+    function bizBadge(bizStatus) {
+        const text = BIZ[bizStatus] || '—';
+        const cls = bizStatus === 1 ? 'danger' : (bizStatus === 2 ? 'warn' : (bizStatus === 3 ? 'gray' : 'ok'));
+        return `<span class="badge ${cls}">${text}</span>`;
+    }
+
+    function exceptionBadge(exceptionStatus) {
+        return exceptionStatus === 1
+            ? '<span class="badge danger">异常</span>'
+            : '<span class="badge gray">正常</span>';
+    }
+
+    function payBadge(payStatus) {
+        const text = PAY[payStatus] || '—';
+        const cls = payStatus === 0 ? 'warn' : (payStatus === 1 ? 'ok' : 'gray');
+        return `<span class="badge ${cls}">${text}</span>`;
+    }
+
+    function money(value) {
+        const n = Number(value);
+        return isNaN(n) ? esc(value) : '¥ ' + n.toFixed(2);
+    }
+
+    function regionText(...parts) {
+        return parts.filter(part => part).map(esc).join('') || '—';
+    }
+
+    function query() {
+        const params = new URLSearchParams();
+        const values = {
+            keyword: document.getElementById('keyword').value.trim(),
+            status: document.getElementById('status').value,
+            bizStatus: document.getElementById('bizStatus').value,
+            payStatus: document.getElementById('payStatus').value,
+            siteCode: document.getElementById('siteCode').value,
+            from: document.getElementById('from').value,
+            to: document.getElementById('to').value
+        };
+        Object.keys(values).forEach(key => {
+            if (values[key]) params.set(key, values[key]);
+        });
+        params.set('page', state.page);
+        params.set('size', state.size);
+        return params.toString();
+    }
+
+    async function loadSites() {
+        try {
+            const sites = await WB.api('/logistics/workbench/sites');
+            const select = document.getElementById('siteCode');
+            select.innerHTML = '<option value="">全部网点</option>' + (sites || []).map(site =>
+                `<option value="${esc(site.siteCode)}">${esc(site.siteCode)} · ${esc(site.siteName)}</option>`
+            ).join('');
+        } catch (e) {
+            // 网点列表失败不影响运单查询
+        }
+    }
+
+    async function load() {
+        try {
+            const data = await WB.api('/logistics/workbench/waybills?' + query());
+            state.total = data.total || 0;
+            render(data.items || []);
+            renderPager();
+        } catch (e) {
+            document.getElementById('rows').innerHTML =
+                `<tr><td colspan="12" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function render(items) {
+        const body = document.getElementById('rows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="12" class="empty">没有符合条件的运单</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td class="mono">${esc(item.waybillNo)}</td>
+                <td>${esc(item.senderName || '—')}<div class="muted mono">${esc(item.senderPhone || '')}</div></td>
+                <td>${esc(item.receiverName || '—')}<div class="muted mono">${esc(item.receiverPhone || '')}</div></td>
+                <td>${regionText(item.receiverCity, item.receiverDistrict)}</td>
+                <td>${statusBadge(item.status)}</td>
+                <td>${bizBadge(item.bizStatus)}</td>
+                <td>${exceptionBadge(item.exceptionStatus)}</td>
+                <td>${payBadge(item.payStatus)}</td>
+                <td>${item.currentSiteCode
+                    ? `<span class="mono">${esc(item.currentSiteCode)}</span><div class="muted">${esc(item.currentSiteName || '')}</div>`
+                    : '<span class="muted">—</span>'}</td>
+                <td>${money(item.totalAmount)}</td>
+                <td>${time(item.createdAt)}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn btn-detail" data-id="${esc(item.waybillId)}">详情</button>
+                        ${item.exceptionStatus === 1
+                            ? `<button class="link-btn danger btn-resolve" data-id="${esc(item.waybillId)}">解除异常</button>`
+                            : ''}
+                    </div>
+                </td>
+            </tr>`).join('');
+        body.querySelectorAll('.btn-detail').forEach(button => {
+            button.addEventListener('click', () => openDetail(button.dataset.id));
+        });
+        body.querySelectorAll('.btn-resolve').forEach(button => {
+            button.addEventListener('click', () => resolveException(button.dataset.id));
+        });
+    }
+
+    function renderPager() {
+        const pages = Math.max(1, Math.ceil(state.total / state.size));
+        document.getElementById('pageInfo').textContent =
+            `第 ${state.page} / ${pages} 页 · 共 ${state.total} 条`;
+        document.getElementById('btnPrev').disabled = state.page <= 1;
+        document.getElementById('btnNext').disabled = state.page >= pages;
+    }
+
+    async function openDetail(waybillId) {
+        try {
+            const [detail, trace] = await Promise.all([
+                WB.api('/logistics/workbench/waybills/' + encodeURIComponent(waybillId)),
+                WB.api('/logistics/workbench/waybills/' + encodeURIComponent(waybillId) + '/trace')
+            ]);
+            const traceRows = (trace || []).length ? trace.map(row => `
+                <tr>
+                    <td>${time(row.occurredAt)}</td>
+                    <td>${esc(row.actionName || row.actionId || '—')}</td>
+                    <td>${statusBadge(row.statusAfter)}</td>
+                    <td>${esc(OPERATOR[row.operatorType] || '—')}</td>
+                    <td>${esc(row.operatorName || '—')}</td>
+                    <td>${esc(row.siteName || row.siteCode || '—')}</td>
+                </tr>`).join('')
+                : '<tr><td colspan="6" class="empty">暂无轨迹</td></tr>';
+            WBCrud.openDrawer({
+                title: '运单详情 · ' + (detail.waybillNo || ''),
+                submitText: '关闭',
+                body: `
+                    <div class="detail-grid">
+                        <div class="detail-item"><div class="k">运输状态</div><div class="v">${statusBadge(detail.status)}</div></div>
+                        <div class="detail-item"><div class="k">业务状态</div><div class="v">${bizBadge(detail.bizStatus)}</div></div>
+                        <div class="detail-item"><div class="k">异常</div><div class="v">${exceptionBadge(detail.exceptionStatus)}</div></div>
+                        <div class="detail-item"><div class="k">支付</div><div class="v">${payBadge(detail.payStatus)}</div></div>
+                        <div class="detail-item"><div class="k">当前网点</div><div class="v">${detail.currentSiteCode ? esc(detail.currentSiteCode) + ' · ' + esc(detail.currentSiteName || '') : '—'}</div></div>
+                        <div class="detail-item"><div class="k">创建时间</div><div class="v">${time(detail.createdAt)}</div></div>
+                        <div class="detail-item"><div class="k">揽收时间</div><div class="v">${time(detail.pickedAt)}</div></div>
+                        <div class="detail-item"><div class="k">签收时间</div><div class="v">${time(detail.deliveredAt)}</div></div>
+                    </div>
+                    <div class="detail-grid">
+                        <div class="detail-item"><div class="k">寄件人</div><div class="v">${esc(detail.senderName || '—')} ${esc(detail.senderPhone || '')}</div></div>
+                        <div class="detail-item"><div class="k">寄件地址</div><div class="v">${regionText(detail.senderProvince, detail.senderCity, detail.senderDistrict, detail.senderDetailAddr)}</div></div>
+                        <div class="detail-item"><div class="k">收件人</div><div class="v">${esc(detail.receiverName || '—')} ${esc(detail.receiverPhone || '')}</div></div>
+                        <div class="detail-item"><div class="k">收件地址</div><div class="v">${regionText(detail.receiverProvince, detail.receiverCity, detail.receiverDistrict, detail.receiverDetailAddr)}</div></div>
+                        <div class="detail-item"><div class="k">物品</div><div class="v">${esc(detail.itemName || '—')}</div></div>
+                        <div class="detail-item"><div class="k">重量</div><div class="v">${detail.itemWeight == null ? '—' : esc(detail.itemWeight) + ' kg'}</div></div>
+                        <div class="detail-item"><div class="k">申报价值</div><div class="v">${detail.declaredValue == null ? '—' : money(detail.declaredValue)}</div></div>
+                        <div class="detail-item"><div class="k">运费 / 保价费</div><div class="v">${money(detail.freightAmount)} / ${money(detail.insuredFee)}</div></div>
+                        <div class="detail-item"><div class="k">应付总额</div><div class="v">${money(detail.totalAmount)}</div></div>
+                        <div class="detail-item"><div class="k">备注</div><div class="v">${esc(detail.remark || '—')}</div></div>
+                    </div>
+                    <div class="card-head"><h2>轨迹</h2></div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead><tr><th>时间</th><th>动作</th><th>运输状态</th><th>操作方</th><th>操作人</th><th>网点</th></tr></thead>
+                            <tbody>${traceRows}</tbody>
+                        </table>
+                    </div>`,
+                onSubmit: async () => {
+                    WBCrud.closeDrawer();
+                }
+            });
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    async function resolveException(waybillId) {
+        if (!await WBCrud.confirm('确认解除该运单异常？解除后运单恢复正常作业。')) return;
+        try {
+            await WB.api('/logistics/workbench/waybills/' + encodeURIComponent(waybillId) + '/exception/resolve', {
+                method: 'POST'
+            });
+            WBCrud.closeDrawer();
+            toast('异常已解除');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    document.getElementById('filterForm').addEventListener('submit', event => {
+        event.preventDefault();
+        state.page = 1;
+        load();
+    });
+    document.getElementById('btnReset').addEventListener('click', () => {
+        document.getElementById('filterForm').reset();
+        state.page = 1;
+        load();
+    });
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnPrev').addEventListener('click', () => {
+        if (state.page > 1) {
+            state.page -= 1;
+            load();
+        }
+    });
+    document.getElementById('btnNext').addEventListener('click', () => {
+        if (state.page * state.size < state.total) {
+            state.page += 1;
+            load();
+        }
+    });
+
+    WB.boot().then(ok => {
+        if (ok) {
+            loadSites();
+            load();
+        }
+    });
+</script>
+</body>
+</html>

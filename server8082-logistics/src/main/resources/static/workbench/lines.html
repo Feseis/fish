@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 线路与路由</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+</head>
+<body data-page="lines" data-title="线路与路由">
+
+<main>
+    <div class="page-head">
+        <h1>线路与路由</h1>
+        <span class="muted">维护运输线路与下一跳路由规则</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>运输线路</h2>
+            <button id="btnAddLine" class="primary">新增线路</button>
+        </div>
+        <form id="lineFilter" class="filters" style="margin-bottom:14px;">
+            <div class="field">
+                <label for="lineType">线路类型</label>
+                <select id="lineType">
+                    <option value="">全部</option>
+                    <option value="1">支线</option>
+                    <option value="2">干线</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="lineEnabled">状态</label>
+                <select id="lineEnabled">
+                    <option value="">全部</option>
+                    <option value="1">启用</option>
+                    <option value="0">停用</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="lineKeyword">关键字</label>
+                <input id="lineKeyword" type="text" placeholder="线路编码 / 网点名称">
+            </div>
+            <button class="primary" type="submit">查询</button>
+            <button id="btnLineReset" type="button">重置</button>
+        </form>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>线路编码</th>
+                    <th>类型</th>
+                    <th>起点</th>
+                    <th>终点</th>
+                    <th>时效</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="lineRows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button id="btnLinePrev">上一页</button>
+            <span id="linePageInfo"></span>
+            <button id="btnLineNext">下一页</button>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>路由规则</h2>
+            <button id="btnAddRoute" class="primary">新增路由</button>
+        </div>
+        <form id="routeFilter" class="filters" style="margin-bottom:14px;">
+            <div class="field">
+                <label for="routeSiteCode">当前网点</label>
+                <select id="routeSiteCode"><option value="">全部网点</option></select>
+            </div>
+            <div class="field">
+                <label for="routeEnabled">状态</label>
+                <select id="routeEnabled">
+                    <option value="">全部</option>
+                    <option value="1">启用</option>
+                    <option value="0">停用</option>
+                </select>
+            </div>
+            <button class="primary" type="submit">查询</button>
+            <button id="btnRouteReset" type="button">重置</button>
+        </form>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>当前网点</th>
+                    <th>目的地区划前缀</th>
+                    <th>下一跳线路</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="routeRows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button id="btnRoutePrev">上一页</button>
+            <span id="routePageInfo"></span>
+            <button id="btnRouteNext">下一页</button>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const LINE_API = '/logistics/workbench/lines';
+    const ROUTE_API = '/logistics/workbench/routes';
+    const state = {
+        sites: [],
+        lineOptions: [],
+        linePage: 1,
+        lineSize: 100,
+        lineTotal: 0,
+        routePage: 1,
+        routeSize: 100,
+        routeTotal: 0
+    };
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function lineTypeName(type) {
+        if (type === 1) return '支线';
+        if (type === 2) return '干线';
+        return type == null ? '—' : '类型' + type;
+    }
+
+    function enabledBadge(enabled) {
+        return enabled === 1
+            ? '<span class="badge ok">启用</span>'
+            : '<span class="badge gray">停用</span>';
+    }
+
+    function siteLabel(site) {
+        return site.siteCode + ' · ' + site.siteName + (site.enabled === 1 ? '' : '（停用）');
+    }
+
+    function siteOptionsById(selected) {
+        return state.sites.map(site =>
+            `<option value="${esc(site.siteId)}" ${site.siteId === selected ? 'selected' : ''}>${esc(siteLabel(site))}</option>`
+        ).join('');
+    }
+
+    function siteOptionsByCode(selected) {
+        return state.sites.map(site =>
+            `<option value="${esc(site.siteCode)}" ${site.siteCode === selected ? 'selected' : ''}>${esc(siteLabel(site))}</option>`
+        ).join('');
+    }
+
+    function lineLabel(line) {
+        const suffix = line.enabled === 1 ? '' : '（停用）';
+        return line.lineCode + ' · ' + line.originSiteName + ' → ' + line.destSiteName + suffix;
+    }
+
+    function lineOptions(selected) {
+        const options = state.lineOptions.map(line =>
+            `<option value="${esc(line.lineId)}" ${line.lineId === selected ? 'selected' : ''}>${esc(lineLabel(line))}</option>`
+        ).join('');
+        return '<option value="">请选择线路</option>' + options;
+    }
+
+    function typeOptions(selected) {
+        return [1, 2].map(type =>
+            `<option value="${type}" ${type === selected ? 'selected' : ''}>${lineTypeName(type)}</option>`
+        ).join('');
+    }
+
+    async function loadSites() {
+        try {
+            state.sites = (await WB.api('/logistics/workbench/sites')) || [];
+            document.getElementById('routeSiteCode').innerHTML =
+                '<option value="">全部网点</option>' + siteOptionsByCode('');
+        } catch (e) {
+            toast('网点列表加载失败：' + e.message);
+        }
+    }
+
+    async function loadLineOptions() {
+        try {
+            const data = await WB.api(LINE_API + '?page=1&size=100');
+            state.lineOptions = data.items || [];
+        } catch (e) {
+            toast('线路下拉加载失败：' + e.message);
+        }
+    }
+
+    function lineQuery() {
+        const params = new URLSearchParams();
+        const lineType = document.getElementById('lineType').value;
+        const enabled = document.getElementById('lineEnabled').value;
+        const keyword = document.getElementById('lineKeyword').value.trim();
+        if (lineType) params.set('lineType', lineType);
+        if (enabled) params.set('enabled', enabled);
+        if (keyword) params.set('keyword', keyword);
+        params.set('page', state.linePage);
+        params.set('size', state.lineSize);
+        return params.toString();
+    }
+
+    async function loadLines() {
+        try {
+            const data = await WB.api(LINE_API + '?' + lineQuery());
+            state.lineTotal = data.total || 0;
+            renderLines(data.items || []);
+            renderLinePager();
+        } catch (e) {
+            document.getElementById('lineRows').innerHTML =
+                `<tr><td colspan="7" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function renderLines(items) {
+        const body = document.getElementById('lineRows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="7" class="empty">没有符合条件的线路</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td class="mono">${esc(item.lineCode)}</td>
+                <td>${esc(lineTypeName(item.lineType))}</td>
+                <td>${esc(item.originSiteCode)} · ${esc(item.originSiteName)}</td>
+                <td>${esc(item.destSiteCode)} · ${esc(item.destSiteName)}</td>
+                <td>${item.transitHours} 小时</td>
+                <td>${enabledBadge(item.enabled)}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn" data-action="edit" data-id="${esc(item.lineId)}">编辑</button>
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}"
+                                data-action="toggle" data-id="${esc(item.lineId)}"
+                                data-enabled="${item.enabled}">${item.enabled === 1 ? '停用' : '启用'}</button>
+                    </div>
+                </td>
+            </tr>`).join('');
+        const itemsById = {};
+        items.forEach(item => { itemsById[item.lineId] = item; });
+        body.querySelectorAll('button[data-action]').forEach(button => {
+            const item = itemsById[button.dataset.id];
+            if (button.dataset.action === 'edit') {
+                button.addEventListener('click', () => openLineDrawer(item));
+            } else {
+                button.addEventListener('click', () => toggleLine(item));
+            }
+        });
+    }
+
+    function renderLinePager() {
+        const pages = Math.max(1, Math.ceil(state.lineTotal / state.lineSize));
+        document.getElementById('linePageInfo').textContent =
+            `第 ${state.linePage} / ${pages} 页 · 共 ${state.lineTotal} 条`;
+        document.getElementById('btnLinePrev').disabled = state.linePage <= 1;
+        document.getElementById('btnLineNext').disabled = state.linePage >= pages;
+    }
+
+    function routeQuery() {
+        const params = new URLSearchParams();
+        const siteCode = document.getElementById('routeSiteCode').value;
+        const enabled = document.getElementById('routeEnabled').value;
+        if (siteCode) params.set('siteCode', siteCode);
+        if (enabled) params.set('enabled', enabled);
+        params.set('page', state.routePage);
+        params.set('size', state.routeSize);
+        return params.toString();
+    }
+
+    async function loadRoutes() {
+        try {
+            const data = await WB.api(ROUTE_API + '?' + routeQuery());
+            state.routeTotal = data.total || 0;
+            renderRoutes(data.items || []);
+            renderRoutePager();
+        } catch (e) {
+            document.getElementById('routeRows').innerHTML =
+                `<tr><td colspan="5" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function renderRoutes(items) {
+        const body = document.getElementById('routeRows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="5" class="empty">没有符合条件的路由</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td>${esc(item.siteCode)} · ${esc(item.siteName)}</td>
+                <td class="mono">${esc(item.destAdcodePrefix)}</td>
+                <td class="mono">${esc(item.lineCode)}</td>
+                <td>${enabledBadge(item.enabled)}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn" data-action="edit" data-id="${esc(item.routeId)}">编辑</button>
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}"
+                                data-action="toggle" data-id="${esc(item.routeId)}"
+                                data-enabled="${item.enabled}">${item.enabled === 1 ? '停用' : '启用'}</button>
+                    </div>
+                </td>
+            </tr>`).join('');
+        const itemsById = {};
+        items.forEach(item => { itemsById[item.routeId] = item; });
+        body.querySelectorAll('button[data-action]').forEach(button => {
+            const item = itemsById[button.dataset.id];
+            if (button.dataset.action === 'edit') {
+                button.addEventListener('click', () => openRouteDrawer(item));
+            } else {
+                button.addEventListener('click', () => toggleRoute(item));
+            }
+        });
+    }
+
+    function renderRoutePager() {
+        const pages = Math.max(1, Math.ceil(state.routeTotal / state.routeSize));
+        document.getElementById('routePageInfo').textContent =
+            `第 ${state.routePage} / ${pages} 页 · 共 ${state.routeTotal} 条`;
+        document.getElementById('btnRoutePrev').disabled = state.routePage <= 1;
+        document.getElementById('btnRouteNext').disabled = state.routePage >= pages;
+    }
+
+    function openLineDrawer(item) {
+        WBCrud.openDrawer({
+            title: item ? '编辑线路 · ' + item.lineCode : '新增线路',
+            submitText: '保存',
+            body: [
+                WBCrud.field('lineCode', '线路编码',
+                    `<input id="crud-lineCode" name="lineCode" type="text" maxlength="24" required value="${esc(item ? item.lineCode : '')}">`),
+                WBCrud.field('lineType', '线路类型',
+                    `<select id="crud-lineType" name="lineType">${typeOptions(item ? item.lineType : 1)}</select>`),
+                WBCrud.field('originSiteId', '起点网点',
+                    `<select id="crud-originSiteId" name="originSiteId">${siteOptionsById(item ? item.originSiteId : '')}</select>`),
+                WBCrud.field('destSiteId', '终点网点',
+                    `<select id="crud-destSiteId" name="destSiteId">${siteOptionsById(item ? item.destSiteId : '')}</select>`),
+                WBCrud.field('transitHours', '标准时效（小时）',
+                    `<input id="crud-transitHours" name="transitHours" type="number" min="1" step="1" required value="${item ? item.transitHours : ''}">`)
+            ].join(''),
+            onSubmit: async data => {
+                const payload = {
+                    lineCode: String(data.get('lineCode')).trim(),
+                    lineType: Number(data.get('lineType')),
+                    originSiteId: String(data.get('originSiteId')),
+                    destSiteId: String(data.get('destSiteId')),
+                    transitHours: Number(data.get('transitHours'))
+                };
+                try {
+                    const url = item ? LINE_API + '/' + encodeURIComponent(item.lineId) : LINE_API;
+                    await WB.api(url, {
+                        method: item ? 'PUT' : 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    WBCrud.closeDrawer();
+                    toast(item ? '线路已更新' : '线路已新增');
+                    await Promise.all([loadLines(), loadLineOptions(), loadRoutes()]);
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    async function toggleLine(item) {
+        const next = item.enabled === 1 ? 0 : 1;
+        if (!await WBCrud.confirm(`确认${next === 1 ? '启用' : '停用'}线路「${item.lineCode}」？`)) return;
+        try {
+            await WB.api(LINE_API + '/' + encodeURIComponent(item.lineId) + '/enabled', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next })
+            });
+            toast(next === 1 ? '线路已启用' : '线路已停用');
+            await Promise.all([loadLines(), loadLineOptions()]);
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    function openRouteDrawer(item) {
+        WBCrud.openDrawer({
+            title: item ? '编辑路由 · ' + item.destAdcodePrefix : '新增路由',
+            submitText: '保存',
+            body: [
+                WBCrud.field('currentSiteId', '当前网点',
+                    `<select id="crud-currentSiteId" name="currentSiteId">${siteOptionsById(item ? item.currentSiteId : '')}</select>`),
+                WBCrud.field('destAdcodePrefix', '目的地区划前缀（2/4/6 位数字）',
+                    `<input id="crud-destAdcodePrefix" name="destAdcodePrefix" type="text" maxlength="6" pattern="^(\\d{2}|\\d{4}|\\d{6})$" required value="${esc(item ? item.destAdcodePrefix : '')}">`),
+                WBCrud.field('transportLineId', '下一跳线路',
+                    `<select id="crud-transportLineId" name="transportLineId">${lineOptions(item ? item.lineId : '')}</select>`)
+            ].join(''),
+            onSubmit: async data => {
+                const payload = {
+                    currentSiteId: String(data.get('currentSiteId')),
+                    destAdcodePrefix: String(data.get('destAdcodePrefix')).trim(),
+                    transportLineId: String(data.get('transportLineId'))
+                };
+                try {
+                    const url = item ? ROUTE_API + '/' + encodeURIComponent(item.routeId) : ROUTE_API;
+                    await WB.api(url, {
+                        method: item ? 'PUT' : 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    WBCrud.closeDrawer();
+                    toast(item ? '路由已更新' : '路由已新增');
+                    await loadRoutes();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    async function toggleRoute(item) {
+        const next = item.enabled === 1 ? 0 : 1;
+        if (!await WBCrud.confirm(`确认${next === 1 ? '启用' : '停用'}该路由（${item.siteCode} → ${item.destAdcodePrefix}）？`)) return;
+        try {
+            await WB.api(ROUTE_API + '/' + encodeURIComponent(item.routeId) + '/enabled', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next })
+            });
+            toast(next === 1 ? '路由已启用' : '路由已停用');
+            await loadRoutes();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    document.getElementById('lineFilter').addEventListener('submit', event => {
+        event.preventDefault();
+        state.linePage = 1;
+        loadLines();
+    });
+    document.getElementById('btnLineReset').addEventListener('click', () => {
+        document.getElementById('lineFilter').reset();
+        state.linePage = 1;
+        loadLines();
+    });
+    document.getElementById('btnLinePrev').addEventListener('click', () => {
+        if (state.linePage > 1) { state.linePage -= 1; loadLines(); }
+    });
+    document.getElementById('btnLineNext').addEventListener('click', () => {
+        if (state.linePage * state.lineSize < state.lineTotal) { state.linePage += 1; loadLines(); }
+    });
+
+    document.getElementById('routeFilter').addEventListener('submit', event => {
+        event.preventDefault();
+        state.routePage = 1;
+        loadRoutes();
+    });
+    document.getElementById('btnRouteReset').addEventListener('click', () => {
+        document.getElementById('routeFilter').reset();
+        state.routePage = 1;
+        loadRoutes();
+    });
+    document.getElementById('btnRoutePrev').addEventListener('click', () => {
+        if (state.routePage > 1) { state.routePage -= 1; loadRoutes(); }
+    });
+    document.getElementById('btnRouteNext').addEventListener('click', () => {
+        if (state.routePage * state.routeSize < state.routeTotal) { state.routePage += 1; loadRoutes(); }
+    });
+
+    document.getElementById('btnAddLine').addEventListener('click', () => openLineDrawer(null));
+    document.getElementById('btnAddRoute').addEventListener('click', () => {
+        if (!state.lineOptions.length) {
+            toast('请先维护运输线路');
+            return;
+        }
+        openRouteDrawer(null);
+    });
+    document.getElementById('btnReload').addEventListener('click', () => {
+        Promise.all([loadLineOptions(), loadLines(), loadRoutes()]);
+    });
+
+    WB.boot().then(ok => {
+        if (ok) {
+            loadSites();
+            loadLineOptions();
+            loadLines();
+            loadRoutes();
+        }
+    });
+</script>
+</body>
+</html>

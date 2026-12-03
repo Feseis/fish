@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 运费与保价</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+</head>
+<body data-page="pricing" data-title="运费与保价">
+
+<main>
+    <div class="page-head">
+        <h1>运费与保价</h1>
+        <span class="muted">新增规则会替换同关系/全局启用规则</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>运费规则</h2>
+            <button id="btnAddPrice" class="primary">新增运费规则</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>寄收关系</th>
+                    <th>首重</th>
+                    <th>首价</th>
+                    <th>续重单位</th>
+                    <th>续重价</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="priceRows"></tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>保价规则</h2>
+            <button id="btnAddInsurance" class="primary">新增保价规则</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>费率</th>
+                    <th>最低费</th>
+                    <th>最高申报值</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="insuranceRows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const time = WB.formatTime;
+    const RELATIONS = { 1: '同城', 2: '省内', 3: '跨省' };
+    const API = {
+        price: '/logistics/workbench/price-rules',
+        insurance: '/logistics/workbench/insurance-rules'
+    };
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function weightText(value) {
+        const n = Number(value);
+        return isNaN(n) ? esc(value) : n.toFixed(3);
+    }
+
+    function moneyText(value) {
+        const n = Number(value);
+        return isNaN(n) ? esc(value) : n.toFixed(2);
+    }
+
+    function rateText(value) {
+        const n = Number(value);
+        return isNaN(n) ? esc(value) : `${n.toFixed(4)}（${(n * 100).toFixed(2)}%）`;
+    }
+
+    function statusBadge(enabled) {
+        return enabled === 1
+            ? '<span class="badge ok">启用</span>'
+            : '<span class="badge gray">停用</span>';
+    }
+
+    async function load() {
+        try {
+            const [price, insurance] = await Promise.all([
+                WB.api(API.price),
+                WB.api(API.insurance)
+            ]);
+            renderPrice(price.items || []);
+            renderInsurance(insurance.items || []);
+        } catch (e) {
+            document.getElementById('priceRows').innerHTML =
+                `<tr><td colspan="8" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+            document.getElementById('insuranceRows').innerHTML =
+                `<tr><td colspan="6" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function renderPrice(items) {
+        const body = document.getElementById('priceRows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="8" class="empty">暂无运费规则</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => {
+            const relation = item.relationName || RELATIONS[item.freightRelationId] || '';
+            return `
+            <tr>
+                <td>${esc(relation)}</td>
+                <td>${weightText(item.firstWeight)} kg</td>
+                <td>¥ ${moneyText(item.firstPrice)}</td>
+                <td>${weightText(item.extraUnit)} kg</td>
+                <td>¥ ${moneyText(item.extraPrice)}</td>
+                <td>${statusBadge(item.enabled)}</td>
+                <td>${time(item.createdAt)}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}"
+                                data-id="${item.priceRuleId}"
+                                data-enabled="${item.enabled}"
+                                data-relation="${esc(relation)}">${item.enabled === 1 ? '停用' : '启用'}</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+        body.querySelectorAll('button[data-id]').forEach(button => {
+            button.addEventListener('click', () => togglePrice(button));
+        });
+    }
+
+    function renderInsurance(items) {
+        const body = document.getElementById('insuranceRows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="6" class="empty">暂无保价规则</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td>${rateText(item.rate)}</td>
+                <td>¥ ${moneyText(item.minFee)}</td>
+                <td>${item.maxDeclaredValue == null ? '<span class="muted">不限</span>' : '¥ ' + moneyText(item.maxDeclaredValue)}</td>
+                <td>${statusBadge(item.enabled)}</td>
+                <td>${time(item.createdAt)}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}"
+                                data-id="${item.insuranceRuleId}"
+                                data-enabled="${item.enabled}">${item.enabled === 1 ? '停用' : '启用'}</button>
+                    </div>
+                </td>
+            </tr>`).join('');
+        body.querySelectorAll('button[data-id]').forEach(button => {
+            button.addEventListener('click', () => toggleInsurance(button));
+        });
+    }
+
+    async function togglePrice(button) {
+        const id = button.dataset.id;
+        const enabled = button.dataset.enabled === '1';
+        const next = enabled ? 0 : 1;
+        const relation = esc(button.dataset.relation || '该关系');
+        const message = next === 1
+            ? `启用「${relation}」运费规则？同关系其他规则将被停用。`
+            : `停用「${relation}」运费规则？`;
+        if (!await WBCrud.confirm(message)) return;
+        try {
+            await WB.api(`${API.price}/${id}/enabled`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next })
+            });
+            toast(next === 1 ? '运费规则已启用' : '运费规则已停用');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    async function toggleInsurance(button) {
+        const id = button.dataset.id;
+        const enabled = button.dataset.enabled === '1';
+        const next = enabled ? 0 : 1;
+        const message = next === 1
+            ? '启用该保价规则？全局其他保价规则将被停用。'
+            : '停用该保价规则？';
+        if (!await WBCrud.confirm(message)) return;
+        try {
+            await WB.api(`${API.insurance}/${id}/enabled`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next })
+            });
+            toast(next === 1 ? '保价规则已启用' : '保价规则已停用');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    function openPriceDrawer() {
+        const relationOptions = Object.entries(RELATIONS)
+            .map(([value, label]) => `<option value="${value}">${label}</option>`)
+            .join('');
+        WBCrud.openDrawer({
+            title: '新增运费规则',
+            submitText: '保存并启用',
+            body: [
+                '<p class="muted" style="margin:0;">新增后立即启用，并停用同一寄收关系的其他运费规则。</p>',
+                WBCrud.field('freightRelationId', '寄收关系',
+                    `<select id="crud-freightRelationId" name="freightRelationId">${relationOptions}</select>`),
+                WBCrud.field('firstWeight', '首重（kg）',
+                    '<input id="crud-firstWeight" name="firstWeight" type="number" step="0.001" min="0.001" required>'),
+                WBCrud.field('firstPrice', '首价（元）',
+                    '<input id="crud-firstPrice" name="firstPrice" type="number" step="0.01" min="0.01" required>'),
+                WBCrud.field('extraUnit', '续重单位（kg）',
+                    '<input id="crud-extraUnit" name="extraUnit" type="number" step="0.001" min="0.001" required>'),
+                WBCrud.field('extraPrice', '续重价（元）',
+                    '<input id="crud-extraPrice" name="extraPrice" type="number" step="0.01" min="0.01" required>')
+            ].join(''),
+            onSubmit: async data => {
+                const payload = {
+                    freightRelationId: Number(data.get('freightRelationId')),
+                    firstWeight: Number(data.get('firstWeight')),
+                    firstPrice: Number(data.get('firstPrice')),
+                    extraUnit: Number(data.get('extraUnit')),
+                    extraPrice: Number(data.get('extraPrice'))
+                };
+                try {
+                    await WB.api(API.price, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    WBCrud.closeDrawer();
+                    toast('运费规则已新增并启用');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    function openInsuranceDrawer() {
+        WBCrud.openDrawer({
+            title: '新增保价规则',
+            submitText: '保存并启用',
+            body: [
+                '<p class="muted" style="margin:0;">新增后立即启用，并停用全局其他保价规则。</p>',
+                WBCrud.field('rate', '费率（0.0050 表示 0.5%）',
+                    '<input id="crud-rate" name="rate" type="number" step="0.0001" min="0.0001" max="1" required>'),
+                WBCrud.field('minFee', '最低费（元）',
+                    '<input id="crud-minFee" name="minFee" type="number" step="0.01" min="0" required>'),
+                WBCrud.field('maxDeclaredValue', '最高申报值（元，可空表示不限）',
+                    '<input id="crud-maxDeclaredValue" name="maxDeclaredValue" type="number" step="0.01" min="0.01">')
+            ].join(''),
+            onSubmit: async data => {
+                const rawMax = String(data.get('maxDeclaredValue') || '').trim();
+                const payload = {
+                    rate: Number(data.get('rate')),
+                    minFee: Number(data.get('minFee')),
+                    maxDeclaredValue: rawMax === '' ? null : Number(rawMax)
+                };
+                try {
+                    await WB.api(API.insurance, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    WBCrud.closeDrawer();
+                    toast('保价规则已新增并启用');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnAddPrice').addEventListener('click', openPriceDrawer);
+    document.getElementById('btnAddInsurance').addEventListener('click', openInsuranceDrawer);
+
+    WB.boot().then(ok => {
+        if (ok) {
+            load();
+        }
+    });
+</script>
+</body>
+</html>

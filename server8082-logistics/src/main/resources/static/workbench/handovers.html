@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 交接单监管</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
 </head>
 <body data-page="handovers" data-title="交接单监管">
 
@@ -28,6 +28,7 @@
                     <option value="0">待发</option>
                     <option value="1">在途</option>
                     <option value="2">已到达</option>
+                    <option value="3">已作废</option>
                 </select>
             </div>
             <div class="field">
@@ -96,17 +97,29 @@
     </div>
 </div>
 
-<script src="/workbench/assets/common.js"></script>
-<script src="/workbench/assets/shell.js"></script>
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
 <script>
     const esc = WB.escapeHtml;
     const time = WB.formatTime;
     const state = { page: 1, size: 20, total: 0 };
 
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
     function statusBadge(status) {
         if (status === 0) return '<span class="badge warn">待发</span>';
         if (status === 1) return '<span class="badge ok">在途</span>';
         if (status === 2) return '<span class="badge">已到达</span>';
+        if (status === 3) return '<span class="badge gray">已作废</span>';
         return '<span class="badge">—</span>';
     }
 
@@ -183,10 +196,20 @@
                 <td>${time(item.arrivedAt)}</td>
                 <td>${statusBadge(item.status)}</td>
                 <td>${overdueText(item)}</td>
-                <td><button data-id="${esc(item.handoverId)}" class="btn-detail">详情</button></td>
+                <td>
+                    <div class="table-actions">
+                        <button data-id="${esc(item.handoverId)}" class="link-btn btn-detail">详情</button>
+                        ${item.status === 0 && item.loadedItems === 0
+                            ? `<button data-id="${esc(item.handoverId)}" class="link-btn danger btn-void">作废</button>`
+                            : ''}
+                    </div>
+                </td>
             </tr>`).join('');
         body.querySelectorAll('.btn-detail').forEach(button => {
             button.addEventListener('click', () => openDetail(button.dataset.id));
+        });
+        body.querySelectorAll('.btn-void').forEach(button => {
+            button.addEventListener('click', () => voidHandover(button.dataset.id));
         });
     }
 
@@ -243,6 +266,21 @@
 
     function closeModal() {
         document.getElementById('detailModal').classList.add('hidden');
+    }
+
+    async function voidHandover(handoverId) {
+        if (!await WBCrud.confirm('确认作废该交接单？仅待发且未装车的交接单可作废，作废后不可恢复。')) return;
+        try {
+            await WB.api('/logistics/workbench/handovers/' + encodeURIComponent(handoverId) + '/void', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reason: '管理员手动作废' })
+            });
+            toast('交接单已作废');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
     }
 
     document.getElementById('filterForm').addEventListener('submit', event => {

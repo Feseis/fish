@@ -38,6 +38,11 @@ public interface HandoverMapper {
     int markArrived(@Param("handoverId") String handoverId,
                     @Param("arrivedAt") LocalDateTime arrivedAt);
 
+    /** 管理端作废：仅待发交接单可置为已作废。 */
+    @Update("UPDATE handover SET status = 3 "
+            + "WHERE handover_id = #{handoverId} AND status = 0")
+    int markVoided(@Param("handoverId") String handoverId);
+
     @Insert("INSERT INTO handover_item (handover_item_id, handover_id, waybill_id, loaded_at) "
             + "VALUES (#{handoverItemId}, #{handoverId}, #{waybillId}, #{loadedAt})")
     void insertItem(@Param("handoverItemId") String handoverItemId,
@@ -66,6 +71,9 @@ public interface HandoverMapper {
 
     @Select("SELECT COUNT(*) FROM handover_item WHERE handover_id = #{handoverId} AND loaded_at IS NULL")
     int countUnloadedItems(@Param("handoverId") String handoverId);
+
+    @Select("SELECT COUNT(*) FROM handover_item WHERE handover_id = #{handoverId} AND loaded_at IS NOT NULL")
+    int countLoadedItems(@Param("handoverId") String handoverId);
 
     /** 运单是否已被未完成的交接单占用，防止同一票重复进入两张清单。 */
     @Select("SELECT COUNT(*) FROM handover_item hi JOIN handover h ON h.handover_id = hi.handover_id "

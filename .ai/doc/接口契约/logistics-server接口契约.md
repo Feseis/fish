@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-12-02
+更新时间：2026-12-03
 
 ## 1 身份与调用方式
 
@@ -44,7 +44,7 @@
 | `/logistics/handover` | POST | 已实现 | 创建交接单并生成清单（封单） |
 | `/logistics/handover/{id}/load` | POST | 已实现 | 逐票装车，校验清单归属，`10 → 3` |
 | `/logistics/handover/{id}/depart` | POST | 已实现 | 发车，`0 → 1`，要求清单全部装车 |
-| `/logistics/handover/{id}/arrive` | POST | 已实现 | 到达，`1 → 2`，只更新当前网点，不自动派送 |
+| `/logistics/handover/{id}/arrive` | POST | 已实现 | 到达，`1 → 2`，更新当前网点并按清单自动入站；不自动派送 |
 | `/logistics/handover/{id}` | GET | 已实现 | 交接单详情与明细 |
 | `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，忽略 `next_retry_at`，`limit` 默认 50、上限 100；`EventOutboxJob` 每 60 秒按到期时间自动投递 |
 | `/logistics/internal/sites` | GET | 已实现 | 内部接口：全部网点列表，不过滤启用状态与类型 |
@@ -74,6 +74,32 @@
 | `/logistics/workbench/sites/{siteCode}/handovers` | POST | 已实现 | 管理端批量建待发交接单，字段同 §19.3 |
 | `/logistics/workbench/handovers` | GET | 已实现 | 管理端交接单筛选分页 |
 | `/logistics/workbench/handovers/{handoverId}` | GET | 已实现 | 管理端交接单详情与冻结清单 |
+| `/logistics/workbench/staff` | GET | 已实现 | 管理端员工列表，支持网点/角色/在职/关键字筛选 |
+| `/logistics/workbench/staff/{staffId}` | PUT | 已实现 | 管理端调整员工角色与归属网点 |
+| `/logistics/workbench/staff/{staffId}/enabled` | POST | 已实现 | 管理端办理离职/复职 |
+| `/logistics/workbench/staff/trainings` | POST | 已实现 | 管理端发培训凭证 |
+| `/logistics/workbench/vehicles` | GET/POST | 已实现 | 管理端车辆列表/新增 |
+| `/logistics/workbench/vehicles/{vehicleId}` | PUT | 已实现 | 管理端编辑车辆 |
+| `/logistics/workbench/vehicles/{vehicleId}/status` | POST | 已实现 | 管理端切换车辆状态 |
+| `/logistics/workbench/lines` | GET/POST | 已实现 | 管理端线路列表/新增 |
+| `/logistics/workbench/lines/{lineId}` | PUT | 已实现 | 管理端编辑线路 |
+| `/logistics/workbench/lines/{lineId}/enabled` | POST | 已实现 | 管理端启停线路 |
+| `/logistics/workbench/routes` | GET/POST | 已实现 | 管理端路由列表/新增 |
+| `/logistics/workbench/routes/{routeId}` | PUT | 已实现 | 管理端编辑路由 |
+| `/logistics/workbench/routes/{routeId}/enabled` | POST | 已实现 | 管理端启停路由 |
+| `/logistics/workbench/price-rules` | GET/POST | 已实现 | 管理端运费规则列表/新增 |
+| `/logistics/workbench/price-rules/{id}/enabled` | POST | 已实现 | 管理端启停运费规则 |
+| `/logistics/workbench/insurance-rules` | GET/POST | 已实现 | 管理端保价规则列表/新增 |
+| `/logistics/workbench/insurance-rules/{id}/enabled` | POST | 已实现 | 管理端启停保价规则 |
+| `/logistics/workbench/dicts/{type}` | GET/POST | 已实现 | 管理端字典列表/新增；type 为 item-category/cancel-reason/exception-reason/return-reason |
+| `/logistics/workbench/dicts/{type}/{id}` | PUT | 已实现 | 管理端字典改名 |
+| `/logistics/workbench/dicts/{type}/{id}/enabled` | POST | 已实现 | 管理端启停字典项 |
+| `/logistics/workbench/waybills` | GET | 已实现 | 管理端运单检索分页 |
+| `/logistics/workbench/waybills/{waybillId}` | GET | 已实现 | 管理端运单详情 |
+| `/logistics/workbench/waybills/{waybillId}/trace` | GET | 已实现 | 管理端运单轨迹 |
+| `/logistics/workbench/waybills/{waybillId}/exception/resolve` | POST | 已实现 | 管理端解除异常 |
+| `/logistics/workbench/audit-logs` | GET | 已实现 | 管理端审计日志分页 |
+| `/logistics/workbench/handovers/{handoverId}/void` | POST | 已实现 | 管理端作废待发且未装车的交接单 |
 
 ## 3 运费试算
 
@@ -417,7 +443,11 @@ POST /logistics/handover/{id}/load
 
 `POST /logistics/handover/{id}/depart`：`0 → 1`，写 `departed_at`；清单存在未装车票时 409 并提示剩余票数。发车不写运单轨迹。
 
-`POST /logistics/handover/{id}/arrive`：`1 → 2`，写 `arrived_at`；每票 `current_site_id` 更新为 `to_site_id`，状态保持 `3运输中`，轨迹动作码 2，`logistics_site_id=to_site_id`。同事务把该交接单的车辆、司机 `current_site_id` 更新为 `to_site_id`（空值跳过）。到达后需再次入站才进入下一段。
+`POST /logistics/handover/{id}/arrive`：`1 → 2`，写 `arrived_at`；每票 `current_site_id` 更新为 `to_site_id`，轨迹动作码 2，`logistics_site_id=to_site_id`。同事务把该交接单的车辆、司机 `current_site_id` 更新为 `to_site_id`（空值跳过）。
+
+到达事务提交后，按交接单清单自动调用入站：清单内已装车运单 `3运输中 → 10已入站`，写轨迹动作码 14；入站复用现有逐票事务，待生效取消与退回逻辑不变。入站部分失败只记录日志，不影响到达响应，失败票可用系统工具补录。自动入站由 `logistics.handover.auto-inbound-on-arrive` 控制，默认 `true`。
+
+到达接口幂等：交接单已是 `2已到达` 时返回详情并补跑一次自动入站，不再返回 409；`0待发` 仍返回 409。
 
 全部接口要求在职员工，否则 403。
 
@@ -690,7 +720,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 ## 19 网点工作台
 
-内部接口，当前不鉴权，仅限局域网演示；管理端页面地址 `http://localhost:8082/workbench/`。页面路由不带 `.html` 后缀：`/workbench/` 概览、`/workbench/login` 登录、`/workbench/operation` 网点作业、`/workbench/handovers` 交接单、`/workbench/tools` 系统工具；访问 `/workbench` 302 到 `/workbench/`。
+内部接口，当前不鉴权，仅限局域网演示；管理端页面地址 `http://localhost:8082/workbench/`。页面路由不带 `.html` 后缀：`/workbench/` 概览、`/workbench/login` 登录、`/workbench/operation` 网点作业、`/workbench/handovers` 交接单、`/workbench/tools` 系统工具、`/workbench/staff` 员工、`/workbench/vehicles` 车辆、`/workbench/lines` 线路与路由、`/workbench/pricing` 运费与保价、`/workbench/dicts` 字典、`/workbench/waybills` 运单监管、`/workbench/audit` 审计日志；访问 `/workbench` 302 到 `/workbench/`。
 
 ### 19.1 暂存运单
 
@@ -861,6 +891,33 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 - `POST /logistics/workbench/sites/{siteCode}/handovers`
 
 建单成功写 `workbench_audit_log(action=HANDOVER_CREATE)`；旧 `/logistics/internal/**` 保持不鉴权，供脚本与演示工具调用。
+
+### 19.9 管理端主数据、规则与监管
+
+页面路由（无 `.html`）：`/workbench/staff`、`/workbench/vehicles`、`/workbench/lines`、`/workbench/pricing`、`/workbench/dicts`、`/workbench/waybills`、`/workbench/audit`。
+
+通用约定：
+
+- 列表统一 `{items,total,page,size}`，`page` 从 1 开始，`size` 上限 100。
+- 不做物理删除，只用 `enabled`/`status` 启停。
+- 所有写操作写 `workbench_audit_log`；动作前缀为 `STAFF_*`、`VEHICLE_*`、`LINE_*`、`ROUTE_*`、`PRICE_RULE_*`、`INSURANCE_RULE_*`、`DICT_*`、`WAYBILL_EXCEPTION_RESOLVE`、`HANDOVER_VOID`。
+- 网点管理（新增/编辑/停用、责任区、高德地址接入）仍延后，不在本组接口内。
+
+关键校验：
+
+| 对象 | 规则 |
+| --- | --- |
+| 员工 | 角色 1/2/3，归属网点存在；离职 `enabled=0,left_at=NOW()`，复职清 `left_at` 并重置 `hired_at` |
+| 车辆 | 车牌唯一、类型 1/2/3、载重>0、网点存在；有活跃交接单时禁止改归属 |
+| 线路 | 编码唯一；支线一端营业网点一端转运中心，干线两端转运中心；时效>0；起终点不同 |
+| 路由 | 前缀 2/4/6 位数字；线路存在且启用；线路起点=当前网点；同网点+前缀唯一 |
+| 运费规则 | 同寄收关系只允许一条启用；新增/启用会停用同关系旧规则 |
+| 保价规则 | 全局只允许一条启用；新增/启用会停用其他规则 |
+| 字典 | 名称非空且同类不重复；四类字典由 `type` 白名单映射 |
+| 运单解除异常 | 必须存在未解除异常记录；轨迹动作 13，操作者记为管理员 |
+| 交接单作废 | 仅 `status=0` 且无任何已装车票；置 `status=3 已作废`，不删行 |
+
+`V24__handover_void.sql` 把 `handover.status` 扩展为 `0待发 1在途 2已到达 3已作废`；原有活跃查询均按 `status in (0,1)`，作废后自动释放司机、车辆与冻结运单。
 
 ## 20 手机号短信可达性
 

@@ -6,6 +6,7 @@ import me.feseis.fish.logistics.config.interceptor.AuthInterceptor;
 import me.feseis.fish.logistics.vo.handover.HandoverCreateReqVO;
 import me.feseis.fish.logistics.vo.handover.HandoverLoadReqVO;
 import me.feseis.fish.logistics.vo.handover.HandoverRespVO;
+import me.feseis.fish.logistics.service.HandoverArrivalService;
 import me.feseis.fish.logistics.service.HandoverService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class HandoverController {
 
     private final HandoverService handoverService;
+    private final HandoverArrivalService handoverArrivalService;
 
     @PostMapping
     public ResponseEntity<HandoverRespVO> create(
@@ -53,7 +55,7 @@ public class HandoverController {
     public HandoverRespVO arrive(
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
             @PathVariable String handoverId) {
-        return handoverService.arrive(accountId, handoverId);
+        return handoverArrivalService.arrive(accountId, handoverId);
     }
 
     @GetMapping("/{handoverId}")

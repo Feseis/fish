@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 员工管理</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+</head>
+<body data-page="staff" data-title="员工管理">
+
+<main>
+    <div class="page-head">
+        <h1>员工管理</h1>
+        <span class="muted">调整角色与归属网点，办理离职复职</span>
+        <span class="spacer"></span>
+        <button id="btnTrain" class="primary">发培训凭证</button>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <form id="filterForm" class="filters">
+            <div class="field">
+                <label for="siteCode">归属网点</label>
+                <select id="siteCode"><option value="">全部网点</option></select>
+            </div>
+            <div class="field">
+                <label for="role">角色</label>
+                <select id="role">
+                    <option value="">全部</option>
+                    <option value="1">快递员</option>
+                    <option value="2">客服</option>
+                    <option value="3">司机</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="enabled">在职状态</label>
+                <select id="enabled">
+                    <option value="">全部</option>
+                    <option value="1">在职</option>
+                    <option value="0">离职</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="keyword">关键字</label>
+                <input id="keyword" type="text" placeholder="工号 / 姓名 / 手机号">
+            </div>
+            <button class="primary" type="submit">查询</button>
+            <button id="btnReset" type="button">重置</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>工号</th>
+                    <th>姓名</th>
+                    <th>手机号</th>
+                    <th>角色</th>
+                    <th>归属网点</th>
+                    <th>状态</th>
+                    <th>入职时间</th>
+                    <th>离职时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button id="btnPrev">上一页</button>
+            <span id="pageInfo"></span>
+            <button id="btnNext">下一页</button>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const time = WB.formatTime;
+    const API = '/logistics/workbench/staff';
+    const state = { page: 1, size: 20, total: 0, sites: [] };
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function roleName(role) {
+        if (role === 1) return '快递员';
+        if (role === 2) return '客服';
+        if (role === 3) return '司机';
+        return role == null ? '—' : '角色' + role;
+    }
+
+    function siteLabel(site) {
+        return site.siteCode + ' · ' + site.siteName + (site.enabled === 1 ? '' : '（停用）');
+    }
+
+    function siteOptionsByCode(selected) {
+        return state.sites.map(site =>
+            `<option value="${esc(site.siteCode)}" ${site.siteCode === selected ? 'selected' : ''}>${esc(siteLabel(site))}</option>`
+        ).join('');
+    }
+
+    function siteOptionsById(selected) {
+        return state.sites.map(site =>
+            `<option value="${esc(site.siteId)}" ${site.siteId === selected ? 'selected' : ''}>${esc(siteLabel(site))}</option>`
+        ).join('');
+    }
+
+    async function loadSites() {
+        try {
+            state.sites = (await WB.api('/logistics/workbench/sites')) || [];
+            document.getElementById('siteCode').innerHTML =
+                '<option value="">全部网点</option>' + siteOptionsByCode('');
+        } catch (e) {
+            toast('网点列表加载失败：' + e.message);
+        }
+    }
+
+    function query() {
+        const params = new URLSearchParams();
+        const siteCode = document.getElementById('siteCode').value;
+        const role = document.getElementById('role').value;
+        const enabled = document.getElementById('enabled').value;
+        const keyword = document.getElementById('keyword').value.trim();
+        if (siteCode) params.set('siteCode', siteCode);
+        if (role) params.set('role', role);
+        if (enabled) params.set('enabled', enabled);
+        if (keyword) params.set('keyword', keyword);
+        params.set('page', state.page);
+        params.set('size', state.size);
+        return params.toString();
+    }
+
+    async function load() {
+        try {
+            const data = await WB.api(API + '?' + query());
+            state.total = data.total || 0;
+            render(data.items || []);
+            renderPager();
+        } catch (e) {
+            document.getElementById('rows').innerHTML =
+                `<tr><td colspan="9" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function render(items) {
+        const body = document.getElementById('rows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="9" class="empty">没有符合条件的员工</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td class="mono">${esc(item.staffNo)}</td>
+                <td>${esc(item.staffName)}</td>
+                <td class="mono">${esc(item.staffPhone)}</td>
+                <td>${esc(roleName(item.staffRole))}</td>
+                <td>${esc(item.siteCode)} · ${esc(item.siteName)}</td>
+                <td>${item.enabled === 1
+                    ? '<span class="badge ok">在职</span>'
+                    : '<span class="badge gray">离职</span>'}</td>
+                <td>${time(item.hiredAt)}</td>
+                <td>${item.leftAt ? time(item.leftAt) : '<span class="muted">—</span>'}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn" data-action="edit" data-id="${esc(item.staffId)}">编辑</button>
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}"
+                                data-action="toggle"
+                                data-id="${esc(item.staffId)}"
+                                data-no="${esc(item.staffNo)}"
+                                data-enabled="${item.enabled}">${item.enabled === 1 ? '离职' : '复职'}</button>
+                    </div>
+                </td>
+            </tr>`).join('');
+        const itemsById = {};
+        items.forEach(item => { itemsById[item.staffId] = item; });
+        body.querySelectorAll('button[data-action]').forEach(button => {
+            const item = itemsById[button.dataset.id];
+            if (button.dataset.action === 'edit') {
+                button.addEventListener('click', () => openEdit(item));
+            } else {
+                button.addEventListener('click', () => toggleEnabled(item));
+            }
+        });
+    }
+
+    function renderPager() {
+        const pages = Math.max(1, Math.ceil(state.total / state.size));
+        document.getElementById('pageInfo').textContent =
+            `第 ${state.page} / ${pages} 页 · 共 ${state.total} 条`;
+        document.getElementById('btnPrev').disabled = state.page <= 1;
+        document.getElementById('btnNext').disabled = state.page >= pages;
+    }
+
+    function openEdit(item) {
+        const roleOptions = [1, 2, 3].map(role =>
+            `<option value="${role}" ${role === item.staffRole ? 'selected' : ''}>${roleName(role)}</option>`
+        ).join('');
+        WBCrud.openDrawer({
+            title: '编辑员工 · ' + item.staffNo,
+            submitText: '保存',
+            body: [
+                `<p class="muted" style="margin:0;">${esc(item.staffName)} · ${esc(item.staffPhone)}</p>`,
+                WBCrud.field('staffRole', '角色',
+                    `<select id="crud-staffRole" name="staffRole">${roleOptions}</select>`),
+                WBCrud.field('siteId', '归属网点',
+                    `<select id="crud-siteId" name="siteId">${siteOptionsById(item.siteId)}</select>`)
+            ].join(''),
+            onSubmit: async data => {
+                try {
+                    await WB.api(API + '/' + encodeURIComponent(item.staffId), {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            staffRole: Number(data.get('staffRole')),
+                            siteId: String(data.get('siteId'))
+                        })
+                    });
+                    WBCrud.closeDrawer();
+                    toast('员工信息已更新');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    async function toggleEnabled(item) {
+        const leaving = item.enabled === 1;
+        const message = leaving
+            ? `确认办理「${item.staffName}」离职？离职后不再计入在职人员。`
+            : `确认复职「${item.staffName}」？入职时间将重置为当前时间。`;
+        if (!await WBCrud.confirm(message)) return;
+        try {
+            await WB.api(API + '/' + encodeURIComponent(item.staffId) + '/enabled', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: leaving ? 0 : 1 })
+            });
+            toast(leaving ? '已办理离职' : '已复职');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    function openTrain() {
+        const roleOptions = [1, 2, 3].map(role =>
+            `<option value="${role}">${roleName(role)}</option>`
+        ).join('');
+        WBCrud.openDrawer({
+            title: '签发培训凭证',
+            submitText: '签发',
+            body: [
+                '<p class="muted" style="margin:0;">姓名与手机号取自认证服务，凭证 7 天内有效。</p>',
+                WBCrud.field('phone', '手机号',
+                    '<input id="crud-phone" name="phone" type="tel" pattern="^1[3-9]\\d{9}$" placeholder="11 位手机号" required>'),
+                WBCrud.field('staffRole', '岗位',
+                    `<select id="crud-staffRole" name="staffRole">${roleOptions}</select>`),
+                WBCrud.field('siteCode', '培训网点',
+                    `<select id="crud-siteCode" name="siteCode">${siteOptionsByCode('')}</select>`)
+            ].join(''),
+            onSubmit: async data => {
+                try {
+                    const result = await WB.api(API + '/trainings', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            phone: String(data.get('phone')).trim(),
+                            staffRole: Number(data.get('staffRole')),
+                            siteCode: String(data.get('siteCode'))
+                        })
+                    });
+                    WBCrud.closeDrawer();
+                    toast('凭证 ' + result.voucherCode + ' 已签发，有效期至 '
+                        + time(result.expireAt));
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    document.getElementById('filterForm').addEventListener('submit', event => {
+        event.preventDefault();
+        state.page = 1;
+        load();
+    });
+    document.getElementById('btnReset').addEventListener('click', () => {
+        document.getElementById('filterForm').reset();
+        state.page = 1;
+        load();
+    });
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnTrain').addEventListener('click', openTrain);
+    document.getElementById('btnPrev').addEventListener('click', () => {
+        if (state.page > 1) { state.page -= 1; load(); }
+    });
+    document.getElementById('btnNext').addEventListener('click', () => {
+        if (state.page * state.size < state.total) { state.page += 1; load(); }
+    });
+
+    WB.boot().then(ok => {
+        if (ok) {
+            loadSites();
+            load();
+        }
+    });
+</script>
+</body>
+</html>

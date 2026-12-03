@@ -38,4 +38,39 @@ public class WorkbenchPageController {
     public String tools() {
         return "forward:/workbench/tools.html";
     }
+
+    @GetMapping("/workbench/staff")
+    public String staff() {
+        return "forward:/workbench/staff.html";
+    }
+
+    @GetMapping("/workbench/vehicles")
+    public String vehicles() {
+        return "forward:/workbench/vehicles.html";
+    }
+
+    @GetMapping("/workbench/lines")
+    public String lines() {
+        return "forward:/workbench/lines.html";
+    }
+
+    @GetMapping("/workbench/pricing")
+    public String pricing() {
+        return "forward:/workbench/pricing.html";
+    }
+
+    @GetMapping("/workbench/dicts")
+    public String dicts() {
+        return "forward:/workbench/dicts.html";
+    }
+
+    @GetMapping("/workbench/waybills")
+    public String waybills() {
+        return "forward:/workbench/waybills.html";
+    }
+
+    @GetMapping("/workbench/audit")
+    public String audit() {
+        return "forward:/workbench/audit.html";
+    }
 }

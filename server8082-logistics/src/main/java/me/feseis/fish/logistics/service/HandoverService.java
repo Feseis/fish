@@ -150,6 +150,12 @@ public class HandoverService {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
         HandoverRow handover = handoverMapper.findByIdForUpdate(handoverId)
                 .orElseThrow(() -> BizException.of(ErrorCode.HANDOVER_NOT_FOUND));
+        if (Integer.valueOf(STATUS_ARRIVED).equals(handover.getStatus())) {
+            return detail(handoverId);
+        }
+        if (!Integer.valueOf(STATUS_DEPARTED).equals(handover.getStatus())) {
+            throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID, "交接单当前状态不允许到达");
+        }
         int updated = handoverMapper.markArrived(handoverId, LocalDateTime.now());
         if (updated != 1) {
             throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID, "交接单当前状态不允许到达");

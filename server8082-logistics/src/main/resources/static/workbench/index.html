@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 物流管理台</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
 </head>
 <body data-page="overview" data-title="概览">
 
@@ -65,8 +65,8 @@
     </section>
 </main>
 
-<script src="/workbench/assets/common.js"></script>
-<script src="/workbench/assets/shell.js"></script>
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
 <script>
     const esc = WB.escapeHtml;
     const time = WB.formatTime;
@@ -75,6 +75,7 @@
         if (status === 0) return '<span class="badge warn">待发</span>';
         if (status === 1) return '<span class="badge ok">在途</span>';
         if (status === 2) return '<span class="badge">已到达</span>';
+        if (status === 3) return '<span class="badge gray">已作废</span>';
         return '<span class="badge">—</span>';
     }
 

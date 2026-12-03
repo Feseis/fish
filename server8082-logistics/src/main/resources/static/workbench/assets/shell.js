@@ -13,7 +13,7 @@
         {
             label: '运营监管',
             items: [
-                { id: 'waybills', label: '运单监管', soon: true },
+                { id: 'waybills', label: '运单监管', href: '/workbench/waybills' },
                 { id: 'handovers', label: '交接单', href: '/workbench/handovers' },
                 { id: 'operation', label: '网点作业', href: '/workbench/operation' }
             ]
@@ -21,22 +21,22 @@
         {
             label: '基础数据',
             items: [
-                { id: 'staff', label: '员工管理', soon: true },
-                { id: 'vehicles', label: '车辆管理', soon: true },
-                { id: 'lines', label: '线路与路由', soon: true }
+                { id: 'staff', label: '员工管理', href: '/workbench/staff' },
+                { id: 'vehicles', label: '车辆管理', href: '/workbench/vehicles' },
+                { id: 'lines', label: '线路与路由', href: '/workbench/lines' }
             ]
         },
         {
             label: '规则配置',
             items: [
-                { id: 'pricing', label: '运费与保价', soon: true },
-                { id: 'dicts', label: '字典维护', soon: true }
+                { id: 'pricing', label: '运费与保价', href: '/workbench/pricing' },
+                { id: 'dicts', label: '字典维护', href: '/workbench/dicts' }
             ]
         },
         {
             label: '系统',
             items: [
-                { id: 'audit', label: '审计日志', soon: true },
+                { id: 'audit', label: '审计日志', href: '/workbench/audit' },
                 { id: 'tools', label: '系统工具', href: '/workbench/tools' }
             ]
         }

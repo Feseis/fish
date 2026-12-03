@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 字典维护</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+</head>
+<body data-page="dicts" data-title="字典维护">
+
+<main>
+    <div class="page-head">
+        <h1>字典维护</h1>
+        <span class="muted">四类字典统一维护，停用不删除</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <div id="typeTabs" class="filter-bar"></div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2 id="listTitle">物品类别</h2>
+            <button id="btnAdd" class="primary">新增</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>名称</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203b"></script>
+<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/crud.js?v=20261203b"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const TYPES = [
+        { key: 'item-category', label: '物品类别' },
+        { key: 'cancel-reason', label: '取消原因' },
+        { key: 'exception-reason', label: '异常原因' },
+        { key: 'return-reason', label: '退回原因' }
+    ];
+    const state = { type: 'item-category' };
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function currentType() {
+        return TYPES.find(item => item.key === state.type) || TYPES[0];
+    }
+
+    function apiPath(suffix) {
+        return '/logistics/workbench/dicts/' + encodeURIComponent(state.type) + (suffix || '');
+    }
+
+    function renderTabs() {
+        const wrap = document.getElementById('typeTabs');
+        wrap.innerHTML = TYPES.map(item => `
+            <button type="button" data-type="${item.key}"
+                    class="${item.key === state.type ? 'primary' : ''}">${item.label}</button>`).join('');
+        wrap.querySelectorAll('button[data-type]').forEach(button => {
+            button.addEventListener('click', () => {
+                if (state.type === button.dataset.type) return;
+                state.type = button.dataset.type;
+                renderTabs();
+                updateTitle();
+                load();
+            });
+        });
+    }
+
+    function updateTitle() {
+        document.getElementById('listTitle').textContent = currentType().label;
+    }
+
+    async function load() {
+        try {
+            const data = await WB.api(apiPath());
+            renderRows(data.items || []);
+        } catch (e) {
+            document.getElementById('rows').innerHTML =
+                `<tr><td colspan="4" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function renderRows(items) {
+        const body = document.getElementById('rows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="4" class="empty">暂无字典项</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td class="mono">${item.id}</td>
+                <td>${esc(item.name)}</td>
+                <td>${item.enabled === 1
+                    ? '<span class="badge ok">启用</span>'
+                    : '<span class="badge gray">停用</span>'}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn" data-action="rename"
+                                data-id="${item.id}" data-name="${esc(item.name)}">改名</button>
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}" data-action="toggle"
+                                data-id="${item.id}" data-name="${esc(item.name)}"
+                                data-enabled="${item.enabled}">${item.enabled === 1 ? '停用' : '启用'}</button>
+                    </div>
+                </td>
+            </tr>`).join('');
+        body.querySelectorAll('button[data-action]').forEach(button => {
+            button.addEventListener('click', () => {
+                if (button.dataset.action === 'rename') {
+                    openRenameDrawer(button.dataset.id, button.dataset.name);
+                } else {
+                    toggleEnabled(button);
+                }
+            });
+        });
+    }
+
+    function openCreateDrawer() {
+        WBCrud.openDrawer({
+            title: '新增' + currentType().label,
+            submitText: '保存',
+            body: WBCrud.field('name', '名称',
+                '<input id="crud-name" name="name" type="text" maxlength="32" required>'),
+            onSubmit: async data => {
+                const name = String(data.get('name') || '').trim();
+                try {
+                    await WB.api(apiPath(), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name: name })
+                    });
+                    WBCrud.closeDrawer();
+                    toast('已新增');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    function openRenameDrawer(id, name) {
+        WBCrud.openDrawer({
+            title: '改名 · ' + currentType().label,
+            submitText: '保存',
+            body: WBCrud.field('name', '名称',
+                `<input id="crud-name" name="name" type="text" maxlength="32" value="${esc(name)}" required>`),
+            onSubmit: async data => {
+                const nextName = String(data.get('name') || '').trim();
+                try {
+                    await WB.api(apiPath('/' + id), {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ name: nextName })
+                    });
+                    WBCrud.closeDrawer();
+                    toast('已改名');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    async function toggleEnabled(button) {
+        const id = button.dataset.id;
+        const enabled = button.dataset.enabled === '1';
+        const next = enabled ? 0 : 1;
+        const name = esc(button.dataset.name || '该字典项');
+        const message = next === 1
+            ? `启用「${name}」？`
+            : `停用「${name}」？停用后 App 下拉不再展示。`;
+        if (!await WBCrud.confirm(message)) return;
+        try {
+            await WB.api(apiPath('/' + id + '/enabled'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next })
+            });
+            toast(next === 1 ? '已启用' : '已停用');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnAdd').addEventListener('click', openCreateDrawer);
+
+    renderTabs();
+    updateTitle();
+    WB.boot().then(ok => {
+        if (ok) {
+            load();
+        }
+    });
+</script>
+</body>
+</html>
