@@ -27,6 +27,12 @@ mybatis:
     map-underscore-to-camel-case: true
 
 logistics:
+  workbench:
+    # 平台级管理员手机号白名单，逗号分隔；默认唯一管理员
+    admin-phones: ${FISH_WORKBENCH_ADMIN_PHONES:13606666666}
+    cookie-secure: ${FISH_WORKBENCH_COOKIE_SECURE:false}
+    # 待发交接单超时阈值（小时）
+    pending-timeout-hours: 2
   amap:
     base-url: https://restapi.amap.com
     key: ${AMAP_WEB_KEY}

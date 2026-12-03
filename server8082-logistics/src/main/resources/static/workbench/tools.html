@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 系统工具</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css">
+</head>
+<body data-page="tools" data-title="系统工具">
+
+<main>
+    <div class="page-head">
+        <h1>系统工具</h1>
+        <span class="muted">演示与运维辅助</span>
+    </div>
+
+    <div class="alert warn">
+        以下操作调用内部接口，接口本身不鉴权，仅用于局域网演示环境。
+    </div>
+
+    <div class="tool-grid">
+        <div class="card tool-card">
+            <div class="group-head">
+                <span class="line">模拟网点入站</span>
+                <span class="route">查询运单当前网点后直接入站</span>
+            </div>
+            <div>
+                <div class="tool-row">
+                    <input id="inboundWaybillNo" class="tool-input" type="text"
+                           placeholder="运单号，如 FF261116000001">
+                    <button id="btnLocateWaybill">查询</button>
+                    <button id="btnInboundWaybill" class="primary">入站</button>
+                </div>
+                <div id="inboundResult" class="tool-result muted">输入运单号后查询或直接入站</div>
+            </div>
+        </div>
+
+        <div class="card tool-card">
+            <div class="group-head">
+                <span class="line">生成员工培训证明</span>
+                <span class="route">按手机号、岗位与归属网点发证</span>
+            </div>
+            <div>
+                <div class="tool-form">
+                    <div class="field">
+                        <label for="trainingPhone">手机号</label>
+                        <input id="trainingPhone" class="tool-input" type="text" maxlength="11"
+                               placeholder="11 位手机号">
+                    </div>
+                    <div class="field">
+                        <label for="trainingRole">岗位</label>
+                        <select id="trainingRole" class="tool-input">
+                            <option value="1">1 快递员</option>
+                            <option value="2">2 客服</option>
+                            <option value="3">3 司机</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="trainingSite">归属网点</label>
+                        <select id="trainingSite" class="tool-input"></select>
+                    </div>
+                    <button id="btnIssueTraining" class="primary">生成凭证</button>
+                </div>
+                <div id="trainingResult" class="tool-result muted">生成后显示 12 位凭证码</div>
+            </div>
+        </div>
+
+        <div class="card tool-card full">
+            <div class="group-head">
+                <span class="line">司机与车辆复位</span>
+                <span class="route">把空闲资源的当前位置重置回归属网点</span>
+            </div>
+            <div>
+                <div class="tool-row">
+                    <button id="btnPreviewReset">预览</button>
+                    <button id="btnExecuteReset" class="primary">执行复位</button>
+                    <span class="badge" id="resetSummary">未预览</span>
+                </div>
+                <div id="resetResult" class="tool-result muted">先预览，再决定是否执行</div>
+            </div>
+        </div>
+    </div>
+</main>
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js"></script>
+<script src="/workbench/assets/shell.js"></script>
+<script>
+const API = {
+    locate: (waybillNo) => `/logistics/internal/waybills/${encodeURIComponent(waybillNo)}/site`,
+    inbound: '/logistics/internal/site/waybills/inbound',
+    training: '/logistics/internal/staff-trainings',
+    resetLocations: (dryRun) => `/logistics/internal/demo/locations/reset?dryRun=${dryRun}`,
+    sites: '/logistics/workbench/sites'
+};
+
+const state = { sites: [] };
+
+function $(id) { return document.getElementById(id); }
+
+function escapeHtml(value) {
+    return String(value == null ? '' : value)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function shortTime(value) {
+    if (!value) return '';
+    return String(value).replace('T', ' ').slice(0, 16);
+}
+
+function toast(message) {
+    const el = $('toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(el._timer);
+    el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+async function api(path, options) {
+    return WB.api(path, options);
+}
+
+function setToolResult(id, type, html) {
+    const el = $(id);
+    el.className = 'tool-result' + (type ? ' ' + type : '');
+    el.innerHTML = html;
+}
+
+function localDateTime() {
+    const d = new Date();
+    const pad = (value) => String(value).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+        + `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+async function loadSites() {
+    try {
+        state.sites = (await api(API.sites)) || [];
+        const select = $('trainingSite');
+        select.innerHTML = '<option value="">请选择网点</option>'
+            + state.sites.map(site => `<option value="${escapeHtml(site.siteCode)}">`
+                + `${escapeHtml(site.siteCode)} · ${escapeHtml(site.siteName)}`
+                + `${site.enabled === 1 ? '' : '（停用）'}</option>`).join('');
+    } catch (e) {
+        setToolResult('trainingResult', 'error', `网点列表加载失败：${escapeHtml(e.message)}`);
+    }
+}
+
+async function locateWaybill() {
+    const waybillNo = $('inboundWaybillNo').value.trim();
+    if (!waybillNo) {
+        setToolResult('inboundResult', 'warn', '请输入运单号');
+        return null;
+    }
+    try {
+        const site = await api(API.locate(waybillNo));
+        if (!site.siteCode) {
+            setToolResult('inboundResult', 'warn', `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
+            return null;
+        }
+        const statusText = site.statusName ? `${site.status} ${site.statusName}` : site.status;
+        setToolResult('inboundResult', 'ok',
+            `${escapeHtml(waybillNo)} · ${escapeHtml(site.siteCode)} ${escapeHtml(site.siteName)}`
+            + ` · 状态 ${escapeHtml(statusText)}`
+            + `  物流员工手机号：${site.handlerPhone ? escapeHtml(site.handlerPhone) : '未分配'}`);
+        return site;
+    } catch (e) {
+        setToolResult('inboundResult', 'error', escapeHtml(e.message));
+        return null;
+    }
+}
+
+async function submitInbound() {
+    const waybillNo = $('inboundWaybillNo').value.trim();
+    if (!waybillNo) {
+        setToolResult('inboundResult', 'warn', '请输入运单号');
+        return;
+    }
+    const button = $('btnInboundWaybill');
+    button.disabled = true;
+    try {
+        const site = await api(API.locate(waybillNo));
+        if (!site.siteCode) {
+            setToolResult('inboundResult', 'warn', `${escapeHtml(waybillNo)} 尚未揽收，无法入站`);
+            return;
+        }
+        const result = await api(API.inbound, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                siteCode: site.siteCode,
+                occurredAt: localDateTime(),
+                waybillNos: [waybillNo]
+            })
+        });
+        const rejected = (result.rejected || [])[0];
+        if (rejected) {
+            setToolResult('inboundResult', 'error', escapeHtml(rejected.message || '入站失败'));
+            return;
+        }
+        const accepted = (result.accepted || [])[0];
+        if (!accepted) {
+            setToolResult('inboundResult', 'error', '接口未返回入站结果');
+            return;
+        }
+        setToolResult('inboundResult', accepted.already ? 'warn' : 'ok',
+            `${escapeHtml(waybillNo)} ${accepted.already ? '已经入站' : '已入站'}`
+            + ` · ${escapeHtml(site.siteCode)} ${escapeHtml(site.siteName)}`);
+    } catch (e) {
+        setToolResult('inboundResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function submitTraining() {
+    const phone = $('trainingPhone').value.trim();
+    const staffRole = Number($('trainingRole').value);
+    const siteCode = $('trainingSite').value;
+    if (!/^1[3-9]\d{9}$/.test(phone)) {
+        setToolResult('trainingResult', 'warn', '请输入正确的 11 位手机号');
+        return;
+    }
+    if (!siteCode) {
+        setToolResult('trainingResult', 'warn', '请选择归属网点');
+        return;
+    }
+    const button = $('btnIssueTraining');
+    button.disabled = true;
+    try {
+        const result = await api(API.training, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone, staffRole, siteCode })
+        });
+        setToolResult('trainingResult', 'ok',
+            `<div>凭证码 <span class="voucher-code">${escapeHtml(result.voucherCode)}</span>`
+            + ` <button type="button" id="btnCopyVoucher">复制</button></div>`
+            + `<div>学员：${escapeHtml(result.traineeName)} · 岗位：${escapeHtml(result.staffRole)}`
+            + ` · 网点：${escapeHtml(result.siteCode)} ${escapeHtml(result.siteName)}</div>`
+            + `<div>有效期至：${escapeHtml(shortTime(result.expireAt))}</div>`);
+        const copyButton = $('btnCopyVoucher');
+        if (copyButton) {
+            copyButton.addEventListener('click', () => copyText(result.voucherCode));
+        }
+    } catch (e) {
+        setToolResult('trainingResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+async function copyText(text) {
+    if (!text) return;
+    try {
+        await navigator.clipboard.writeText(text);
+        toast('凭证码已复制');
+    } catch (_) {
+        toast('复制失败，请手动选择');
+    }
+}
+
+async function previewReset() {
+    await loadReset(true);
+}
+
+async function executeReset() {
+    if (!confirm('确认执行复位？被未完成交接单占用的司机与车辆会跳过。')) {
+        return;
+    }
+    await loadReset(false);
+}
+
+async function loadReset(dryRun) {
+    const button = dryRun ? $('btnPreviewReset') : $('btnExecuteReset');
+    button.disabled = true;
+    try {
+        const data = await api(API.resetLocations(dryRun), { method: 'POST' });
+        renderReset(data);
+        const driversToReset = data.driversToReset || [];
+        const driversSkipped = data.driversSkipped || [];
+        const vehiclesToReset = data.vehiclesToReset || [];
+        const vehiclesSkipped = data.vehiclesSkipped || [];
+        $('resetSummary').textContent = `待复位司机 ${driversToReset.length}`
+            + ` · 占用跳过 ${driversSkipped.length}`
+            + ` · 待复位车辆 ${vehiclesToReset.length}`
+            + ` · 占用跳过 ${vehiclesSkipped.length}`;
+        if (!dryRun) {
+            toast(`已复位司机 ${data.driverResetCount} 名、车辆 ${data.vehicleResetCount} 辆`);
+        }
+    } catch (e) {
+        setToolResult('resetResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
+function renderReset(data) {
+    const drivers = [
+        ...(data.driversToReset || []).map(item => ({ ...item, action: 'reset' })),
+        ...(data.driversSkipped || []).map(item => ({ ...item, action: 'skip' }))
+    ];
+    const vehicles = [
+        ...(data.vehiclesToReset || []).map(item => ({ ...item, action: 'reset' })),
+        ...(data.vehiclesSkipped || []).map(item => ({ ...item, action: 'skip' }))
+    ];
+
+    const driverRows = drivers.length ? drivers.map(item => `
+        <tr>
+            <td class="mono">${escapeHtml(item.staffNo)}</td>
+            <td>${escapeHtml(item.staffName)}<div class="muted">${escapeHtml(item.staffPhone || '')}</div></td>
+            <td>${escapeHtml(item.siteCode || '')}</td>
+            <td>${escapeHtml(item.currentSiteCode || '—')}</td>
+            <td>${item.action === 'skip'
+                ? '<span class="badge warn">占用跳过</span>'
+                : '<span class="badge ok">待复位</span>'}</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="empty">没有需要复位的司机</td></tr>';
+
+    const vehicleRows = vehicles.length ? vehicles.map(item => `
+        <tr>
+            <td class="mono">${escapeHtml(item.plateNo)}</td>
+            <td>${vehicleTypeName(item.vehicleType)}</td>
+            <td>${escapeHtml(item.siteCode || '')}</td>
+            <td>${escapeHtml(item.currentSiteCode || '—')}</td>
+            <td>${item.action === 'skip'
+                ? '<span class="badge warn">占用跳过</span>'
+                : '<span class="badge ok">待复位</span>'}</td>
+        </tr>`).join('') : '<tr><td colspan="5" class="empty">没有需要复位的车辆</td></tr>';
+
+    setToolResult('resetResult', '', `
+        <div class="tool-tables">
+            <div class="tool-table">
+                <h3>司机</h3>
+                <div class="table-wrap"><table><thead><tr><th>工号</th><th>姓名</th><th>归属</th><th>当前</th><th>状态</th></tr></thead>
+                <tbody>${driverRows}</tbody></table></div>
+            </div>
+            <div class="tool-table">
+                <h3>车辆</h3>
+                <div class="table-wrap"><table><thead><tr><th>车牌</th><th>类型</th><th>归属</th><th>当前</th><th>状态</th></tr></thead>
+                <tbody>${vehicleRows}</tbody></table></div>
+            </div>
+        </div>`);
+}
+
+function vehicleTypeName(type) {
+    return type === 1 ? '面包车' : type === 2 ? '厢式货车' : type === 3 ? '卡车' : '车辆';
+}
+
+$('btnLocateWaybill').addEventListener('click', locateWaybill);
+$('btnInboundWaybill').addEventListener('click', submitInbound);
+$('inboundWaybillNo').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        submitInbound();
+    }
+});
+$('btnIssueTraining').addEventListener('click', submitTraining);
+$('btnPreviewReset').addEventListener('click', previewReset);
+$('btnExecuteReset').addEventListener('click', executeReset);
+
+WB.boot().then(ok => {
+    if (ok) {
+        loadSites();
+    }
+});
+</script>
+</body>
+</html>

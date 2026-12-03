@@ -1,5 +1,7 @@
 package me.feseis.fish.logistics.client;
 
+import java.time.OffsetDateTime;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.auth.api.AuthApiPaths;
@@ -11,8 +13,10 @@ import me.feseis.fish.auth.api.dto.WaybillCancelAuditReqDTO;
 import me.feseis.fish.contract.AuthHeaders;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -127,5 +131,114 @@ public class AuthClient {
             log.warn("auth 授予角色失败 accountId={} roleId={}: {}", accountId, roleId, e.getMessage());
             throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
         }
+    }
+
+    /** 工作台登录：转调 auth 密码登录，并取出 refresh 令牌原值。 */
+    public LoginResult login(String phone, String password) {
+        try {
+            ResponseEntity<AuthLoginResp> entity = authRestClient.post()
+                    .uri("/auth/login/password")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new AuthLoginReq(phone, password))
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError,
+                            (request, resp) -> {
+                                throw BizException.of(ErrorCode.UNAUTHORIZED, "手机号或密码错误");
+                            })
+                    .onStatus(HttpStatusCode::is5xxServerError,
+                            (request, resp) -> {
+                                throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+                            })
+                    .toEntity(AuthLoginResp.class);
+            AuthLoginResp body = entity.getBody();
+            if (body == null || body.accessToken() == null || body.accessToken().isBlank()) {
+                throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+            }
+            return new LoginResult(body.accessToken(), body.accessExpiresAt(),
+                    extractRefreshToken(entity.getHeaders()));
+        } catch (RestClientException e) {
+            log.warn("auth 登录调用失败 phone={}: {}", phone, e.getMessage());
+            throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+        }
+    }
+
+    /** 工作台续期：用 refresh 令牌换新 access；auth 顺延时可能重发 refresh。 */
+    public RefreshResult refresh(String refreshToken, String accessToken) {
+        try {
+            RestClient.RequestBodySpec spec = authRestClient.post()
+                    .uri("/auth/refresh")
+                    .header(HttpHeaders.COOKIE, "refresh_token=" + refreshToken);
+            if (accessToken != null && !accessToken.isBlank()) {
+                spec = spec.header(AuthHeaders.AUTHORIZATION, AuthHeaders.BEARER_PREFIX + accessToken);
+            }
+            ResponseEntity<AuthRefreshResp> entity = spec.retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError,
+                            (request, resp) -> {
+                                throw BizException.of(ErrorCode.UNAUTHORIZED);
+                            })
+                    .onStatus(HttpStatusCode::is5xxServerError,
+                            (request, resp) -> {
+                                throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+                            })
+                    .toEntity(AuthRefreshResp.class);
+            AuthRefreshResp body = entity.getBody();
+            if (body == null || body.accessToken() == null || body.accessToken().isBlank()) {
+                throw BizException.of(ErrorCode.UNAUTHORIZED);
+            }
+            return new RefreshResult(body.accessToken(), body.accessExpiresAt(),
+                    extractRefreshToken(entity.getHeaders()));
+        } catch (RestClientException e) {
+            log.warn("auth 续期调用失败: {}", e.getMessage());
+            throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+        }
+    }
+
+    /** 通知 auth 注销会话；失败不阻断工作台退出。 */
+    public void logout(String refreshToken, String accessToken) {
+        try {
+            RestClient.RequestBodySpec spec = authRestClient.post()
+                    .uri("/auth/logout")
+                    .header(HttpHeaders.COOKIE,
+                            "refresh_token=" + (refreshToken == null ? "" : refreshToken));
+            if (accessToken != null && !accessToken.isBlank()) {
+                spec = spec.header(AuthHeaders.AUTHORIZATION, AuthHeaders.BEARER_PREFIX + accessToken);
+            }
+            spec.retrieve().toBodilessEntity();
+        } catch (RestClientException e) {
+            log.warn("auth 注销调用失败: {}", e.getMessage());
+        }
+    }
+
+    private static String extractRefreshToken(HttpHeaders headers) {
+        var cookies = headers.get(HttpHeaders.SET_COOKIE);
+        if (cookies == null) {
+            return null;
+        }
+        for (String cookie : cookies) {
+            if (cookie.startsWith("refresh_token=")) {
+                int end = cookie.indexOf(';');
+                String value = end < 0
+                        ? cookie.substring("refresh_token=".length())
+                        : cookie.substring("refresh_token=".length(), end);
+                return value.isBlank() ? null : value;
+            }
+        }
+        return null;
+    }
+
+    public record LoginResult(String accessToken, OffsetDateTime accessExpiresAt, String refreshToken) {
+    }
+
+    public record RefreshResult(String accessToken, OffsetDateTime accessExpiresAt, String refreshToken) {
+    }
+
+    public record AuthLoginReq(String phone, String password) {
+    }
+
+    public record AuthLoginResp(String accountId, String phone, java.util.List<Integer> roles,
+                                String accessToken, OffsetDateTime accessExpiresAt) {
+    }
+
+    public record AuthRefreshResp(String accessToken, OffsetDateTime accessExpiresAt) {
     }
 }

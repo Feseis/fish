@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-11-30
+更新时间：2026-12-02
 
 ## 1 身份与调用方式
 
@@ -13,7 +13,7 @@
 | 端口 | 8082 |
 | 直连调试地址 | `http://localhost:8082` |
 | 网关 | 暂无，客户端直连 |
-| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
+| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/workbench/session/login`、`/logistics/workbench/session/refresh` 公开，其余 `/logistics/workbench/**` 需 Bearer 且手机号在管理员白名单内；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
 
 ## 2 接口列表
 
@@ -63,6 +63,17 @@
 | `/logistics/staff/waybills/delivery` | GET | 已实现 | 本网点派送任务（`10待派送` / `4派送中`），`page`/`size` 分页；仅营业网点快递员 |
 | `/logistics/staff/handovers` | GET | 已实现 | 司机待装车/在途交接单列表 |
 | `/logistics/staff/handovers/{id}` | GET | 已实现 | 司机交接单详情与清单 |
+| `/logistics/workbench/session/login` | POST | 已实现 | 管理端登录，手机号需在管理员白名单；下发 `wb_refresh` Cookie |
+| `/logistics/workbench/session/refresh` | POST | 已实现 | 管理端续期，读 `wb_refresh` 换新 accessToken |
+| `/logistics/workbench/session/logout` | POST | 已实现 | 管理端退出，清 Cookie |
+| `/logistics/workbench/session/me` | GET | 已实现 | 当前管理员手机号与姓名 |
+| `/logistics/workbench/dashboard` | GET | 已实现 | 概览指标、网点汇总与最近交接单 |
+| `/logistics/workbench/sites` | GET | 已实现 | 管理端网点列表 |
+| `/logistics/workbench/sites/{siteCode}/stored-waybills` | GET | 已实现 | 管理端暂存运单，字段同 §19.1 |
+| `/logistics/workbench/handover-resources` | GET | 已实现 | 管理端可选司机与车辆，字段同 §19.2 |
+| `/logistics/workbench/sites/{siteCode}/handovers` | POST | 已实现 | 管理端批量建待发交接单，字段同 §19.3 |
+| `/logistics/workbench/handovers` | GET | 已实现 | 管理端交接单筛选分页 |
+| `/logistics/workbench/handovers/{handoverId}` | GET | 已实现 | 管理端交接单详情与冻结清单 |
 
 ## 3 运费试算
 
@@ -679,7 +690,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 ## 19 网点工作台
 
-内部接口，当前不鉴权，仅限局域网演示；页面地址 `http://localhost:8082/workbench/`。
+内部接口，当前不鉴权，仅限局域网演示；管理端页面地址 `http://localhost:8082/workbench/`。页面路由不带 `.html` 后缀：`/workbench/` 概览、`/workbench/login` 登录、`/workbench/operation` 网点作业、`/workbench/handovers` 交接单、`/workbench/tools` 系统工具；访问 `/workbench` 302 到 `/workbench/`。
 
 ### 19.1 暂存运单
 
@@ -773,6 +784,83 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
    "currentSiteCode":"XM-ZZ","currentSiteName":"厦门转运中心"}],
  "driversSkipped":[],"vehiclesToReset":[],"vehiclesSkipped":[]}
 ```
+
+### 19.5 管理端登录与会话
+
+管理端前缀 `/logistics/workbench/**`。`session/login` 与 `session/refresh` 公开；其余需 `Authorization: Bearer <accessToken>`，且令牌手机号在 `logistics.workbench.admin-phones` 白名单内，否则 403 `ADMIN_FORBIDDEN`。
+
+`POST /logistics/workbench/session/login`
+
+```json
+{"phone":"13606666666","password":"..."}
+```
+
+成功返回：
+
+```json
+{"accessToken":"...","accessExpiresAt":"2026-12-03T11:00:00+08:00",
+ "phone":"13606666666","realName":"屈志飞"}
+```
+
+同时 `Set-Cookie: wb_refresh=<token>; Path=/logistics/workbench; HttpOnly; SameSite=Lax; Max-Age=604800`。服务端先转调 auth 登录，再用 `/auth/internal/verify` 取完整手机号比对白名单。
+
+`POST /logistics/workbench/session/refresh`：读取 `wb_refresh`，返回新的 `accessToken` 与 `accessExpiresAt`；auth 顺延 refresh 时同步刷新 Cookie。
+
+`POST /logistics/workbench/session/logout`：清 Cookie 并通知 auth 注销。
+
+`GET /logistics/workbench/session/me`
+
+```json
+{"phone":"13606666666","realName":"屈志飞"}
+```
+
+### 19.6 概览
+
+`GET /logistics/workbench/dashboard`
+
+```json
+{"date":"2026-12-02",
+ "metrics":{"todayInbound":0,"todayDeparted":0,"pendingHandovers":2,"transitHandovers":0,
+   "storedWaybills":3,"deliveryWaybills":1,"returnSignWaybills":0,"exceptionWaybills":0},
+ "sites":[{"siteCode":"XM-HL","siteName":"厦门湖里营业网点",
+   "storedCount":0,"deliveryCount":0,"returnSignCount":0,
+   "pendingHandoverCount":1,"transitHandoverCount":0}],
+ "recentHandovers":[]}
+```
+
+口径：今日入站按轨迹动作 2 的 `occurred_at >= 今天`；今日发车按 `handover.departed_at >= 今天`；暂存/待派送/待退回签收与 §19.1 同源。
+
+### 19.7 交接单监管
+
+`GET /logistics/workbench/handovers?siteCode=&status=&direction=&keyword=&from=&to=&page=1&size=20`
+
+- `status`：`0待发 1在途 2已到达`；`direction`：`1正向 2退回`；`keyword` 匹配单号/司机/车牌；`from`/`to` 为创建日期（`yyyy-MM-dd`）。
+- `size` 上限 100。
+
+```json
+{"items":[{"handoverId":"...","handoverNo":"HO261201000001","lineCode":"ZL-XM-HL-ZZ",
+  "direction":1,"fromSiteCode":"XM-HL","fromSiteName":"厦门湖里营业网点",
+  "toSiteCode":"XM-ZZ","toSiteName":"厦门转运中心","driverName":"司机八号",
+  "vehiclePlate":"闽D34567","status":0,"transitHours":2,"totalItems":1,"loadedItems":1,
+  "createdAt":"2026-12-01T10:15:14","departedAt":null,"arrivedAt":null,
+  "overdue":true,"overdueMinutes":1368}],
+ "total":25,"page":1,"size":20}
+```
+
+超时：`status=0` 且创建超过 `pending-timeout-hours`（默认 2h）；`status=1` 且发车超过线路 `transit_hours`。超时返回 `overdue=true` 与超时分钟数。
+
+`GET /logistics/workbench/handovers/{handoverId}`：在列表字段基础上追加 `items`，每项为 `{waybillId,waybillNo,loadedAt,loaded}`。
+
+### 19.8 管理端网点作业
+
+以下接口字段与 §19.1-§19.3 一致，仅前缀改为 `/logistics/workbench` 并需要管理员鉴权：
+
+- `GET /logistics/workbench/sites`
+- `GET /logistics/workbench/sites/{siteCode}/stored-waybills`
+- `GET /logistics/workbench/handover-resources`
+- `POST /logistics/workbench/sites/{siteCode}/handovers`
+
+建单成功写 `workbench_audit_log(action=HANDOVER_CREATE)`；旧 `/logistics/internal/**` 保持不鉴权，供脚本与演示工具调用。
 
 ## 20 手机号短信可达性
 

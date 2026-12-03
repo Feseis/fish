@@ -2,6 +2,7 @@ package me.feseis.fish.logistics.config;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.AuthInterceptor;
+import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -11,6 +12,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
+    private final WorkbenchAdminInterceptor workbenchAdminInterceptor;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
@@ -20,5 +22,10 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/logistics/handover/**")
                 .addPathPatterns("/logistics/staff/**")
                 .addPathPatterns("/logistics/phone/**");
+
+        registry.addInterceptor(workbenchAdminInterceptor)
+                .addPathPatterns("/logistics/workbench/**")
+                .excludePathPatterns("/logistics/workbench/session/login")
+                .excludePathPatterns("/logistics/workbench/session/refresh");
     }
 }

@@ -20,6 +20,7 @@ public enum ErrorCode {
     ROUTE_MISSING(HttpStatus.UNPROCESSABLE_ENTITY, "运单没有可用的下一跳线路"),
     CANCEL_DUPLICATED(HttpStatus.CONFLICT, "该运单已提交取消"),
     STAFF_FORBIDDEN(HttpStatus.FORBIDDEN, "需要物流员工身份"),
+    ADMIN_FORBIDDEN(HttpStatus.FORBIDDEN, "仅管理员可访问"),
     AUDIT_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "审核服务不可用"),
     PAYMENT_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "支付服务不可用"),
     DELIVERY_AREA_UNCOVERED(HttpStatus.UNPROCESSABLE_ENTITY, "地址超出服务范围"),
