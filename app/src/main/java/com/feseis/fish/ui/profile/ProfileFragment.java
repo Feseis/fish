@@ -24,6 +24,7 @@ import com.feseis.fish.ui.account.AccountCenterActivity;
 import com.feseis.fish.ui.address.AddressBookActivity;
 import com.feseis.fish.ui.auth.LoginGate;
 import com.feseis.fish.ui.main.HomeActivity;
+import com.feseis.fish.ui.orders.ClaimListActivity;
 import com.feseis.fish.ui.settings.SettingsActivity;
 import com.feseis.fish.ui.staff.StaffApplyActivity;
 
@@ -77,6 +78,13 @@ public class ProfileFragment extends Fragment {
 
         view.findViewById(R.id.entry_my_orders).setOnClickListener(v ->
                 ((HomeActivity) this.requireActivity()).selectTab(R.id.nav_orders));
+        view.findViewById(R.id.entry_my_claims).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.startActivity(new Intent(requireContext(), ClaimListActivity.class));
+        });
         view.findViewById(R.id.entry_become_staff).setOnClickListener(v -> {
             if (!LoginGate.isLoggedIn()) {
                 LoginGate.start(this);

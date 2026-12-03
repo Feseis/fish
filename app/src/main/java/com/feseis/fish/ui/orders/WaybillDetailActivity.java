@@ -28,6 +28,7 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.CancelReason;
+import com.feseis.fish.logistics.model.Claim;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillAddress;
 import com.feseis.fish.logistics.model.WaybillCancelResult;
@@ -71,6 +72,10 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private TextView freightView;
     private TextView insuredView;
     private TextView totalView;
+    private View claimRow;
+    private TextView claimView;
+    private MaterialButton claimButton;
+    private Claim latestClaim;
     private LinearLayout traceContainer;
     private MaterialButton payButton;
     private MaterialButton cancelButton;
@@ -141,6 +146,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.freightView = this.findViewById(R.id.tv_detail_freight);
         this.insuredView = this.findViewById(R.id.tv_detail_insured);
         this.totalView = this.findViewById(R.id.tv_detail_total);
+        this.claimRow = this.findViewById(R.id.row_detail_claim);
+        this.claimView = this.findViewById(R.id.tv_detail_claim);
+        this.claimButton = this.findViewById(R.id.btn_detail_claim);
+        this.claimButton.setOnClickListener(v ->
+                this.startActivity(ClaimApplyActivity.newIntent(this, this.waybillId)));
         this.traceContainer = this.findViewById(R.id.ll_detail_traces);
         this.payButton = this.findViewById(R.id.btn_detail_pay);
         this.cancelButton = this.findViewById(R.id.btn_detail_cancel);
@@ -197,6 +207,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
             }
             this.waybill = result.getData();
             this.render();
+            this.loadClaim();
         });
         this.api.listTraces(this.waybillId, result -> {
             if (result.isSuccess()) {
@@ -227,16 +238,19 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.itemView.setText(this.waybill.getItemName());
         this.weightView.setText(this.getString(R.string.waybill_detail_weight_format,
                 String.valueOf(this.waybill.getItemWeight())));
+        String insuranceName = this.waybill.getInsuranceProductName();
         this.declaredView.setText(this.getString(R.string.waybill_detail_declared_format,
-                WaybillUi.money(this.waybill.getDeclaredValue())));
+                insuranceName == null || insuranceName.isEmpty()
+                        ? this.getString(R.string.order_create_insurance_none) : insuranceName));
         String remark = this.waybill.getRemark();
         this.remarkView.setText(remark == null || remark.isEmpty()
                 ? this.getString(R.string.waybill_detail_no_remark)
                 : this.getString(R.string.waybill_detail_remark_format, remark));
 
         this.freightView.setText(WaybillUi.money(this.waybill.getFreightAmount()));
-        this.insuredView.setText(WaybillUi.money(this.waybill.getInsuredFee()));
+        this.insuredView.setText(WaybillUi.money(this.waybill.getInsurancePremiumAmount()));
         this.totalView.setText(WaybillUi.money(this.waybill.getTotalAmount()));
+        this.renderClaim();
 
         boolean showPay = this.paidJustNow || this.canPay();
         this.payButton.setVisibility(showPay ? View.VISIBLE : View.GONE);
@@ -246,6 +260,74 @@ public class WaybillDetailActivity extends AppCompatActivity {
                 ? View.GONE : View.VISIBLE);
         if (this.paidJustNow) {
             this.statusView.setText(R.string.waybill_detail_status_paid);
+        }
+    }
+
+    private void loadClaim() {
+        if (this.waybill == null) {
+            return;
+        }
+        this.api.listClaims(1, 50, result -> {
+            if (!result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            Claim found = null;
+            for (Claim claim : result.getData()) {
+                if (this.waybillId.equals(claim.getWaybillId())) {
+                    found = claim;
+                    break;
+                }
+            }
+            this.latestClaim = found;
+            this.renderClaim();
+        });
+    }
+
+    private void renderClaim() {
+        if (this.waybill == null) {
+            return;
+        }
+        boolean insured = this.waybill.getInsuranceProductName() != null
+                && !this.waybill.getInsuranceProductName().isEmpty();
+        boolean eligible = insured
+                && this.waybill.getBizStatus() == 0
+                && this.waybill.getExceptionStatus() == 1
+                && (this.waybill.getPayStatus() == 1 || this.waybill.getPayStatus() == 2);
+        if (this.latestClaim != null) {
+            this.claimRow.setVisibility(View.VISIBLE);
+            this.claimView.setText(this.getString(R.string.waybill_detail_claim_status,
+                    this.latestClaim.getClaimNo(),
+                    this.claimStatusText(this.latestClaim.getStatus())));
+            boolean reapply = eligible
+                    && (this.latestClaim.getStatus() == 3 || this.latestClaim.getStatus() == 4);
+            this.claimButton.setVisibility(reapply ? View.VISIBLE : View.GONE);
+            this.claimButton.setText(R.string.waybill_detail_claim_reapply);
+            return;
+        }
+        if (eligible) {
+            this.claimRow.setVisibility(View.VISIBLE);
+            this.claimView.setText("");
+            this.claimButton.setVisibility(View.VISIBLE);
+            this.claimButton.setText(R.string.waybill_detail_claim_apply);
+            return;
+        }
+        this.claimRow.setVisibility(View.GONE);
+    }
+
+    private String claimStatusText(int status) {
+        switch (status) {
+            case 0:
+                return this.getString(R.string.claim_status_pending);
+            case 1:
+                return this.getString(R.string.claim_status_wait_payout);
+            case 2:
+                return this.getString(R.string.claim_status_paid);
+            case 3:
+                return this.getString(R.string.claim_status_rejected);
+            case 4:
+                return this.getString(R.string.claim_status_cancelled);
+            default:
+                return "—";
         }
     }
 

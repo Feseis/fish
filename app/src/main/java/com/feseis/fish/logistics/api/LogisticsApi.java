@@ -3,6 +3,8 @@ package com.feseis.fish.logistics.api;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.logistics.model.AddressDraft;
 import com.feseis.fish.logistics.model.CancelReason;
+import com.feseis.fish.logistics.model.Claim;
+import com.feseis.fish.logistics.model.InsuranceProduct;
 import com.feseis.fish.logistics.model.ItemCategory;
 import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
@@ -43,9 +45,12 @@ public interface LogisticsApi {
     /** 手机号短信可达性：查询是否在短信沙盒登记。 */
     void checkPhoneRegistered(String phone, ApiCallback<Boolean> callback);
 
-    /** 运费试算。declaredValue 传 0 表示不保价。 */
+    /** 运费试算，只算运输费。 */
     void quote(String senderAdcode, String receiverAdcode, double itemWeight,
-               double declaredValue, ApiCallback<PriceQuote> callback);
+               ApiCallback<PriceQuote> callback);
+
+    /** 可选运输保障套餐。 */
+    void listInsuranceProducts(ApiCallback<List<InsuranceProduct>> callback);
 
     /** 下单。寄付会在下单事务内同步创建支付单。 */
     void createWaybill(WaybillDraft draft, ApiCallback<WaybillCreated> callback);
@@ -112,4 +117,14 @@ public interface LogisticsApi {
 
     /** 取消原因字典，公开接口。 */
     void listCancelReasons(ApiCallback<List<CancelReason>> callback);
+
+    /** 申请理赔。claimType：1丢失 2破损 3短少；evidencePhotos 为 Base64 JPEG。 */
+    void createClaim(String waybillId, int claimType, double lossAmount, String reason,
+                     java.util.List<String> evidencePhotos, ApiCallback<Claim> callback);
+
+    /** 当前账号的理赔列表。 */
+    void listClaims(int page, int size, ApiCallback<List<Claim>> callback);
+
+    /** 撤销待审核理赔。 */
+    void cancelClaim(String claimId, ApiCallback<Claim> callback);
 }

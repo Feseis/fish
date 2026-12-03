@@ -59,6 +59,11 @@ public class WorkbenchPageController {
         return "forward:/workbench/pricing.html";
     }
 
+    @GetMapping("/workbench/insurance")
+    public String insurance() {
+        return "forward:/workbench/insurance.html";
+    }
+
     @GetMapping("/workbench/dicts")
     public String dicts() {
         return "forward:/workbench/dicts.html";
@@ -67,6 +72,11 @@ public class WorkbenchPageController {
     @GetMapping("/workbench/waybills")
     public String waybills() {
         return "forward:/workbench/waybills.html";
+    }
+
+    @GetMapping("/workbench/claims")
+    public String claims() {
+        return "forward:/workbench/claims.html";
     }
 
     @GetMapping("/workbench/audit")

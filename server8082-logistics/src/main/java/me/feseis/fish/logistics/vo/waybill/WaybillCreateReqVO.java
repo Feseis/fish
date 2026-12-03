@@ -39,9 +39,9 @@ public record WaybillCreateReqVO(
         @Digits(integer = 7, fraction = 3, message = "计费重量最多 3 位小数")
         BigDecimal itemWeight,
 
-        @DecimalMin(value = "0.00", message = "申报价值不能为负数")
-        @Digits(integer = 8, fraction = 2, message = "申报价值最多 2 位小数")
-        BigDecimal declaredValue,
+        /** 可选运输保障套餐；为空表示不购买保障。 */
+        @Min(value = 1, message = "保障套餐不合法")
+        Long insuranceProductId,
 
         @NotNull(message = "支付方式不能为空")
         @Min(value = 1, message = "支付方式不合法")

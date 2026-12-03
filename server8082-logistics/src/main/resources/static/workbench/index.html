@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 物流管理台</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
 </head>
 <body data-page="overview" data-title="概览">
 
@@ -17,6 +17,16 @@
     </div>
 
     <section id="kpis" class="kpi-grid"></section>
+
+    <section class="card">
+        <div class="card-head"><h2>快捷入口</h2></div>
+        <div class="filters">
+            <a class="btn primary" href="/workbench/claims">理赔管理</a>
+            <a class="btn" href="/workbench/waybills">运单监管</a>
+            <a class="btn" href="/workbench/insurance">运输保障</a>
+            <a class="btn" href="/workbench/operation">网点作业</a>
+        </div>
+    </section>
 
     <section class="card">
         <div class="card-head">
@@ -65,8 +75,8 @@
     </section>
 </main>
 
-<script src="/workbench/assets/common.js?v=20261203b"></script>
-<script src="/workbench/assets/shell.js?v=20261203b"></script>
+<script src="/workbench/assets/common.js?v=20261203d"></script>
+<script src="/workbench/assets/shell.js?v=20261203d"></script>
 <script>
     const esc = WB.escapeHtml;
     const time = WB.formatTime;
@@ -92,7 +102,11 @@
             ['暂存运单', metrics.storedWaybills, false],
             ['待派送', metrics.deliveryWaybills, false],
             ['待退回签收', metrics.returnSignWaybills, false],
-            ['异常运单', metrics.exceptionWaybills, metrics.exceptionWaybills > 0]
+            ['异常运单', metrics.exceptionWaybills, metrics.exceptionWaybills > 0],
+            ['待审核理赔', metrics.claimPending, metrics.claimPending > 0],
+            ['待赔付理赔', metrics.claimWaitPayout, metrics.claimWaitPayout > 0],
+            ['累计赔付', '¥ ' + Number(metrics.claimPaidAmount || 0).toFixed(2), false],
+            ['有效保障单', metrics.activeInsurance, false]
         ];
         document.getElementById('kpis').innerHTML = cards.map(([label, value, danger]) => `
             <div class="kpi">

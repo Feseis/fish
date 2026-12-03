@@ -5,8 +5,10 @@ import java.util.List;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
+import me.feseis.fish.logistics.service.WaybillLostService;
 import me.feseis.fish.logistics.service.workbench.WorkbenchAuditService;
 import me.feseis.fish.logistics.service.workbench.admin.WaybillAdminService;
+import me.feseis.fish.logistics.vo.workbench.admin.WaybillLostReqVO;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchTraceItemVO;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchWaybillDetailRespVO;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchWaybillListRespVO;
@@ -16,6 +18,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -29,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorkbenchWaybillAdminController {
 
     private final WaybillAdminService waybillAdminService;
+    private final WaybillLostService waybillLostService;
     private final WorkbenchAuditService auditService;
 
     @GetMapping("/waybills")
@@ -54,6 +58,19 @@ public class WorkbenchWaybillAdminController {
     @GetMapping("/waybills/{waybillId}/trace")
     public List<WorkbenchTraceItemVO> trace(@PathVariable String waybillId) {
         return waybillAdminService.trace(waybillId);
+    }
+
+    @PostMapping("/waybills/{waybillId}/lost")
+    public WorkbenchWaybillOperationVO markLost(
+            @PathVariable String waybillId,
+            @RequestBody(required = false) WaybillLostReqVO req,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_PHONE) String phone,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_NAME) String name) {
+        WorkbenchWaybillOperationVO result = waybillLostService.markLost(waybillId, name,
+                req == null ? null : req.remark());
+        auditService.record(phone, name, "WAYBILL_LOST", "WAYBILL", waybillId,
+                "登记丢件：" + result.waybillNo());
+        return result;
     }
 
     @PostMapping("/waybills/{waybillId}/exception/resolve")

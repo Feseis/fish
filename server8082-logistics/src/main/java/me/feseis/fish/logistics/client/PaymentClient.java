@@ -8,6 +8,8 @@ import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.payment.api.PaymentApiPaths;
 import me.feseis.fish.payment.api.dto.BizTerminatedReqDTO;
+import me.feseis.fish.payment.api.dto.ClaimPayoutReqDTO;
+import me.feseis.fish.payment.api.dto.ClaimPayoutRespDTO;
 import me.feseis.fish.payment.api.dto.PaymentCreateReqDTO;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -69,6 +71,30 @@ public class PaymentClient {
         } catch (Exception e) {
             log.warn("欠费查询失败，按无欠费处理 phone={}: {}", phone, e.getMessage());
             return false;
+        }
+    }
+
+    /** 理赔赔付：调用支付服务生成赔付单，按理赔单号幂等。 */
+    public ClaimPayoutRespDTO payoutClaim(String claimId, String claimNo,
+                                           String waybillId, BigDecimal amount) {
+        try {
+            ClaimPayoutRespDTO resp = paymentRestClient.post()
+                    .uri(PaymentApiPaths.CLAIM_PAYOUT)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new ClaimPayoutReqDTO(claimId, claimNo, waybillId, amount))
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError,
+                            (request, response) -> {
+                                throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE);
+                            })
+                    .body(ClaimPayoutRespDTO.class);
+            if (resp == null) {
+                throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE);
+            }
+            return resp;
+        } catch (RestClientException e) {
+            log.warn("理赔赔付调用失败 claimId={}: {}", claimId, e.getMessage());
+            throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE);
         }
     }
 

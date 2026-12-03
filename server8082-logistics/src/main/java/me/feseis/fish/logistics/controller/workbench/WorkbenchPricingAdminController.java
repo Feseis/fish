@@ -7,8 +7,6 @@ import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
 import me.feseis.fish.logistics.service.workbench.WorkbenchAuditService;
 import me.feseis.fish.logistics.service.workbench.admin.PricingAdminService;
 import me.feseis.fish.logistics.vo.workbench.admin.EnabledReqVO;
-import me.feseis.fish.logistics.vo.workbench.admin.InsuranceRuleCreateReqVO;
-import me.feseis.fish.logistics.vo.workbench.admin.InsuranceRuleVO;
 import me.feseis.fish.logistics.vo.workbench.admin.PriceRuleCreateReqVO;
 import me.feseis.fish.logistics.vo.workbench.admin.PriceRuleVO;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchItemsVO;
@@ -21,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 管理端运费规则与保价规则。
+ * 管理端运费规则。运输保障套餐见 {@link WorkbenchInsuranceProductController}。
  */
 @RestController
 @RequestMapping("/logistics/workbench")
@@ -61,38 +59,6 @@ public class WorkbenchPricingAdminController {
         auditService.record(phone, name, enabled ? "PRICE_RULE_ENABLE" : "PRICE_RULE_DISABLE",
                 "PRICE_RULE", String.valueOf(priceRuleId),
                 (enabled ? "启用 " : "停用 ") + rule.relationName());
-        return rule;
-    }
-
-    @GetMapping("/insurance-rules")
-    public WorkbenchItemsVO<InsuranceRuleVO> listInsuranceRules() {
-        List<InsuranceRuleVO> items = pricingService.listInsuranceRules();
-        return new WorkbenchItemsVO<>(items);
-    }
-
-    @PostMapping("/insurance-rules")
-    public InsuranceRuleVO createInsuranceRule(
-            @RequestBody InsuranceRuleCreateReqVO req,
-            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_PHONE) String phone,
-            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_NAME) String name) {
-        InsuranceRuleVO rule = pricingService.createInsuranceRule(req);
-        auditService.record(phone, name, "INSURANCE_RULE_CREATE", "INSURANCE_RULE",
-                String.valueOf(rule.insuranceRuleId()),
-                "新增：费率 " + rule.rate() + " / 最低费 " + rule.minFee() + "元");
-        return rule;
-    }
-
-    @PostMapping("/insurance-rules/{insuranceRuleId}/enabled")
-    public InsuranceRuleVO setInsuranceRuleEnabled(
-            @PathVariable long insuranceRuleId,
-            @RequestBody EnabledReqVO req,
-            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_PHONE) String phone,
-            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_NAME) String name) {
-        InsuranceRuleVO rule = pricingService.setInsuranceRuleEnabled(insuranceRuleId, req.enabled());
-        boolean enabled = rule.enabled() != null && rule.enabled() == 1;
-        auditService.record(phone, name, enabled ? "INSURANCE_RULE_ENABLE" : "INSURANCE_RULE_DISABLE",
-                "INSURANCE_RULE", String.valueOf(insuranceRuleId),
-                (enabled ? "启用保价规则 " : "停用保价规则 ") + insuranceRuleId);
         return rule;
     }
 }

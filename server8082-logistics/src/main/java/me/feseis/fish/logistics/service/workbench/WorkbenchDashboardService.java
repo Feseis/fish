@@ -33,7 +33,11 @@ public class WorkbenchDashboardService {
                 queryMapper.countStored(),
                 queryMapper.countDelivery(),
                 queryMapper.countReturnSign(),
-                queryMapper.countException());
+                queryMapper.countException(),
+                queryMapper.countClaimPending(),
+                queryMapper.countClaimWaitPayout(),
+                queryMapper.sumClaimPaid(),
+                queryMapper.countActiveInsurance());
         List<WorkbenchDashboardRespVO.SiteSummary> sites = queryMapper.listSiteSummaries().stream()
                 .map(row -> new WorkbenchDashboardRespVO.SiteSummary(
                         row.getSiteCode(), row.getSiteName(),

@@ -20,6 +20,6 @@ public record LogisticsProperties(Amap amap, Auth auth, Payment payment, Sms sms
     public record Sms(String baseUrl) {
     }
 
-    public record Upload(String pickupPhotoDir) {
+    public record Upload(String pickupPhotoDir, String claimEvidenceDir) {
     }
 }

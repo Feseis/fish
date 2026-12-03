@@ -6,21 +6,15 @@ package com.feseis.fish.logistics.model;
 public final class PriceQuote {
 
     private final double freightAmount;
-    private final double insuredFee;
     private final double totalAmount;
 
-    public PriceQuote(double freightAmount, double insuredFee, double totalAmount) {
+    public PriceQuote(double freightAmount, double totalAmount) {
         this.freightAmount = freightAmount;
-        this.insuredFee = insuredFee;
         this.totalAmount = totalAmount;
     }
 
     public double getFreightAmount() {
         return this.freightAmount;
-    }
-
-    public double getInsuredFee() {
-        return this.insuredFee;
     }
 
     public double getTotalAmount() {

@@ -13,7 +13,8 @@ spring:
     driver-class-name: com.mysql.cj.jdbc.Driver
   flyway:
     enabled: true
-    locations: classpath:db/migration
+    # 已收口为单一 V1 baseline；旧 db/migration 仅作归档，不再扫描
+    locations: classpath:db/baseline
     baseline-on-migrate: true
     validate-on-migrate: true
     encoding: UTF-8
@@ -54,3 +55,5 @@ logistics:
   upload:
     # 揽收身份证照片根目录；默认在仓库根 data/ 下，需加入 .gitignore
     pickup-photo-dir: ${PICKUP_PHOTO_DIR:./data/pickup-photos}
+    # 理赔凭证图片根目录
+    claim-evidence-dir: ${CLAIM_EVIDENCE_DIR:./data/claim-evidence}

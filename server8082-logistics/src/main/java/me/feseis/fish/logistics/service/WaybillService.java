@@ -1,13 +1,17 @@
 package me.feseis.fish.logistics.service;
 
+import java.math.BigDecimal;
 import java.security.SecureRandom;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.client.PaymentClient;
+import me.feseis.fish.logistics.mapper.model.InsuranceProductRow;
 import me.feseis.fish.logistics.support.StaffGuard;
 import me.feseis.fish.logistics.support.WaybillNoGenerator;
+import me.feseis.fish.logistics.vo.insurance.WaybillInsuranceVO;
 import me.feseis.fish.logistics.vo.price.PriceQuoteReqVO;
 import me.feseis.fish.logistics.vo.price.PriceQuoteRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillCreateReqVO;
@@ -51,6 +55,7 @@ public class WaybillService {
     private final WaybillMapper waybillMapper;
     private final WaybillCancelMapper waybillCancelMapper;
     private final PriceQuoteService priceQuoteService;
+    private final InsuranceService insuranceService;
     private final WaybillNoGenerator waybillNoGenerator;
     private final StaffGuard staffGuard;
     private final WaybillTraceService waybillTraceService;
@@ -70,8 +75,13 @@ public class WaybillService {
                         "收件地址 " + req.receiver().adcode() + " 暂无网点覆盖"));
 
         PriceQuoteRespVO quote = priceQuoteService.quote(new PriceQuoteReqVO(
-                req.sender().adcode(), req.receiver().adcode(),
-                req.itemWeight(), req.declaredValue()));
+                req.sender().adcode(), req.receiver().adcode(), req.itemWeight()));
+
+        InsuranceProductRow insuranceProduct = req.insuranceProductId() == null
+                ? null : insuranceService.requireEnabled(req.insuranceProductId());
+        BigDecimal totalAmount = insuranceProduct == null
+                ? quote.freightAmount()
+                : quote.freightAmount().add(insuranceProduct.getPremiumAmount());
 
         String waybillId = UUID.randomUUID().toString();
         String waybillNo = waybillNoGenerator.next();
@@ -108,13 +118,10 @@ public class WaybillService {
         row.setItemName(req.itemName());
         row.setItemCategoryId(req.itemCategoryId());
         row.setItemWeight(req.itemWeight());
-        row.setDeclaredValue(req.declaredValue());
 
         row.setFreightAmount(quote.freightAmount());
-        row.setInsuredFee(quote.insuredFee());
-        row.setTotalAmount(quote.totalAmount());
+        row.setTotalAmount(totalAmount);
         row.setPriceRuleId(quote.priceRuleId());
-        row.setInsuranceRuleId(quote.insuranceRuleId());
         row.setPayMethod(req.payMethod());
         row.setPayStatus(Integer.valueOf(PAY_METHOD_PREPAID).equals(req.payMethod())
                 ? PAY_STATUS_UNPAID : PAY_STATUS_NOT_REQUIRED);
@@ -124,9 +131,12 @@ public class WaybillService {
 
         waybillMapper.insert(row);
 
+        WaybillInsuranceVO insurance = insuranceProduct == null ? null
+                : insuranceService.insure(waybillId, insuranceProduct, LocalDateTime.now());
+
         if (Integer.valueOf(PAY_METHOD_PREPAID).equals(req.payMethod())) {
             int payChannel = req.payChannel() == null ? PAY_CHANNEL_MOCK : req.payChannel();
-            paymentClient.createOrder(BIZ_TYPE_WAYBILL, waybillId, quote.totalAmount(),
+            paymentClient.createOrder(BIZ_TYPE_WAYBILL, waybillId, totalAmount,
                     payChannel, PAY_METHOD_PREPAID, accountId, req.sender().phone());
         }
 
@@ -139,10 +149,9 @@ public class WaybillService {
                 STATUS_PENDING_PICKUP,
                 quote.freightRelationId(),
                 quote.priceRuleId(),
-                quote.insuranceRuleId(),
                 quote.freightAmount(),
-                quote.insuredFee(),
-                quote.totalAmount(),
+                insurance,
+                totalAmount,
                 saved.getCreatedAt());
     }
 
@@ -173,7 +182,8 @@ public class WaybillService {
         if (!owner && !receiver && !staffGuard.isOnDuty(accountId)) {
             throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
         }
-        return toDetail(row, owner ? row.getPickupCode() : null, owner,
+        WaybillInsuranceVO insurance = insuranceService.findByWaybillId(waybillId).orElse(null);
+        return toDetail(row, insurance, owner ? row.getPickupCode() : null, owner,
                 waybillCancelMapper.countPending(waybillId) > 0);
     }
 
@@ -224,10 +234,16 @@ public class WaybillService {
     }
 
     static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode, boolean owner) {
-        return toDetail(row, pickupCode, owner, false);
+        return toDetail(row, null, pickupCode, owner, false);
     }
 
     static WaybillDetailRespVO toDetail(WaybillRow row, String pickupCode, boolean owner,
+                                        boolean cancelPending) {
+        return toDetail(row, null, pickupCode, owner, cancelPending);
+    }
+
+    static WaybillDetailRespVO toDetail(WaybillRow row, WaybillInsuranceVO insurance,
+                                        String pickupCode, boolean owner,
                                         boolean cancelPending) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
@@ -253,9 +269,8 @@ public class WaybillService {
                 row.getItemName(),
                 row.getItemCategoryId(),
                 row.getItemWeight(),
-                row.getDeclaredValue(),
+                insurance,
                 row.getFreightAmount(),
-                row.getInsuredFee(),
                 row.getTotalAmount(),
                 row.getPayMethod(),
                 row.getRemark(),

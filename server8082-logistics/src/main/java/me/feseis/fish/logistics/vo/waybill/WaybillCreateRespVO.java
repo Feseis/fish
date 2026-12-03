@@ -3,6 +3,8 @@ package me.feseis.fish.logistics.vo.waybill;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import me.feseis.fish.logistics.vo.insurance.WaybillInsuranceVO;
+
 /**
  * 下单结果。金额为下单时算定的快照。
  */
@@ -12,9 +14,8 @@ public record WaybillCreateRespVO(
         Integer status,
         Integer freightRelationId,
         Long priceRuleId,
-        Long insuranceRuleId,
         BigDecimal freightAmount,
-        BigDecimal insuredFee,
+        WaybillInsuranceVO insurance,
         BigDecimal totalAmount,
         LocalDateTime createdAt
 ) {

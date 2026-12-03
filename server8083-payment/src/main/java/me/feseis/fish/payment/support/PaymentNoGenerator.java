@@ -23,6 +23,8 @@ public class PaymentNoGenerator {
     private static final String PREFIX = "P";
     private static final String BIZ_REFUND = "REFUND";
     private static final String PREFIX_REFUND = "R";
+    private static final String BIZ_PAYOUT = "CLAIMPAYOUT";
+    private static final String PREFIX_PAYOUT = "CP";
     private static final long MAX_SEQ = 99_999_999L;
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyMMdd");
@@ -50,5 +52,17 @@ public class PaymentNoGenerator {
             throw BizException.of(ErrorCode.INTERNAL, "退款单号序号超出范围：" + seq);
         }
         return PREFIX_REFUND + today.format(DATE_FORMAT) + String.format("%08d", seq);
+    }
+
+    /** 赔付单号：CP + yyMMdd + 8 位日序号。必须在外层事务内调用。 */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String nextPayoutNo() {
+        LocalDate today = LocalDate.now(ZONE);
+        bizSeqMapper.nextSeq(BIZ_PAYOUT, today);
+        long seq = bizSeqMapper.lastInsertId();
+        if (seq <= 0 || seq > MAX_SEQ) {
+            throw BizException.of(ErrorCode.INTERNAL, "赔付单号序号超出范围：" + seq);
+        }
+        return PREFIX_PAYOUT + today.format(DATE_FORMAT) + String.format("%08d", seq);
     }
 }

@@ -3,6 +3,9 @@ package me.feseis.fish.logistics.vo.workbench.admin;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import me.feseis.fish.logistics.vo.claim.ClaimVO;
+import me.feseis.fish.logistics.vo.insurance.WaybillInsuranceVO;
+
 /**
  * 管理端运单详情：寄收件、物品、金额与当前网点快照。
  */
@@ -31,9 +34,9 @@ public record WorkbenchWaybillDetailRespVO(
         String itemName,
         Integer itemCategoryId,
         BigDecimal itemWeight,
-        BigDecimal declaredValue,
+        WaybillInsuranceVO insurance,
+        ClaimVO claim,
         BigDecimal freightAmount,
-        BigDecimal insuredFee,
         BigDecimal totalAmount,
         Integer payMethod,
         String remark,

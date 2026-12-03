@@ -16,15 +16,15 @@ public interface WaybillMapper {
             + "sender_adcode, sender_poi_id, sender_poi_name, sender_lng, sender_lat, "
             + "receiver_name, receiver_phone, receiver_province, receiver_city, receiver_district, receiver_detail_addr, "
             + "receiver_adcode, receiver_poi_id, receiver_poi_name, receiver_lng, receiver_lat, "
-            + "item_name, item_category_id, item_weight, declared_value, "
-            + "freight_amount, insured_fee, total_amount, price_rule_id, insurance_rule_id, pay_method, pay_status, status, remark) VALUES ("
+            + "item_name, item_category_id, item_weight, "
+            + "freight_amount, total_amount, price_rule_id, pay_method, pay_status, status, remark) VALUES ("
             + "#{waybillId}, #{waybillNo}, #{authAccountId}, "
             + "#{senderName}, #{senderPhone}, #{senderProvince}, #{senderCity}, #{senderDistrict}, #{senderDetailAddr}, "
             + "#{senderAdcode}, #{senderPoiId}, #{senderPoiName}, #{senderLng}, #{senderLat}, "
             + "#{receiverName}, #{receiverPhone}, #{receiverProvince}, #{receiverCity}, #{receiverDistrict}, #{receiverDetailAddr}, "
             + "#{receiverAdcode}, #{receiverPoiId}, #{receiverPoiName}, #{receiverLng}, #{receiverLat}, "
-            + "#{itemName}, #{itemCategoryId}, #{itemWeight}, #{declaredValue}, "
-            + "#{freightAmount}, #{insuredFee}, #{totalAmount}, #{priceRuleId}, #{insuranceRuleId}, #{payMethod}, #{payStatus}, #{status}, #{remark})")
+            + "#{itemName}, #{itemCategoryId}, #{itemWeight}, "
+            + "#{freightAmount}, #{totalAmount}, #{priceRuleId}, #{payMethod}, #{payStatus}, #{status}, #{remark})")
     void insert(WaybillRow row);
 
     /** 支付成功回写。条件更新保证重复投递只生效一次。 */

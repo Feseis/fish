@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 运输保障</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
+</head>
+<body data-page="insurance" data-title="运输保障">
+
+<main>
+    <div class="page-head">
+        <h1>运输保障</h1>
+        <span class="muted">固定保费套餐，用户下单时可选；保额即最高赔付</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>保障套餐</h2>
+            <button id="btnAdd" class="primary">新增套餐</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>套餐名</th>
+                    <th>最高保额</th>
+                    <th>固定保费</th>
+                    <th>状态</th>
+                    <th>说明</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203d"></script>
+<script src="/workbench/assets/shell.js?v=20261203d"></script>
+<script src="/workbench/assets/crud.js?v=20261203d"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const time = WB.formatTime;
+    const API = '/logistics/workbench/insurance-products';
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function money(value) {
+        const n = Number(value);
+        return isNaN(n) ? esc(value) : n.toFixed(2);
+    }
+
+    function statusBadge(enabled) {
+        return enabled === 1
+            ? '<span class="badge ok">启用</span>'
+            : '<span class="badge gray">停用</span>';
+    }
+
+    async function load() {
+        try {
+            const resp = await WB.api(API);
+            render(resp.items || []);
+        } catch (e) {
+            document.getElementById('rows').innerHTML =
+                `<tr><td colspan="7" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function render(items) {
+        const body = document.getElementById('rows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="7" class="empty">暂无保障套餐</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td>${esc(item.productName)}</td>
+                <td>¥ ${money(item.coverageAmount)}</td>
+                <td>¥ ${money(item.premiumAmount)}</td>
+                <td>${statusBadge(item.enabled)}</td>
+                <td>${esc(item.remark || '—')}</td>
+                <td>${time(item.createdAt)}</td>
+                <td>
+                    <div class="table-actions">
+                        <button class="link-btn" data-edit="${item.insuranceProductId}">编辑</button>
+                        <button class="link-btn ${item.enabled === 1 ? 'danger' : ''}"
+                                data-toggle="${item.insuranceProductId}"
+                                data-enabled="${item.enabled}"
+                                data-name="${esc(item.productName)}">${item.enabled === 1 ? '停用' : '启用'}</button>
+                    </div>
+                </td>
+            </tr>`).join('');
+        body.querySelectorAll('button[data-edit]').forEach(button => {
+            button.addEventListener('click', () => {
+                const item = items.find(row => String(row.insuranceProductId) === button.dataset.edit);
+                if (item) openDrawer(item);
+            });
+        });
+        body.querySelectorAll('button[data-toggle]').forEach(button => {
+            button.addEventListener('click', () => toggle(button));
+        });
+    }
+
+    async function toggle(button) {
+        const id = button.dataset.toggle;
+        const enabled = button.dataset.enabled === '1';
+        const next = enabled ? 0 : 1;
+        const name = button.dataset.name || '该套餐';
+        if (!await WBCrud.confirm(
+            next === 1 ? `启用「${name}」？` : `停用「${name}」？停用后用户不能再选购。`)) {
+            return;
+        }
+        try {
+            await WB.api(`${API}/${id}/enabled`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: next })
+            });
+            toast(next === 1 ? '套餐已启用' : '套餐已停用');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    function openDrawer(item) {
+        const editing = !!item;
+        WBCrud.openDrawer({
+            title: editing ? '编辑保障套餐' : '新增保障套餐',
+            submitText: editing ? '保存' : '保存并启用',
+            body: [
+                WBCrud.field('productName', '套餐名',
+                    `<input id="crud-productName" name="productName" maxlength="32" required value="${editing ? esc(item.productName) : ''}">`),
+                WBCrud.field('coverageAmount', '最高保额（元）',
+                    `<input id="crud-coverageAmount" name="coverageAmount" type="number" step="0.01" min="0.01" required value="${editing ? item.coverageAmount : ''}">`),
+                WBCrud.field('premiumAmount', '固定保费（元）',
+                    `<input id="crud-premiumAmount" name="premiumAmount" type="number" step="0.01" min="0.01" required value="${editing ? item.premiumAmount : ''}">`),
+                WBCrud.field('remark', '说明（选填）',
+                    `<input id="crud-remark" name="remark" maxlength="255" value="${editing ? esc(item.remark || '') : ''}">`)
+            ].join(''),
+            onSubmit: async data => {
+                const payload = {
+                    productName: String(data.get('productName') || '').trim(),
+                    coverageAmount: Number(data.get('coverageAmount')),
+                    premiumAmount: Number(data.get('premiumAmount')),
+                    remark: String(data.get('remark') || '').trim()
+                };
+                try {
+                    await WB.api(editing ? `${API}/${item.insuranceProductId}` : API, {
+                        method: editing ? 'PUT' : 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    WBCrud.closeDrawer();
+                    toast(editing ? '套餐已保存' : '套餐已新增并启用');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnAdd').addEventListener('click', () => openDrawer(null));
+
+    WB.boot().then(ok => {
+        if (ok) {
+            load();
+        }
+    });
+</script>
+</body>
+</html>

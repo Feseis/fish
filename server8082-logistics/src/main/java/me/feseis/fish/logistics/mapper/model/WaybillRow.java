@@ -41,13 +41,10 @@ public class WaybillRow {
     private String itemName;
     private Integer itemCategoryId;
     private BigDecimal itemWeight;
-    private BigDecimal declaredValue;
 
     private BigDecimal freightAmount;
-    private BigDecimal insuredFee;
     private BigDecimal totalAmount;
     private Long priceRuleId;
-    private Long insuranceRuleId;
     private Integer payMethod;
     private Integer payStatus;
     private String pickupCode;

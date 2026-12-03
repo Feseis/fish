@@ -1,0 +1,73 @@
+package me.feseis.fish.logistics.service;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import lombok.RequiredArgsConstructor;
+import me.feseis.fish.logistics.exp.BizException;
+import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.WaybillExceptionMapper;
+import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.model.WaybillExceptionRow;
+import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import me.feseis.fish.logistics.state.WaybillEvent;
+import me.feseis.fish.logistics.state.WaybillState;
+import me.feseis.fish.logistics.state.WaybillStateMachine;
+import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchWaybillOperationVO;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 管理端登记丢件：写异常原因“丢失”与轨迹，作为理赔前置条件。
+ */
+@Service
+@RequiredArgsConstructor
+public class WaybillLostService {
+
+    private static final int OP_SYSTEM = 1;
+    private static final int REASON_LOST = 10;
+    private static final int TRACE_LOST = 15;
+    private static final int STATUS_SIGNED = 5;
+
+    private final WaybillMapper waybillMapper;
+    private final WaybillExceptionMapper exceptionMapper;
+    private final WaybillTraceService traceService;
+    private final WaybillStateMachine stateMachine;
+    private final TransactionTemplate transactionTemplate;
+
+    public WorkbenchWaybillOperationVO markLost(String waybillId, String operatorName,
+                                                String remark) {
+        String name = operatorName == null || operatorName.isBlank() ? "管理员" : operatorName;
+        return transactionTemplate.execute(tx -> {
+            WaybillRow locked = waybillMapper.findByIdForUpdate(waybillId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND, "运单不存在"));
+            int bizStatus = locked.getBizStatus() == null ? 0 : locked.getBizStatus();
+            if (bizStatus != 0) {
+                throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "已取消或退回的运单不能登记丢件");
+            }
+            if (Integer.valueOf(1).equals(locked.getExceptionStatus())) {
+                throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单已有未解除异常");
+            }
+            if (Integer.valueOf(STATUS_SIGNED).equals(locked.getStatus())) {
+                throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "已签收运单不能登记丢件");
+            }
+
+            WaybillState to = stateMachine.fire(locked, WaybillEvent.EXCEPTION_MARK);
+            WaybillExceptionRow row = new WaybillExceptionRow();
+            row.setWaybillExceptionId(UUID.randomUUID().toString());
+            row.setWaybillId(waybillId);
+            row.setExceptionReasonId(REASON_LOST);
+            row.setExceptionRemark(remark);
+            row.setOperatorType(OP_SYSTEM);
+            row.setOperatorId(null);
+            row.setOperatorName(name);
+            row.setStatusBefore(to.status());
+            exceptionMapper.insert(row);
+            traceService.write(waybillId, OP_SYSTEM, null, name, TRACE_LOST, to, null,
+                    LocalDateTime.now());
+
+            return new WorkbenchWaybillOperationVO(waybillId, locked.getWaybillNo(),
+                    to.status(), to.bizStatus(), to.exceptionStatus());
+        });
+    }
+}

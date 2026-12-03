@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 运单监管</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203b">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
 </head>
 <body data-page="waybills" data-title="运单监管">
 
@@ -102,9 +102,9 @@
 
 <div id="toast" class="toast"></div>
 
-<script src="/workbench/assets/common.js?v=20261203b"></script>
-<script src="/workbench/assets/shell.js?v=20261203b"></script>
-<script src="/workbench/assets/crud.js?v=20261203b"></script>
+<script src="/workbench/assets/common.js?v=20261203d"></script>
+<script src="/workbench/assets/shell.js?v=20261203d"></script>
+<script src="/workbench/assets/crud.js?v=20261203d"></script>
 <script>
     const esc = WB.escapeHtml;
     const time = WB.formatTime;
@@ -113,6 +113,8 @@
     const BIZ = { 0: '正常', 1: '已取消', 2: '退回中', 3: '已退回' };
     const PAY = { 0: '未支付', 1: '已支付', 2: '无需支付' };
     const OPERATOR = { 1: '系统', 2: '物流人员', 3: '网点', 4: '用户' };
+    const CLAIM_STATUS = { 0: '待审核', 1: '待赔付', 2: '已赔付', 3: '已驳回', 4: '已撤销' };
+    const INSURANCE_STATUS = { 1: '保障中', 2: '已退保', 3: '已理赔' };
 
     function toast(message) {
         const el = document.getElementById('toast');
@@ -224,7 +226,9 @@
                         <button class="link-btn btn-detail" data-id="${esc(item.waybillId)}">详情</button>
                         ${item.exceptionStatus === 1
                             ? `<button class="link-btn danger btn-resolve" data-id="${esc(item.waybillId)}">解除异常</button>`
-                            : ''}
+                            : (item.bizStatus === 0 && item.status !== 5
+                                ? `<button class="link-btn danger btn-lost" data-id="${esc(item.waybillId)}">登记丢件</button>`
+                                : '')}
                     </div>
                 </td>
             </tr>`).join('');
@@ -234,6 +238,26 @@
         body.querySelectorAll('.btn-resolve').forEach(button => {
             button.addEventListener('click', () => resolveException(button.dataset.id));
         });
+        body.querySelectorAll('.btn-lost').forEach(button => {
+            button.addEventListener('click', () => markLost(button.dataset.id));
+        });
+    }
+
+    async function markLost(waybillId) {
+        if (!await WBCrud.confirm('确认登记该运单为丢失？登记后用户可发起理赔。')) {
+            return;
+        }
+        try {
+            await WB.api('/logistics/workbench/waybills/' + encodeURIComponent(waybillId) + '/lost', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ remark: '管理端登记丢件' })
+            });
+            toast('已登记丢件');
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
     }
 
     function renderPager() {
@@ -281,11 +305,18 @@
                         <div class="detail-item"><div class="k">收件地址</div><div class="v">${regionText(detail.receiverProvince, detail.receiverCity, detail.receiverDistrict, detail.receiverDetailAddr)}</div></div>
                         <div class="detail-item"><div class="k">物品</div><div class="v">${esc(detail.itemName || '—')}</div></div>
                         <div class="detail-item"><div class="k">重量</div><div class="v">${detail.itemWeight == null ? '—' : esc(detail.itemWeight) + ' kg'}</div></div>
-                        <div class="detail-item"><div class="k">申报价值</div><div class="v">${detail.declaredValue == null ? '—' : money(detail.declaredValue)}</div></div>
-                        <div class="detail-item"><div class="k">运费 / 保价费</div><div class="v">${money(detail.freightAmount)} / ${money(detail.insuredFee)}</div></div>
+                        <div class="detail-item"><div class="k">运输保障</div><div class="v">${detail.insurance ? esc(detail.insurance.productName) + ' · 保额 ¥' + money(detail.insurance.coverageAmount) + ' · ' + (INSURANCE_STATUS[detail.insurance.status] || '—') : '未购买'}</div></div>
+                        <div class="detail-item"><div class="k">运费 / 保障费</div><div class="v">${money(detail.freightAmount)} / ${detail.insurance ? money(detail.insurance.premiumAmount) : '0.00'}</div></div>
                         <div class="detail-item"><div class="k">应付总额</div><div class="v">${money(detail.totalAmount)}</div></div>
                         <div class="detail-item"><div class="k">备注</div><div class="v">${esc(detail.remark || '—')}</div></div>
                     </div>
+                    ${detail.claim ? `
+                    <div class="detail-grid">
+                        <div class="detail-item"><div class="k">理赔单号</div><div class="v mono">${esc(detail.claim.claimNo)}</div></div>
+                        <div class="detail-item"><div class="k">理赔状态</div><div class="v">${esc(CLAIM_STATUS[detail.claim.status] || '—')}</div></div>
+                        <div class="detail-item"><div class="k">核定赔付</div><div class="v">${detail.claim.approvedAmount == null ? '—' : money(detail.claim.approvedAmount)}</div></div>
+                        <div class="detail-item"><div class="k">赔付单号</div><div class="v mono">${esc(detail.claim.payoutNo || '—')}</div></div>
+                    </div>` : ''}
                     <div class="card-head"><h2>轨迹</h2></div>
                     <div class="table-wrap">
                         <table>

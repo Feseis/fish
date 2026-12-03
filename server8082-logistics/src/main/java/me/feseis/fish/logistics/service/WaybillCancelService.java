@@ -13,6 +13,7 @@ import me.feseis.fish.logistics.mapper.EventOutboxMapper;
 import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
 import me.feseis.fish.logistics.mapper.WaybillCancelMapper;
+import me.feseis.fish.logistics.mapper.WaybillInsuranceMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.WaybillReturnMapper;
 import me.feseis.fish.logistics.mapper.model.ApprovalRow;
@@ -66,6 +67,7 @@ public class WaybillCancelService {
 
     private final WaybillMapper waybillMapper;
     private final WaybillCancelMapper waybillCancelMapper;
+    private final WaybillInsuranceMapper waybillInsuranceMapper;
     private final ApprovalMapper approvalMapper;
     private final WaybillReturnMapper waybillReturnMapper;
     private final EventOutboxMapper eventOutboxMapper;
@@ -75,6 +77,7 @@ public class WaybillCancelService {
     private final WaybillStateMachine stateMachine;
     private final StaffGuard staffGuard;
     private final AuthClient authClient;
+    private final ClaimService claimService;
     private final TransactionTemplate transactionTemplate;
 
     public WaybillCancelRespVO cancel(String accountId, String waybillId, WaybillCancelReqVO req) {
@@ -136,6 +139,7 @@ public class WaybillCancelService {
                 locked.getStatus(), CANCEL_EFFECTIVE, now);
         insertApproval(cancelId, req, OP_SYSTEM, null, "系统", now, "支付超时自动取消");
         traceService.write(waybillId, OP_SYSTEM, null, "系统", TRACE_CANCEL, to, null, now);
+        waybillInsuranceMapper.markCancelled(waybillId, now);
         return true;
     }
 
@@ -178,6 +182,7 @@ public class WaybillCancelService {
         if (waybillCancelMapper.markEffective(pending.getWaybillCancelId(), occurredAt) != 1) {
             throw BizException.of(ErrorCode.INTERNAL, "取消生效失败");
         }
+        waybillInsuranceMapper.markCancelled(waybill.getWaybillId(), occurredAt);
         return Optional.of(to);
     }
 
@@ -221,6 +226,7 @@ public class WaybillCancelService {
 
         traceService.write(waybillId, operatorType, operatorId, operatorName,
                 TRACE_CANCEL, to, null, now);
+        waybillInsuranceMapper.markCancelled(waybillId, now);
 
         if (locked.getStatus() == STATUS_PENDING_PICKUP) {
             String eventId = EVENT_TYPE_BIZ_TERMINATED + ":" + BIZ_TYPE_CANCEL + ":" + cancelId + ":" + waybillId;
@@ -261,7 +267,10 @@ public class WaybillCancelService {
                 .orElse(false);
     }
 
-    private static void requireCancellable(WaybillRow waybill) {
+    private void requireCancellable(WaybillRow waybill) {
+        if (claimService.hasBlockingClaim(waybill.getWaybillId())) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "理赔处理中，暂不支持取消");
+        }
         if (Integer.valueOf(1).equals(waybill.getExceptionStatus())) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "异常处理中，暂不支持取消");
         }

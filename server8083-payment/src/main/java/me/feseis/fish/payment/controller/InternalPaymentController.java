@@ -5,8 +5,11 @@ import lombok.RequiredArgsConstructor;
 import me.feseis.fish.payment.api.PaymentApiPaths;
 import me.feseis.fish.payment.api.dto.BizTerminatedReqDTO;
 import me.feseis.fish.payment.api.dto.BizTerminatedRespDTO;
+import me.feseis.fish.payment.api.dto.ClaimPayoutReqDTO;
+import me.feseis.fish.payment.api.dto.ClaimPayoutRespDTO;
 import me.feseis.fish.payment.api.dto.PaymentCreateReqDTO;
 import me.feseis.fish.payment.api.dto.PaymentCreateRespDTO;
+import me.feseis.fish.payment.service.ClaimPayoutService;
 import me.feseis.fish.payment.service.PaymentOutboxDispatchService;
 import me.feseis.fish.payment.service.PaymentService;
 import me.feseis.fish.payment.service.PaymentSettlementService;
@@ -26,6 +29,7 @@ public class InternalPaymentController {
 
     private final PaymentService paymentService;
     private final PaymentSettlementService paymentSettlementService;
+    private final ClaimPayoutService claimPayoutService;
     private final PaymentOutboxDispatchService outboxDispatchService;
 
     @PostMapping(PaymentApiPaths.CREATE_INTERNAL)
@@ -39,6 +43,11 @@ public class InternalPaymentController {
     }
 
     /** 内部接口：手动投递 payment_outbox 到物流，limit 默认 50。 */
+    @PostMapping(PaymentApiPaths.CLAIM_PAYOUT)
+    public ClaimPayoutRespDTO claimPayout(@Valid @RequestBody ClaimPayoutReqDTO req) {
+        return claimPayoutService.payout(req);
+    }
+
     @PostMapping("/payment/internal/outbox/dispatch")
     public void dispatchOutbox() {
         outboxDispatchService.dispatch(50);

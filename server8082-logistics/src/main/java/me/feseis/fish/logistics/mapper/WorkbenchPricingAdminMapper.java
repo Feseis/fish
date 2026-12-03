@@ -3,7 +3,6 @@ package me.feseis.fish.logistics.mapper;
 import java.util.List;
 import java.util.Optional;
 
-import me.feseis.fish.logistics.mapper.model.InsuranceRuleAdminRow;
 import me.feseis.fish.logistics.mapper.model.PriceRuleAdminRow;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Options;
@@ -12,7 +11,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /**
- * 管理端计费规则读写。运费规则按寄收关系只留一条启用，保价规则全局只留一条启用。
+ * 管理端运费规则读写。同一寄收关系只留一条启用。
  */
 public interface WorkbenchPricingAdminMapper {
 
@@ -46,26 +45,4 @@ public interface WorkbenchPricingAdminMapper {
 
     @Update("UPDATE price_rule SET enabled = 0 WHERE price_rule_id = #{priceRuleId}")
     int disablePriceRule(@Param("priceRuleId") long priceRuleId);
-
-    @Select("SELECT insurance_rule_id, rate, min_fee, max_declared_value, enabled, created_at "
-            + "FROM insurance_rule ORDER BY insurance_rule_id DESC")
-    List<InsuranceRuleAdminRow> listInsuranceRules();
-
-    @Select("SELECT insurance_rule_id, rate, min_fee, max_declared_value, enabled, created_at "
-            + "FROM insurance_rule WHERE insurance_rule_id = #{insuranceRuleId}")
-    Optional<InsuranceRuleAdminRow> findInsuranceRule(@Param("insuranceRuleId") long insuranceRuleId);
-
-    @Update("UPDATE insurance_rule SET enabled = 0 WHERE enabled = 1")
-    int disableAllInsuranceRules();
-
-    @Insert("INSERT INTO insurance_rule (rate, min_fee, max_declared_value, enabled) "
-            + "VALUES (#{rate}, #{minFee}, #{maxDeclaredValue}, 1)")
-    @Options(useGeneratedKeys = true, keyProperty = "insuranceRuleId", keyColumn = "insurance_rule_id")
-    void insertInsuranceRule(InsuranceRuleAdminRow row);
-
-    @Update("UPDATE insurance_rule SET enabled = 1 WHERE insurance_rule_id = #{insuranceRuleId}")
-    int enableInsuranceRule(@Param("insuranceRuleId") long insuranceRuleId);
-
-    @Update("UPDATE insurance_rule SET enabled = 0 WHERE insurance_rule_id = #{insuranceRuleId}")
-    int disableInsuranceRule(@Param("insuranceRuleId") long insuranceRuleId);
 }

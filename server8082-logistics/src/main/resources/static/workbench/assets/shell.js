@@ -14,6 +14,7 @@
             label: '运营监管',
             items: [
                 { id: 'waybills', label: '运单监管', href: '/workbench/waybills' },
+                { id: 'claims', label: '理赔管理', href: '/workbench/claims' },
                 { id: 'handovers', label: '交接单', href: '/workbench/handovers' },
                 { id: 'operation', label: '网点作业', href: '/workbench/operation' }
             ]
@@ -29,7 +30,8 @@
         {
             label: '规则配置',
             items: [
-                { id: 'pricing', label: '运费与保价', href: '/workbench/pricing' },
+                { id: 'pricing', label: '运费规则', href: '/workbench/pricing' },
+                { id: 'insurance', label: '运输保障', href: '/workbench/insurance' },
                 { id: 'dicts', label: '字典维护', href: '/workbench/dicts' }
             ]
         },

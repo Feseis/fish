@@ -1,5 +1,6 @@
 package me.feseis.fish.logistics.mapper;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -41,6 +42,18 @@ public interface WorkbenchQueryMapper {
 
     @Select("SELECT COUNT(*) FROM waybill WHERE exception_status = 1")
     long countException();
+
+    @Select("SELECT COUNT(*) FROM claim WHERE status = 0")
+    long countClaimPending();
+
+    @Select("SELECT COUNT(*) FROM claim WHERE status = 1")
+    long countClaimWaitPayout();
+
+    @Select("SELECT COALESCE(SUM(approved_amount), 0) FROM claim WHERE status = 2")
+    BigDecimal sumClaimPaid();
+
+    @Select("SELECT COUNT(*) FROM waybill_insurance WHERE status = 1")
+    long countActiveInsurance();
 
     @Select("SELECT s.logistics_site_id AS siteId, s.site_code AS siteCode, s.site_name AS siteName, "
             + "(SELECT COUNT(*) FROM waybill w WHERE w.status = 10 "

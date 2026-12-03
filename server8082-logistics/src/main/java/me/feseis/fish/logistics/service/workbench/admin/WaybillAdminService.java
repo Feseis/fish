@@ -17,6 +17,8 @@ import me.feseis.fish.logistics.mapper.model.WaybillExceptionRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import me.feseis.fish.logistics.mapper.model.WaybillTraceRow;
 import me.feseis.fish.logistics.mapper.model.WorkbenchWaybillRow;
+import me.feseis.fish.logistics.service.ClaimService;
+import me.feseis.fish.logistics.service.InsuranceService;
 import me.feseis.fish.logistics.service.WaybillTraceService;
 import me.feseis.fish.logistics.state.WaybillEvent;
 import me.feseis.fish.logistics.state.WaybillState;
@@ -46,6 +48,8 @@ public class WaybillAdminService {
     private final WaybillTraceMapper traceMapper;
     private final SiteMapper siteMapper;
     private final WaybillTraceService traceService;
+    private final InsuranceService insuranceService;
+    private final ClaimService claimService;
     private final WaybillStateMachine stateMachine;
     private final TransactionTemplate transactionTemplate;
 
@@ -88,8 +92,10 @@ public class WaybillAdminService {
                 row.getReceiverName(), row.getReceiverPhone(),
                 row.getReceiverProvince(), row.getReceiverCity(), row.getReceiverDistrict(),
                 row.getReceiverDetailAddr(), row.getReceiverPoiName(),
-                row.getItemName(), row.getItemCategoryId(), row.getItemWeight(), row.getDeclaredValue(),
-                row.getFreightAmount(), row.getInsuredFee(), row.getTotalAmount(),
+                row.getItemName(), row.getItemCategoryId(), row.getItemWeight(),
+                insuranceService.findByWaybillId(waybillId).orElse(null),
+                claimService.latestByWaybillId(waybillId),
+                row.getFreightAmount(), row.getTotalAmount(),
                 row.getPayMethod(), row.getRemark(),
                 site == null ? null : site.getSiteCode(), site == null ? null : site.getSiteName(),
                 row.getPickedAt(), row.getDeliveredAt(),

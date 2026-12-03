@@ -13,7 +13,9 @@ import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.AddressDraft;
 import com.feseis.fish.logistics.model.CancelReason;
+import com.feseis.fish.logistics.model.Claim;
 import com.feseis.fish.logistics.model.HandoverItem;
+import com.feseis.fish.logistics.model.InsuranceProduct;
 import com.feseis.fish.logistics.model.ItemCategory;
 import com.feseis.fish.logistics.model.Poi;
 import com.feseis.fish.logistics.model.PriceQuote;
@@ -151,13 +153,12 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
     @Override
     public void quote(String senderAdcode, String receiverAdcode, double itemWeight,
-                      double declaredValue, ApiCallback<PriceQuote> callback) {
+                      ApiCallback<PriceQuote> callback) {
         JSONObject body = new JSONObject();
         put(body, "senderAdcode", senderAdcode);
         put(body, "receiverAdcode", receiverAdcode);
         try {
             body.put("itemWeight", itemWeight);
-            body.put("declaredValue", declaredValue);
         } catch (JSONException ignored) {
             // 常量键，不会触发
         }
@@ -165,8 +166,24 @@ public final class HttpLogisticsApi implements LogisticsApi {
             JSONObject json = new JSONObject(text);
             return new PriceQuote(
                     json.optDouble("freightAmount", 0),
-                    json.optDouble("insuredFee", 0),
                     json.optDouble("totalAmount", 0));
+        }, callback);
+    }
+
+    @Override
+    public void listInsuranceProducts(ApiCallback<List<InsuranceProduct>> callback) {
+        send("GET", "/logistics/insurance/products", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<InsuranceProduct> products = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject json = array.getJSONObject(i);
+                products.add(new InsuranceProduct(
+                        json.optLong("insuranceProductId", 0),
+                        json.optString("productName", ""),
+                        json.optDouble("coverageAmount", 0),
+                        json.optDouble("premiumAmount", 0)));
+            }
+            return products;
         }, callback);
     }
 
@@ -177,7 +194,9 @@ public final class HttpLogisticsApi implements LogisticsApi {
             body.put("sender", toSnapshot(draft.getSender()));
             body.put("receiver", toSnapshot(draft.getReceiver()));
             body.put("itemWeight", draft.getItemWeight());
-            body.put("declaredValue", draft.getDeclaredValue());
+            if (draft.getInsuranceProductId() != null) {
+                body.put("insuranceProductId", draft.getInsuranceProductId());
+            }
             body.put("payMethod", draft.getPayMethod());
             body.put("payChannel", draft.getPayChannel());
         } catch (JSONException ignored) {
@@ -483,7 +502,63 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 items);
     }
 
+    @Override
+    public void createClaim(String waybillId, int claimType, double lossAmount, String reason,
+                            List<String> evidencePhotos, ApiCallback<Claim> callback) {
+        JSONObject body = new JSONObject();
+        put(body, "waybillId", waybillId);
+        put(body, "claimReason", reason);
+        try {
+            body.put("claimType", claimType);
+            body.put("lossAmount", lossAmount);
+            if (evidencePhotos != null && !evidencePhotos.isEmpty()) {
+                JSONArray photos = new JSONArray();
+                for (String photo : evidencePhotos) {
+                    photos.put(photo);
+                }
+                body.put("evidencePhotos", photos);
+            }
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        send("POST", "/logistics/claims", body,
+                text -> toClaim(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void listClaims(int page, int size, ApiCallback<List<Claim>> callback) {
+        send("GET", "/logistics/claims?page=" + page + "&size=" + size, null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<Claim> claims = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                claims.add(toClaim(array.getJSONObject(i)));
+            }
+            return claims;
+        }, callback);
+    }
+
+    @Override
+    public void cancelClaim(String claimId, ApiCallback<Claim> callback) {
+        send("POST", "/logistics/claims/" + claimId + "/cancel", null,
+                text -> toClaim(new JSONObject(text)), callback);
+    }
+
+    private static Claim toClaim(JSONObject json) {
+        return new Claim(
+                json.optString("claimId", ""),
+                json.optString("claimNo", ""),
+                json.optString("waybillId", ""),
+                json.optString("waybillNo", ""),
+                json.optInt("claimType", 0),
+                json.optDouble("lossAmount", 0),
+                json.optDouble("approvedAmount", 0),
+                json.optInt("status", 0),
+                json.optString("auditRemark", ""),
+                json.optString("createdAt", ""));
+    }
+
     private static Waybill toWaybill(JSONObject json) {
+        JSONObject insurance = json.optJSONObject("insurance");
         return new Waybill(
                 json.optString("waybillId", ""),
                 json.optString("waybillNo", ""),
@@ -498,9 +573,10 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 toWaybillAddress(json.optJSONObject("receiver")),
                 json.optString("itemName", ""),
                 json.optDouble("itemWeight", 0),
-                json.optDouble("declaredValue", 0),
+                insurance == null ? "" : insurance.optString("productName", ""),
+                insurance == null ? 0 : insurance.optDouble("coverageAmount", 0),
+                insurance == null ? 0 : insurance.optDouble("premiumAmount", 0),
                 json.optDouble("freightAmount", 0),
-                json.optDouble("insuredFee", 0),
                 json.optDouble("totalAmount", 0),
                 json.optString("remark", ""),
                 json.optString("createdAt", ""),

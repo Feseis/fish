@@ -18,9 +18,10 @@ public final class Waybill {
     private final WaybillAddress receiver;
     private final String itemName;
     private final double itemWeight;
-    private final double declaredValue;
+    private final String insuranceProductName;
+    private final double insuranceCoverageAmount;
+    private final double insurancePremiumAmount;
     private final double freightAmount;
-    private final double insuredFee;
     private final double totalAmount;
     private final String remark;
     private final String createdAt;
@@ -32,8 +33,10 @@ public final class Waybill {
     public Waybill(String waybillId, String waybillNo, int status, String statusName,
                    int bizStatus, int exceptionStatus, int routeDirection,
                    int payMethod, int payStatus, WaybillAddress sender, WaybillAddress receiver,
-                   String itemName, double itemWeight, double declaredValue,
-                   double freightAmount, double insuredFee, double totalAmount,
+                   String itemName, double itemWeight,
+                   String insuranceProductName, double insuranceCoverageAmount,
+                   double insurancePremiumAmount,
+                   double freightAmount, double totalAmount,
                    String remark, String createdAt, String pickupCode,
                    boolean cancelPending, boolean owner, boolean payable) {
         this.waybillId = waybillId;
@@ -49,9 +52,10 @@ public final class Waybill {
         this.receiver = receiver;
         this.itemName = itemName;
         this.itemWeight = itemWeight;
-        this.declaredValue = declaredValue;
+        this.insuranceProductName = insuranceProductName;
+        this.insuranceCoverageAmount = insuranceCoverageAmount;
+        this.insurancePremiumAmount = insurancePremiumAmount;
         this.freightAmount = freightAmount;
-        this.insuredFee = insuredFee;
         this.totalAmount = totalAmount;
         this.remark = remark;
         this.createdAt = createdAt;
@@ -117,16 +121,21 @@ public final class Waybill {
         return this.itemWeight;
     }
 
-    public double getDeclaredValue() {
-        return this.declaredValue;
+    /** 未购买保障时为空串。 */
+    public String getInsuranceProductName() {
+        return this.insuranceProductName;
+    }
+
+    public double getInsuranceCoverageAmount() {
+        return this.insuranceCoverageAmount;
+    }
+
+    public double getInsurancePremiumAmount() {
+        return this.insurancePremiumAmount;
     }
 
     public double getFreightAmount() {
         return this.freightAmount;
-    }
-
-    public double getInsuredFee() {
-        return this.insuredFee;
     }
 
     public double getTotalAmount() {

@@ -23,6 +23,7 @@ import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.model.InsuranceProduct;
 import com.feseis.fish.logistics.model.ItemCategory;
 import com.feseis.fish.logistics.model.PriceQuote;
 import com.feseis.fish.logistics.model.UserAddress;
@@ -37,6 +38,7 @@ import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -48,7 +50,6 @@ public class OrderCreateActivity extends AppCompatActivity {
 
     private static final Pattern ADCODE_PATTERN = Pattern.compile("^\\d{6}$");
     private static final Pattern WEIGHT_PATTERN = Pattern.compile("^\\d{1,7}(\\.\\d{1,3})?$");
-    private static final Pattern VALUE_PATTERN = Pattern.compile("^\\d{1,8}(\\.\\d{1,2})?$");
 
     private static final int PAY_METHOD_PREPAID = 1;
     private static final int PAY_CHANNEL_MOCK = 1;
@@ -63,8 +64,8 @@ public class OrderCreateActivity extends AppCompatActivity {
     private ChipGroup categoryGroup;
     private TextInputEditText weightInput;
     private TextInputLayout weightLayout;
-    private TextInputEditText declaredInput;
-    private TextInputLayout declaredLayout;
+    private ChipGroup insuranceGroup;
+    private TextView insuranceHint;
     private TextInputEditText remarkInput;
     private View quoteCard;
     private TextView freightView;
@@ -75,8 +76,9 @@ public class OrderCreateActivity extends AppCompatActivity {
 
     private PriceQuote lastQuote;
     private BigDecimal lastWeight;
-    private BigDecimal lastDeclared;
     private Integer selectedCategoryId;
+    private InsuranceProduct selectedInsurance;
+    private final List<InsuranceProduct> insuranceProducts = new ArrayList<>();
     private boolean busy;
 
     @Override
@@ -111,6 +113,7 @@ public class OrderCreateActivity extends AppCompatActivity {
         this.renderSummary();
         this.loadBoundIdentity();
         this.loadCategories();
+        this.loadInsuranceProducts();
     }
 
     private void bindViews() {
@@ -131,8 +134,19 @@ public class OrderCreateActivity extends AppCompatActivity {
         });
         this.weightInput = this.findViewById(R.id.et_order_weight);
         this.weightLayout = this.findViewById(R.id.til_order_weight);
-        this.declaredInput = this.findViewById(R.id.et_order_declared);
-        this.declaredLayout = this.findViewById(R.id.til_order_declared);
+        this.insuranceGroup = this.findViewById(R.id.cg_order_insurance);
+        this.insuranceHint = this.findViewById(R.id.tv_order_insurance_hint);
+        this.insuranceGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            this.selectedInsurance = null;
+            if (!checkedIds.isEmpty()) {
+                View chip = group.findViewById(checkedIds.get(0));
+                if (chip != null && chip.getTag() instanceof InsuranceProduct) {
+                    this.selectedInsurance = (InsuranceProduct) chip.getTag();
+                }
+            }
+            this.renderInsuranceHint();
+            this.invalidateQuote();
+        });
         this.remarkInput = this.findViewById(R.id.et_order_remark);
         this.quoteCard = this.findViewById(R.id.card_order_quote);
         this.freightView = this.findViewById(R.id.tv_order_freight);
@@ -152,7 +166,6 @@ public class OrderCreateActivity extends AppCompatActivity {
                 Toast.makeText(this, R.string.order_create_pay_collect_unavailable,
                         Toast.LENGTH_SHORT).show());
         this.resetQuoteOnEdit(this.weightInput);
-        this.resetQuoteOnEdit(this.declaredInput);
     }
 
     private void renderSummary() {
@@ -227,27 +240,65 @@ public class OrderCreateActivity extends AppCompatActivity {
         }
     }
 
+    private void loadInsuranceProducts() {
+        this.api.listInsuranceProducts(result -> {
+            if (this.isFinishing() || !result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            this.insuranceProducts.clear();
+            this.insuranceProducts.addAll(result.getData());
+            this.renderInsuranceProducts();
+        });
+    }
+
+    private void renderInsuranceProducts() {
+        this.insuranceGroup.removeAllViews();
+        Chip none = new Chip(this);
+        none.setId(View.generateViewId());
+        none.setText(R.string.order_create_insurance_none);
+        none.setCheckable(true);
+        none.setTag(null);
+        this.insuranceGroup.addView(none);
+        none.setChecked(true);
+        for (InsuranceProduct product : this.insuranceProducts) {
+            Chip chip = new Chip(this);
+            chip.setId(View.generateViewId());
+            chip.setText(this.getString(R.string.order_create_insurance_option,
+                    product.getProductName(), money(product.getCoverageAmount()),
+                    money(product.getPremiumAmount())));
+            chip.setCheckable(true);
+            chip.setTag(product);
+            this.insuranceGroup.addView(chip);
+        }
+        this.selectedInsurance = null;
+        this.renderInsuranceHint();
+    }
+
+    private void renderInsuranceHint() {
+        if (this.selectedInsurance == null) {
+            this.insuranceHint.setText(R.string.order_create_insurance_hint_none);
+            return;
+        }
+        this.insuranceHint.setText(this.getString(R.string.order_create_insurance_hint,
+                money(this.selectedInsurance.getCoverageAmount()),
+                money(this.selectedInsurance.getPremiumAmount())));
+    }
+
     private void quote() {
         this.weightLayout.setError(null);
-        this.declaredLayout.setError(null);
 
         BigDecimal weight = this.readWeight();
         if (weight == null) {
             return;
         }
-        BigDecimal declaredValue = this.readDeclaredValue();
-        if (declaredValue == null) {
-            return;
-        }
 
         this.setBusyWithText(R.string.order_create_quoting);
         this.api.quote(this.sender.getAdcode(), this.receiver.getAdcode(),
-                weight.doubleValue(), declaredValue.doubleValue(), result -> {
+                weight.doubleValue(), result -> {
                     this.setBusy(false);
                     if (result.isSuccess()) {
                         this.lastQuote = result.getData();
                         this.lastWeight = weight;
-                        this.lastDeclared = declaredValue;
                         this.renderQuote(result.getData());
                         return;
                     }
@@ -264,9 +315,11 @@ public class OrderCreateActivity extends AppCompatActivity {
         }
         this.itemNameLayout.setError(null);
 
+        Long insuranceProductId = this.selectedInsurance == null
+                ? null : this.selectedInsurance.getInsuranceProductId();
         WaybillDraft draft = new WaybillDraft(this.sender, this.receiver, itemName,
                 this.selectedCategoryId, this.lastWeight.doubleValue(),
-                this.lastDeclared.doubleValue(), PAY_METHOD_PREPAID, PAY_CHANNEL_MOCK,
+                insuranceProductId, PAY_METHOD_PREPAID, PAY_CHANNEL_MOCK,
                 text(this.remarkInput));
 
         this.setBusyWithText(R.string.order_create_submitting);
@@ -296,24 +349,22 @@ public class OrderCreateActivity extends AppCompatActivity {
         return new BigDecimal(raw);
     }
 
-    private BigDecimal readDeclaredValue() {
-        String raw = text(this.declaredInput);
-        if (raw.isEmpty()) {
-            return BigDecimal.ZERO;
-        }
-        if (!VALUE_PATTERN.matcher(raw).matches()) {
-            this.declaredLayout.setError(this.getString(R.string.order_create_error_declared));
-            return null;
-        }
-        return new BigDecimal(raw);
-    }
-
     private void renderQuote(PriceQuote quote) {
+        double premium = this.selectedInsurance == null
+                ? 0 : this.selectedInsurance.getPremiumAmount();
         this.freightView.setText(money(quote.getFreightAmount()));
-        this.insuredFeeView.setText(money(quote.getInsuredFee()));
-        this.totalView.setText(money(quote.getTotalAmount()));
+        this.insuredFeeView.setText(money(premium));
+        this.totalView.setText(money(quote.getTotalAmount() + premium));
         this.quoteCard.setVisibility(View.VISIBLE);
         this.quoteButton.setText(R.string.order_create_submit);
+    }
+
+    private void invalidateQuote() {
+        this.lastQuote = null;
+        this.quoteCard.setVisibility(View.GONE);
+        if (!this.busy) {
+            this.quoteButton.setText(R.string.order_create_quote);
+        }
     }
 
     private void setBusy(boolean busy) {
@@ -338,10 +389,8 @@ public class OrderCreateActivity extends AppCompatActivity {
         switch (error.getCode()) {
             case "PRICE_RULE_MISSING":
                 return this.getString(R.string.order_create_error_price_rule);
-            case "INSURANCE_RULE_MISSING":
-                return this.getString(R.string.order_create_error_insurance_rule);
-            case "INSURANCE_LIMIT_EXCEEDED":
-                return this.getString(R.string.order_create_error_insurance_limit);
+            case "INSURANCE_PRODUCT_MISSING":
+                return this.getString(R.string.order_create_error_insurance);
             case AuthError.UNAUTHORIZED:
             case AuthError.TOKEN_EXPIRED:
                 return this.getString(R.string.order_create_error_unauthorized);
@@ -362,8 +411,8 @@ public class OrderCreateActivity extends AppCompatActivity {
                 return this.getString(R.string.order_create_error_payment_unavailable);
             case "PRICE_RULE_MISSING":
                 return this.getString(R.string.order_create_error_price_rule);
-            case "INSURANCE_LIMIT_EXCEEDED":
-                return this.getString(R.string.order_create_error_insurance_limit);
+            case "INSURANCE_PRODUCT_MISSING":
+                return this.getString(R.string.order_create_error_insurance);
             case AuthError.UNAUTHORIZED:
             case AuthError.TOKEN_EXPIRED:
                 return this.getString(R.string.order_create_error_unauthorized);
@@ -394,11 +443,7 @@ public class OrderCreateActivity extends AppCompatActivity {
 
             @Override
             public void afterTextChanged(Editable s) {
-                OrderCreateActivity.this.lastQuote = null;
-                OrderCreateActivity.this.quoteCard.setVisibility(View.GONE);
-                if (!OrderCreateActivity.this.busy) {
-                    OrderCreateActivity.this.quoteButton.setText(R.string.order_create_quote);
-                }
+                OrderCreateActivity.this.invalidateQuote();
             }
         });
     }

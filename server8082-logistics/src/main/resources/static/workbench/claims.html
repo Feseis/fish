@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 理赔管理</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
+</head>
+<body data-page="claims" data-title="理赔管理">
+
+<main>
+    <div class="page-head">
+        <h1>理赔管理</h1>
+        <span class="muted">丢失/破损登记后，用户或管理端发起理赔</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+        <button id="btnProxy" class="primary">代录理赔</button>
+    </div>
+
+    <section class="card">
+        <form id="filterForm" class="filters">
+            <div class="field">
+                <label for="status">状态</label>
+                <select id="status">
+                    <option value="">全部</option>
+                    <option value="0">待审核</option>
+                    <option value="1">待赔付</option>
+                    <option value="2">已赔付</option>
+                    <option value="3">已驳回</option>
+                    <option value="4">已撤销</option>
+                </select>
+            </div>
+            <div class="field">
+                <label for="keyword">关键字</label>
+                <input id="keyword" type="text" placeholder="理赔单号 / 运单号 / 申请人">
+            </div>
+            <button class="primary" type="submit">查询</button>
+            <button id="btnReset" type="button">重置</button>
+        </form>
+    </section>
+
+    <section class="card">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>理赔单号</th>
+                    <th>运单号</th>
+                    <th>申请人</th>
+                    <th>类型</th>
+                    <th>损失金额</th>
+                    <th>核定赔付</th>
+                    <th>状态</th>
+                    <th>创建</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button id="btnPrev">上一页</button>
+            <span id="pageInfo"></span>
+            <button id="btnNext">下一页</button>
+        </div>
+    </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<script src="/workbench/assets/common.js?v=20261203d"></script>
+<script src="/workbench/assets/shell.js?v=20261203d"></script>
+<script src="/workbench/assets/crud.js?v=20261203d"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const time = WB.formatTime;
+    const state = { page: 1, size: 20, total: 0, items: [] };
+    const STATUS = { 0: '待审核', 1: '待赔付', 2: '已赔付', 3: '已驳回', 4: '已撤销' };
+    const TYPE = { 1: '丢失', 2: '破损', 3: '短少' };
+    const SOURCE = { 1: 'App 申请', 2: '管理端代录' };
+
+    function toast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(el._timer);
+        el._timer = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function money(value) {
+        const n = Number(value);
+        return isNaN(n) ? '—' : '¥ ' + n.toFixed(2);
+    }
+
+    function statusBadge(status) {
+        const cls = status === 0 ? 'warn' : (status === 1 ? '' : (status === 2 ? 'ok' : 'danger'));
+        return `<span class="badge ${cls}">${STATUS[status] || '—'}</span>`;
+    }
+
+    function query() {
+        const params = new URLSearchParams();
+        const status = document.getElementById('status').value;
+        const keyword = document.getElementById('keyword').value.trim();
+        if (status) params.set('status', status);
+        if (keyword) params.set('keyword', keyword);
+        params.set('page', state.page);
+        params.set('size', state.size);
+        return params.toString();
+    }
+
+    async function load() {
+        try {
+            const data = await WB.api('/logistics/workbench/claims?' + query());
+            state.total = data.total || 0;
+            state.items = data.items || [];
+            render(state.items);
+            renderPager();
+        } catch (e) {
+            document.getElementById('rows').innerHTML =
+                `<tr><td colspan="9" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+        }
+    }
+
+    function render(items) {
+        const body = document.getElementById('rows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="9" class="empty">暂无理赔单</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td class="mono">${esc(item.claimNo)}</td>
+                <td class="mono">${esc(item.waybillNo || '—')}</td>
+                <td>${esc(item.applicantName || '—')}<div class="muted">${esc(SOURCE[item.source] || '')}</div></td>
+                <td>${TYPE[item.claimType] || '—'}</td>
+                <td>${money(item.lossAmount)}</td>
+                <td>${item.approvedAmount == null ? '—' : money(item.approvedAmount)}</td>
+                <td>${statusBadge(item.status)}</td>
+                <td>${time(item.createdAt)}</td>
+                <td><button class="link-btn btn-detail" data-id="${esc(item.claimId)}">详情</button></td>
+            </tr>`).join('');
+        body.querySelectorAll('.btn-detail').forEach(button => {
+            button.addEventListener('click', () => {
+                const item = state.items.find(row => row.claimId === button.dataset.id);
+                if (item) openDetail(item);
+            });
+        });
+    }
+
+    function renderPager() {
+        const pages = Math.max(1, Math.ceil(state.total / state.size));
+        document.getElementById('pageInfo').textContent =
+            `第 ${state.page} / ${pages} 页 · 共 ${state.total} 条`;
+        document.getElementById('btnPrev').disabled = state.page <= 1;
+        document.getElementById('btnNext').disabled = state.page >= pages;
+    }
+
+    function openDetail(item) {
+        const max = Math.min(Number(item.lossAmount), Number(item.coverageAmount)).toFixed(2);
+        const actionHtml = item.status === 0 ? `
+            <div class="crud-field"><label for="crud-approvedAmount">核定赔付（元，上限 ${max}）</label>
+                <input id="crud-approvedAmount" type="number" step="0.01" min="0.01" max="${max}" value="${max}"></div>
+            <div class="crud-field"><label for="crud-auditRemark">审核意见</label>
+                <input id="crud-auditRemark" maxlength="255"></div>
+            <div class="crud-field"><label for="crud-rejectReason">驳回原因（驳回时必填）</label>
+                <input id="crud-rejectReason" maxlength="255"></div>` : '';
+        const payoutHtml = item.status === 1 ? `
+            <div class="table-actions" style="margin-top:12px;">
+                <button type="button" id="btnPayout" class="primary">确认赔付 ¥${Number(item.approvedAmount).toFixed(2)}</button>
+            </div>` : '';
+        const evidence = (item.evidencePaths || '').split(',').filter(Boolean);
+        const evidenceHtml = evidence.length ? `
+            <div class="crud-field"><label>凭证图片</label>
+                <div class="table-actions">
+                    ${evidence.map((_, index) => `<button type="button" class="link-btn" data-evidence="${index}">查看凭证 ${index + 1}</button>`).join('')}
+                </div>
+            </div>` : '';
+        const drawer = WBCrud.openDrawer({
+            title: '理赔详情 · ' + item.claimNo,
+            submitText: '关闭',
+            body: `
+                <div class="detail-grid">
+                    <div class="detail-item"><div class="k">理赔单号</div><div class="v mono">${esc(item.claimNo)}</div></div>
+                    <div class="detail-item"><div class="k">运单号</div><div class="v mono">${esc(item.waybillNo || '—')}</div></div>
+                    <div class="detail-item"><div class="k">申请人</div><div class="v">${esc(item.applicantName || '—')}</div></div>
+                    <div class="detail-item"><div class="k">来源</div><div class="v">${esc(SOURCE[item.source] || '—')}</div></div>
+                    <div class="detail-item"><div class="k">类型</div><div class="v">${TYPE[item.claimType] || '—'}</div></div>
+                    <div class="detail-item"><div class="k">状态</div><div class="v">${statusBadge(item.status)}</div></div>
+                    <div class="detail-item"><div class="k">损失金额</div><div class="v">${money(item.lossAmount)}</div></div>
+                    <div class="detail-item"><div class="k">保额快照</div><div class="v">${money(item.coverageAmount)}</div></div>
+                    <div class="detail-item"><div class="k">核定赔付</div><div class="v">${item.approvedAmount == null ? '—' : money(item.approvedAmount)}</div></div>
+                    <div class="detail-item"><div class="k">赔付单号</div><div class="v mono">${esc(item.payoutNo || '—')}</div></div>
+                    <div class="detail-item"><div class="k">赔付时间</div><div class="v">${time(item.paidAt)}</div></div>
+                    <div class="detail-item"><div class="k">创建时间</div><div class="v">${time(item.createdAt)}</div></div>
+                </div>
+                <div class="crud-field"><label>理赔说明</label><div>${esc(item.claimReason || '—')}</div></div>
+                ${item.auditRemark ? `<div class="crud-field"><label>审核意见</label><div>${esc(item.auditRemark)}</div></div>` : ''}
+                ${evidenceHtml}
+                ${actionHtml}
+                ${item.status === 0 ? `<div class="table-actions" style="margin-top:12px;">
+                    <button type="button" id="btnApprove" class="primary">通过</button>
+                    <button type="button" id="btnReject" class="link-btn danger">驳回</button>
+                </div>` : ''}
+                ${payoutHtml}`,
+            onSubmit: async () => WBCrud.closeDrawer()
+        });
+        if (item.status === 0) {
+            drawer.form.querySelector('#btnApprove').addEventListener('click', () => audit(item, 'approve'));
+            drawer.form.querySelector('#btnReject').addEventListener('click', () => audit(item, 'reject'));
+        } else if (item.status === 1) {
+            drawer.form.querySelector('#btnPayout').addEventListener('click', () => payout(item));
+        }
+        drawer.form.querySelectorAll('button[data-evidence]').forEach(button => {
+            button.addEventListener('click', () => openEvidence(item.claimId, Number(button.dataset.evidence)));
+        });
+    }
+
+    async function openEvidence(claimId, index) {
+        try {
+            const response = await fetch(`/logistics/workbench/claims/${claimId}/evidence/${index}`, {
+                headers: { Authorization: 'Bearer ' + WB.token() },
+                credentials: 'same-origin'
+            });
+            if (!response.ok) {
+                toast('凭证图片不存在');
+                return;
+            }
+            const blob = await response.blob();
+            window.open(URL.createObjectURL(blob), '_blank');
+        } catch (e) {
+            toast('凭证图片打开失败');
+        }
+    }
+
+    async function payout(item) {
+        if (!await WBCrud.confirm(`确认向该理赔单赔付 ¥${Number(item.approvedAmount).toFixed(2)}？`)) {
+            return;
+        }
+        try {
+            await WB.api(`/logistics/workbench/claims/${item.claimId}/payout`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{}'
+            });
+            toast('赔付完成');
+            WBCrud.closeDrawer();
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    async function audit(item, action) {
+        try {
+            if (action === 'approve') {
+                const amount = Number(document.getElementById('crud-approvedAmount').value);
+                const remark = document.getElementById('crud-auditRemark').value.trim();
+                if (!await WBCrud.confirm(`通过理赔 ${item.claimNo}，核定赔付 ¥${amount.toFixed(2)}？`)) return;
+                await WB.api(`/logistics/workbench/claims/${item.claimId}/approve`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ approvedAmount: amount, remark })
+                });
+                toast('理赔已通过');
+            } else {
+                const reason = document.getElementById('crud-rejectReason').value.trim();
+                if (!reason) {
+                    toast('请填写驳回原因');
+                    return;
+                }
+                if (!await WBCrud.confirm(`驳回理赔 ${item.claimNo}？`)) return;
+                await WB.api(`/logistics/workbench/claims/${item.claimId}/reject`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ reason })
+                });
+                toast('理赔已驳回');
+            }
+            WBCrud.closeDrawer();
+            await load();
+        } catch (e) {
+            toast(e.message);
+        }
+    }
+
+    function openProxy() {
+        const typeOptions = Object.entries(TYPE)
+            .map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+        WBCrud.openDrawer({
+            title: '代录理赔',
+            submitText: '提交',
+            body: [
+                WBCrud.field('waybillId', '运单 ID',
+                    '<input id="crud-waybillId" name="waybillId" required>'),
+                WBCrud.field('applicantName', '申请人姓名（选填）',
+                    '<input id="crud-applicantName" name="applicantName" maxlength="32">'),
+                WBCrud.field('claimType', '理赔类型',
+                    `<select id="crud-claimType" name="claimType">${typeOptions}</select>`),
+                WBCrud.field('lossAmount', '损失金额（元）',
+                    '<input id="crud-lossAmount" name="lossAmount" type="number" step="0.01" min="0.01" required>'),
+                WBCrud.field('claimReason', '理赔说明',
+                    '<textarea id="crud-claimReason" name="claimReason" maxlength="255" rows="3" required></textarea>')
+            ].join(''),
+            onSubmit: async data => {
+                const payload = {
+                    waybillId: String(data.get('waybillId') || '').trim(),
+                    applicantName: String(data.get('applicantName') || '').trim(),
+                    claimType: Number(data.get('claimType')),
+                    lossAmount: Number(data.get('lossAmount')),
+                    claimReason: String(data.get('claimReason') || '').trim()
+                };
+                try {
+                    await WB.api('/logistics/workbench/claims', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    WBCrud.closeDrawer();
+                    toast('理赔单已创建');
+                    await load();
+                } catch (e) {
+                    toast(e.message);
+                }
+            }
+        });
+    }
+
+    document.getElementById('filterForm').addEventListener('submit', event => {
+        event.preventDefault();
+        state.page = 1;
+        load();
+    });
+    document.getElementById('btnReset').addEventListener('click', () => {
+        document.getElementById('filterForm').reset();
+        state.page = 1;
+        load();
+    });
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnProxy').addEventListener('click', openProxy);
+    document.getElementById('btnPrev').addEventListener('click', () => {
+        if (state.page > 1) { state.page--; load(); }
+    });
+    document.getElementById('btnNext').addEventListener('click', () => {
+        const pages = Math.max(1, Math.ceil(state.total / state.size));
+        if (state.page < pages) { state.page++; load(); }
+    });
+
+    WB.boot().then(ok => {
+        if (ok) {
+            load();
+        }
+    });
+</script>
+</body>
+</html>

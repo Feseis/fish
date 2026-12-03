@@ -20,6 +20,7 @@
 | --- | --- | --- | --- |
 | `/payment/internal/orders` | POST | 已实现 | 内部接口：建支付单，按 `biz_type + biz_id` 幂等；仅物流调用 |
 | `/payment/internal/biz-terminated` | POST | 已实现 | 内部接口：业务终止（取消/退回），关待支付单、已支付单建全额退款 |
+| `/payment/internal/claim-payout` | POST | 已实现 | 内部接口：理赔赔付单，按理赔单号幂等；模拟渠道即时打款 |
 | `/payment/orders/{id}` | GET | 已实现 | 支付单详情 |
 | `/payment/orders?bizType=&bizId=` | GET | 已实现 | 按业务查未终结支付单 |
 | `/payment/orders/{id}/mock-pay` | POST | 已实现 | 模拟支付成功，仅 `pay_channel=1` |
@@ -183,6 +184,21 @@
 ```
 
 支付宝渠道调 `alipay.trade.refund`，成功后写 `channel_refund_no=ALIPAY-R-{refundNo}` 并写 `payment_outbox(event_type=2)`；失败保持 `status=1`，由 `RefundRetryJob` 每 5 分钟重试（渠道按 `out_request_no` 幂等）。模拟渠道写 `channel_refund_no=MOCK-R-{refundNo}`。
+
+## 8.1 理赔赔付
+
+`POST /payment/internal/claim-payout`
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `claimId` | String | 是 | 理赔单 ID，幂等键 |
+| `claimNo` | String | 否 | 理赔单号快照 |
+| `waybillId` | String | 否 | 关联运单 |
+| `amount` | Number | 是 | 赔付金额，> 0 |
+
+出参：`payoutId`、`payoutNo`、`status`（1待打款 2已打款 3失败）、`paidAt`、`failReason`。
+
+赔付单独立于退款，不受原支付金额限制。`payment_payout.uk_claim` 保证同一理赔只生成一张赔付单；模拟渠道即时置 `2已打款`，赔付单号 `CP + yyMMdd + 8 位日序号`。支付宝真实转账能力预留，当前不接入。
 
 ## 9 到付与欠费
 

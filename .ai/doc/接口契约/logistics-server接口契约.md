@@ -19,7 +19,9 @@
 
 | 接口 | 方法 | 状态 | 说明 |
 | --- | --- | --- | --- |
-| `/logistics/price/quote` | POST | 已实现 | 运费与保价费试算，只试算不落库 |
+| `/logistics/price/quote` | POST | 已实现 | 运费试算，只试算不落库 |
+| `/logistics/insurance/products` | GET | 已实现 | 可选运输保障套餐，公开接口 |
+| `/logistics/insurance/quote` | POST | 已实现 | 运输保障试算，返回固定保费与保额 |
 | `/logistics/item-categories` | GET | 已实现 | 物品类别字典，公开接口，不鉴权 |
 | `/logistics/cancel-reasons` | GET | 已实现 | 取消原因字典，公开接口，不鉴权 |
 | `/logistics/address/regeo` | GET | 已实现 | 逆地理编码，返回行政区与候选 POI，不落库 |
@@ -40,6 +42,10 @@
 | `/logistics/waybill/{id}/deliver` | POST | 已实现 | 签收，`4 → 5`，支持他人代收 |
 | `/logistics/waybill/{id}/deliver/fail` | POST | 已实现 | 投递失败，状态不变 |
 | `/logistics/waybill/{id}/return/sign` | POST | 已实现 | 退回签收，`biz 2→3`，仅寄件网点快递员 |
+| `/logistics/claims` | POST | 已实现 | 用户申请理赔；需已支付、已买保障且运单有丢失/破损异常 |
+| `/logistics/claims` | GET | 已实现 | 我的理赔列表，`page`/`size` |
+| `/logistics/claims/{id}` | GET | 已实现 | 我的理赔详情 |
+| `/logistics/claims/{id}/cancel` | POST | 已实现 | 撤销待审核理赔 |
 | `/logistics/waybill/{id}/deliver/start` | POST | 已实现 | 到件开始派送，`10 → 4`，仅本网点快递员 |
 | `/logistics/handover` | POST | 已实现 | 创建交接单并生成清单（封单） |
 | `/logistics/handover/{id}/load` | POST | 已实现 | 逐票装车，校验清单归属，`10 → 3` |
@@ -89,8 +95,9 @@
 | `/logistics/workbench/routes/{routeId}/enabled` | POST | 已实现 | 管理端启停路由 |
 | `/logistics/workbench/price-rules` | GET/POST | 已实现 | 管理端运费规则列表/新增 |
 | `/logistics/workbench/price-rules/{id}/enabled` | POST | 已实现 | 管理端启停运费规则 |
-| `/logistics/workbench/insurance-rules` | GET/POST | 已实现 | 管理端保价规则列表/新增 |
-| `/logistics/workbench/insurance-rules/{id}/enabled` | POST | 已实现 | 管理端启停保价规则 |
+| `/logistics/workbench/insurance-products` | GET/POST | 已实现 | 管理端保障套餐列表/新增 |
+| `/logistics/workbench/insurance-products/{id}` | PUT | 已实现 | 管理端编辑保障套餐 |
+| `/logistics/workbench/insurance-products/{id}/enabled` | POST | 已实现 | 管理端启停保障套餐 |
 | `/logistics/workbench/dicts/{type}` | GET/POST | 已实现 | 管理端字典列表/新增；type 为 item-category/cancel-reason/exception-reason/return-reason |
 | `/logistics/workbench/dicts/{type}/{id}` | PUT | 已实现 | 管理端字典改名 |
 | `/logistics/workbench/dicts/{type}/{id}/enabled` | POST | 已实现 | 管理端启停字典项 |
@@ -98,10 +105,19 @@
 | `/logistics/workbench/waybills/{waybillId}` | GET | 已实现 | 管理端运单详情 |
 | `/logistics/workbench/waybills/{waybillId}/trace` | GET | 已实现 | 管理端运单轨迹 |
 | `/logistics/workbench/waybills/{waybillId}/exception/resolve` | POST | 已实现 | 管理端解除异常 |
+| `/logistics/workbench/waybills/{waybillId}/lost` | POST | 已实现 | 管理端登记丢件，写异常原因“丢失”与轨迹 |
+| `/logistics/workbench/claims` | GET/POST | 已实现 | 管理端理赔列表/代录 |
+| `/logistics/workbench/claims/{claimId}` | GET | 已实现 | 管理端理赔详情 |
+| `/logistics/workbench/claims/{claimId}/approve` | POST | 已实现 | 审核通过并核定赔付金额 |
+| `/logistics/workbench/claims/{claimId}/reject` | POST | 已实现 | 驳回理赔 |
+| `/logistics/workbench/claims/{claimId}/payout` | POST | 已实现 | 赔付：调支付服务赔付单，理赔置已赔付、保障置已理赔 |
+| `/logistics/workbench/claims/{claimId}/evidence/{index}` | GET | 已实现 | 查看理赔凭证图片；越界或缺失 404 |
 | `/logistics/workbench/audit-logs` | GET | 已实现 | 管理端审计日志分页 |
 | `/logistics/workbench/handovers/{handoverId}/void` | POST | 已实现 | 管理端作废待发且未装车的交接单 |
 
-## 3 运费试算
+## 3 运费与运输保障试算
+
+### 3.1 运费
 
 `POST /logistics/price/quote`
 
@@ -112,7 +128,6 @@
 | `senderAdcode` | String | 是 | 寄件地区划码，6 位数字 |
 | `receiverAdcode` | String | 是 | 收件地区划码，6 位数字 |
 | `itemWeight` | Number | 是 | 计费重量 kg，> 0，最多 3 位小数 |
-| `declaredValue` | Number | 否 | 申报价值 元，>= 0，最多 2 位小数；缺省或 0 表示不保价 |
 
 出参：
 
@@ -120,31 +135,57 @@
 | --- | --- | --- |
 | `freightRelationId` | Integer | `1同城 2省内 3跨省` |
 | `priceRuleId` | Long | 本次使用的运费规则 |
-| `insuranceRuleId` | Long | 本次使用的保价规则；未保价时为 `null` |
 | `freightAmount` | Number | 运费，2 位小数 |
-| `insuredFee` | Number | 保价费，2 位小数；未保价为 `0.00` |
-| `totalAmount` | Number | 应付总额，2 位小数 |
+| `totalAmount` | Number | 等于运费；保障费单独试算 |
 
-错误码：
-
-| code | HTTP | 场景 |
-| --- | --- | --- |
-| `INVALID_PARAM` | 400 | 参数校验失败或请求体格式错误 |
-| `PRICE_RULE_MISSING` | 422 | 该寄收关系没有启用的运费规则 |
-| `INSURANCE_RULE_MISSING` | 500 | 申报保价但没有启用的保价规则 |
-| `INSURANCE_LIMIT_EXCEEDED` | 422 | 申报价值超过保价规则上限 |
-| `INTERNAL` | 500 | 未预期异常 |
+错误码：`INVALID_PARAM` 400、`PRICE_RULE_MISSING` 422。
 
 示例：
 
 ```json
 // 请求
-{"senderAdcode":"330106","receiverAdcode":"330108","itemWeight":2.3,"declaredValue":1000}
-
+{"senderAdcode":"330106","receiverAdcode":"330108","itemWeight":2.3}
 // 响应
-{"freightRelationId":1,"priceRuleId":1,"insuranceRuleId":1,
- "freightAmount":14.00,"insuredFee":5.00,"totalAmount":19.00}
+{"freightRelationId":1,"priceRuleId":1,"freightAmount":14.00,"totalAmount":14.00}
 ```
+
+### 3.2 运输保障
+
+`GET /logistics/insurance/products` 返回启用中的套餐数组：
+
+```json
+[{"insuranceProductId":1,"productName":"基础保障","coverageAmount":1000.00,"premiumAmount":3.00}]
+```
+
+`POST /logistics/insurance/quote`
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `insuranceProductId` | Long | 是 | 套餐 ID |
+
+出参：`insuranceProductId`、`productName`、`coverageAmount`、`premiumAmount`。
+
+错误码：`INVALID_PARAM` 400、`INSURANCE_PRODUCT_MISSING` 422（套餐不存在或已停用）。
+
+### 3.3 理赔
+
+用户申请：`POST /logistics/claims`
+
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `waybillId` | String | 是 | 运单 ID |
+| `claimType` | Integer | 是 | `1丢失 2破损 3短少` |
+| `lossAmount` | Number | 是 | 申报损失，> 0 |
+| `claimReason` | String | 是 | 理赔说明，≤255 |
+| `evidencePhotos` | Array | 否 | Base64 JPEG，最多 3 张 |
+
+前置条件：运单已支付/无需支付、业务正常、已登记丢失或破损异常、保障单有效、无进行中或已赔付理赔。
+
+状态：`0待审核 → 1待赔付 → 2已赔付`，另有 `3已驳回`、`4已撤销`。管理端审核通过时，核定金额不得超过 `min(损失金额, 保额)`。
+
+赔付：管理端 `POST /logistics/workbench/claims/{claimId}/payout`，调用支付服务 `POST /payment/internal/claim-payout`；成功后理赔单置 `2已赔付` 并记录赔付单号，保障单置 `3已理赔`。赔付按理赔单号幂等，重复调用返回同一赔付单。
+
+错误码：`CLAIM_NOT_FOUND` 404、`CLAIM_STATUS_INVALID` 409、`CLAIM_DUPLICATED` 409、`CLAIM_NOT_ELIGIBLE` 422、`PAYMENT_UNAVAILABLE` 502。
 
 失败响应为 RFC 9457 `ProblemDetail`，额外带 `code` 与 `timestamp`。
 
@@ -217,7 +258,7 @@
   "receiver": {"name":"李四","phone":"13900000000","adcode":"350203","province":"福建省",
                "city":"厦门市","district":"思明区","detailAddr":"2 号楼 801",
                "poiId":"B025003000","poiName":"厦门国贸大厦","lng":118.119205,"lat":24.475567},
-  "itemName":"文件","itemCategoryId":1,"itemWeight":1.0,"declaredValue":1000,
+  "itemName":"文件","itemCategoryId":1,"itemWeight":1.0,"insuranceProductId":2,
   "payMethod":1,"remark":"易碎"
 }
 ```
@@ -228,7 +269,7 @@
 | `itemName` | 是 | ≤64 |
 | `itemCategoryId` | 否 | 物品类别码 |
 | `itemWeight` | 是 | kg，> 0，3 位小数 |
-| `declaredValue` | 否 | 申报价值，> 0 才计保价费 |
+| `insuranceProductId` | 否 | 运输保障套餐；为空表示不购买 |
 | `payMethod` | 是 | `1寄付 2到付` |
 | `payChannel` | 否 | `1模拟支付 2支付宝沙箱`，缺省 `1`；`payMethod=1` 建支付单时透传 |
 | `remark` | 否 | ≤255 |
@@ -237,8 +278,10 @@
 
 ```json
 {"waybillId":"...","waybillNo":"FF261109000001","status":1,"freightRelationId":3,
- "priceRuleId":3,"insuranceRuleId":1,"freightAmount":12.00,"insuredFee":5.00,
- "totalAmount":17.00,"createdAt":"2026-11-09T16:20:00"}
+ "priceRuleId":3,"freightAmount":12.00,
+ "insurance":{"insuranceProductId":2,"productName":"标准保障","coverageAmount":3000.00,
+              "premiumAmount":8.00,"status":1},
+ "totalAmount":20.00,"createdAt":"2026-11-09T16:20:00"}
 ```
 
 运单号规则 `FF + yyMMdd + 6 位日序号`，由数据库 `biz_seq` 表生成。
@@ -247,7 +290,7 @@
 
 `payMethod=1`（寄付）时，本事务内同步调 payment `POST /payment/internal/orders` 建支付单；调用失败整笔回滚，返回 502 `PAYMENT_UNAVAILABLE`。`payMethod=2`（到付）下单不建单，等运单进入 `4派送中` 再建；到付当前暂不支持（App 入口未开放，见待办）。
 
-错误码：`DELIVERY_AREA_UNCOVERED` 422（寄件或收件 adcode 无营业网点覆盖）、`PRICE_RULE_MISSING` 422、`INSURANCE_LIMIT_EXCEEDED` 422。
+错误码：`DELIVERY_AREA_UNCOVERED` 422（寄件或收件 adcode 无营业网点覆盖）、`PRICE_RULE_MISSING` 422、`INSURANCE_PRODUCT_MISSING` 422。
 
 运单创建时同时写入支付状态快照 `pay_status`：寄付为 `0未支付`，到付为 `2无需支付`。支付成功后由 payment 通过内部接口回写为 `1已支付`，物流侧不实时查询支付服务。
 
@@ -720,7 +763,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 ## 19 网点工作台
 
-内部接口，当前不鉴权，仅限局域网演示；管理端页面地址 `http://localhost:8082/workbench/`。页面路由不带 `.html` 后缀：`/workbench/` 概览、`/workbench/login` 登录、`/workbench/operation` 网点作业、`/workbench/handovers` 交接单、`/workbench/tools` 系统工具、`/workbench/staff` 员工、`/workbench/vehicles` 车辆、`/workbench/lines` 线路与路由、`/workbench/pricing` 运费与保价、`/workbench/dicts` 字典、`/workbench/waybills` 运单监管、`/workbench/audit` 审计日志；访问 `/workbench` 302 到 `/workbench/`。
+内部接口，当前不鉴权，仅限局域网演示；管理端页面地址 `http://localhost:8082/workbench/`。页面路由不带 `.html` 后缀：`/workbench/` 概览、`/workbench/login` 登录、`/workbench/operation` 网点作业、`/workbench/handovers` 交接单、`/workbench/tools` 系统工具、`/workbench/staff` 员工、`/workbench/vehicles` 车辆、`/workbench/lines` 线路与路由、`/workbench/pricing` 运费规则、`/workbench/insurance` 运输保障、`/workbench/dicts` 字典、`/workbench/waybills` 运单监管、`/workbench/claims` 理赔管理、`/workbench/audit` 审计日志；访问 `/workbench` 302 到 `/workbench/`。
 
 ### 19.1 暂存运单
 
@@ -912,7 +955,9 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 | 线路 | 编码唯一；支线一端营业网点一端转运中心，干线两端转运中心；时效>0；起终点不同 |
 | 路由 | 前缀 2/4/6 位数字；线路存在且启用；线路起点=当前网点；同网点+前缀唯一 |
 | 运费规则 | 同寄收关系只允许一条启用；新增/启用会停用同关系旧规则 |
-| 保价规则 | 全局只允许一条启用；新增/启用会停用其他规则 |
+| 保障套餐 | 套餐名唯一；保额、保费均 > 0；停用后不可下单选购，已投保运单按快照保留 |
+| 理赔 | 仅已支付、已投保、业务正常且有丢失/破损异常的运单可申请；同运单同时只能有一张进行中或已赔付理赔；核定金额 ≤ `min(损失, 保额)`；有理赔时禁止取消/退回 |
+| 保障退保 | 取消/退回生效时保障单由 `1保障中` 置 `2已退保`；已理赔的保障单不受影响 |
 | 字典 | 名称非空且同类不重复；四类字典由 `type` 白名单映射 |
 | 运单解除异常 | 必须存在未解除异常记录；轨迹动作 13，操作者记为管理员 |
 | 交接单作废 | 仅 `status=0` 且无任何已装车票；置 `status=3 已作废`，不删行 |

@@ -1,5 +1,6 @@
 package me.feseis.fish.logistics.vo.workbench.admin;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -20,7 +21,11 @@ public record WorkbenchDashboardRespVO(
             long storedWaybills,
             long deliveryWaybills,
             long returnSignWaybills,
-            long exceptionWaybills
+            long exceptionWaybills,
+            long claimPending,
+            long claimWaitPayout,
+            BigDecimal claimPaidAmount,
+            long activeInsurance
     ) {
     }
 

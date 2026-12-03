@@ -3,6 +3,8 @@ package me.feseis.fish.logistics.vo.waybill;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import me.feseis.fish.logistics.vo.insurance.WaybillInsuranceVO;
+
 /**
  * 运单详情，寄收件为下单时的快照。
  */
@@ -22,9 +24,8 @@ public record WaybillDetailRespVO(
         String itemName,
         Integer itemCategoryId,
         BigDecimal itemWeight,
-        BigDecimal declaredValue,
+        WaybillInsuranceVO insurance,
         BigDecimal freightAmount,
-        BigDecimal insuredFee,
         BigDecimal totalAmount,
         Integer payMethod,
         String remark,

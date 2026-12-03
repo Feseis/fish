@@ -12,20 +12,20 @@ public final class WaybillDraft implements Serializable {
     private final String itemName;
     private final Integer itemCategoryId;
     private final double itemWeight;
-    private final double declaredValue;
+    private final Long insuranceProductId;
     private final int payMethod;
     private final int payChannel;
     private final String remark;
 
     public WaybillDraft(UserAddress sender, UserAddress receiver, String itemName,
-                        Integer itemCategoryId, double itemWeight, double declaredValue,
+                        Integer itemCategoryId, double itemWeight, Long insuranceProductId,
                         int payMethod, int payChannel, String remark) {
         this.sender = sender;
         this.receiver = receiver;
         this.itemName = itemName;
         this.itemCategoryId = itemCategoryId;
         this.itemWeight = itemWeight;
-        this.declaredValue = declaredValue;
+        this.insuranceProductId = insuranceProductId;
         this.payMethod = payMethod;
         this.payChannel = payChannel;
         this.remark = remark;
@@ -51,8 +51,8 @@ public final class WaybillDraft implements Serializable {
         return this.itemWeight;
     }
 
-    public double getDeclaredValue() {
-        return this.declaredValue;
+    public Long getInsuranceProductId() {
+        return this.insuranceProductId;
     }
 
     public int getPayMethod() {
