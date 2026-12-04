@@ -19,6 +19,7 @@ import me.feseis.fish.logistics.mapper.VehicleMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.HandoverItemRow;
 import me.feseis.fish.logistics.mapper.model.HandoverRow;
+import me.feseis.fish.logistics.mapper.model.StaffOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.mapper.model.TransportLineRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
@@ -66,15 +67,18 @@ public class HandoverService {
         StaffRow staff = staffGuard.requireOnDuty(accountId);
         TransportLineRow line = routingMapper.findEnabledLineById(req.transportLineId())
                 .orElseThrow(() -> BizException.of(ErrorCode.NOT_FOUND, "运输线路不存在或已停用"));
-        if (req.driverStaffId() != null && !req.driverStaffId().isBlank()) {
-            resourceGuard.requireDriver(line, req.driverStaffId());
+        if (req.driverStaffId() == null || req.driverStaffId().isBlank()) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "必须指定司机");
         }
-        if (req.vehicleId() != null && !req.vehicleId().isBlank()) {
-            resourceGuard.requireVehicle(line, req.vehicleId());
+        StaffOptionRow driver = resourceGuard.requireDriver(line, req.driverStaffId());
+        if (req.vehicleId() == null || req.vehicleId().isBlank()) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "必须指定车辆");
         }
+        resourceGuard.requireVehicle(line, req.vehicleId());
 
         String handoverId = handoverManifestService.create(
-                line, req.vehicleId(), req.driverStaffId(), null, staff.getStaffName());
+                line, req.vehicleId(), driver.getStaffId(), driver.getStaffName(),
+                staff.getStaffName());
         return detail(handoverId);
     }
 

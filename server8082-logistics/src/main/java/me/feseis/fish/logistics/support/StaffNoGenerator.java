@@ -1,5 +1,7 @@
 package me.feseis.fish.logistics.support;
 
+import java.util.Locale;
+
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
@@ -27,6 +29,6 @@ public class StaffNoGenerator {
         if (seq <= 0 || seq > MAX_SEQ) {
             throw BizException.of(ErrorCode.INTERNAL, "工号序号超出范围：" + seq);
         }
-        return PREFIX + String.format("%08d", seq);
+        return PREFIX + String.format(Locale.ROOT, "%08d", seq);
     }
 }

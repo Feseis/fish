@@ -1,5 +1,8 @@
 package me.feseis.fish.logistics.config.interceptor;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -22,8 +25,16 @@ public class InternalTokenInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        String token = request.getHeader(HEADER);
-        if (token == null || !token.equals(properties.internalToken())) {
+        String configured = properties.internalToken();
+        String provided = request.getHeader(HEADER);
+        if (configured == null || configured.isBlank() || provided == null || provided.isBlank()) {
+            throw BizException.of(ErrorCode.INTERNAL_TOKEN_INVALID);
+        }
+        // 定长比较，避免按字符逐位短路带来的时序差异
+        boolean matched = MessageDigest.isEqual(
+                provided.getBytes(StandardCharsets.UTF_8),
+                configured.getBytes(StandardCharsets.UTF_8));
+        if (!matched) {
             throw BizException.of(ErrorCode.INTERNAL_TOKEN_INVALID);
         }
         return true;

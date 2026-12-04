@@ -1,5 +1,6 @@
 package me.feseis.fish.logistics.config;
 
+import me.feseis.fish.logistics.config.interceptor.InternalTokenInterceptor;
 import me.feseis.fish.logistics.config.properties.LogisticsProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -29,6 +30,7 @@ public class LogisticsBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.auth().baseUrl())
+                .defaultHeader(InternalTokenInterceptor.HEADER, props.internalToken())
                 .requestFactory(factory)
                 .build();
     }
@@ -41,6 +43,7 @@ public class LogisticsBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.payment().baseUrl())
+                .defaultHeader(InternalTokenInterceptor.HEADER, props.internalToken())
                 .requestFactory(factory)
                 .build();
     }
@@ -53,6 +56,7 @@ public class LogisticsBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.sms().baseUrl())
+                .defaultHeader(InternalTokenInterceptor.HEADER, props.internalToken())
                 .requestFactory(factory)
                 .build();
     }

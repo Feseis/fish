@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.support.LogMask;
 import me.feseis.fish.payment.api.PaymentApiPaths;
 import me.feseis.fish.payment.api.dto.BizTerminatedReqDTO;
 import me.feseis.fish.payment.api.dto.ClaimPayoutReqDTO;
@@ -69,7 +70,7 @@ public class PaymentClient {
             }
             return objectMapper.readTree(body).size() > 0;
         } catch (Exception e) {
-            log.warn("欠费查询失败，按无欠费处理 phone={}: {}", phone, e.getMessage());
+            log.warn("欠费查询失败，按无欠费处理 phone={}: {}", LogMask.maskPhone(phone), e.getMessage());
             return false;
         }
     }

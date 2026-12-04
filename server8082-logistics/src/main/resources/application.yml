@@ -29,7 +29,7 @@ mybatis:
 
 logistics:
   # 内部接口共享令牌；演示环境可用默认值，生产必须通过环境变量覆盖
-  internal-token: ${LOGISTICS_INTERNAL_TOKEN:fish-internal-dev}
+  internal-token: ${FISH_INTERNAL_TOKEN:fish-internal-dev}
   handover:
     # 到达后是否按交接单清单自动入站；答辩演示默认开启
     auto-inbound-on-arrive: ${AUTO_INBOUND_ON_ARRIVE:true}

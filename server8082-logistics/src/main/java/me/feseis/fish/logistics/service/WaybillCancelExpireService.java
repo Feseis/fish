@@ -21,12 +21,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class WaybillCancelExpireService {
 
     private static final int PENDING_HOURS = 24;
-    private static final int OP_SYSTEM = 1;
-    private static final int TRACE_CANCEL = 8;
 
     private final WaybillCancelMapper cancelMapper;
     private final WaybillMapper waybillMapper;
-    private final WaybillTraceService traceService;
     private final TransactionTemplate transactionTemplate;
 
     /** 扫描并失效一批；每票独立事务，单票失败不影响同批其他票。 */
@@ -35,9 +32,15 @@ public class WaybillCancelExpireService {
         List<WaybillCancelRow> candidates = cancelMapper.findExpiredPending(deadline, limit);
         int expired = 0;
         for (WaybillCancelRow candidate : candidates) {
-            Boolean done = transactionTemplate.execute(status -> expireOne(candidate));
-            if (Boolean.TRUE.equals(done)) {
-                expired++;
+            try {
+                Boolean done = transactionTemplate.execute(status -> expireOne(candidate));
+                if (Boolean.TRUE.equals(done)) {
+                    expired++;
+                }
+            } catch (RuntimeException e) {
+                log.warn("待生效取消失效处理失败 waybill={} cancel={}: {}",
+                        candidate.getWaybillId(), candidate.getWaybillCancelId(),
+                        e.getMessage(), e);
             }
         }
         return expired;
@@ -62,8 +65,7 @@ public class WaybillCancelExpireService {
                 "待生效取消超过 24 小时未生效") != 1) {
             return false;
         }
-        traceService.write(waybill.getWaybillId(), OP_SYSTEM, null, "系统",
-                TRACE_CANCEL, waybill.getStatus(), null, LocalDateTime.now());
+        // 取消失效不是取消动作，不写「取消」轨迹，仅留日志供排查
         log.info("待生效取消已失效 waybill={} cancel={}",
                 waybill.getWaybillNo(), pending.getWaybillCancelId());
         return true;

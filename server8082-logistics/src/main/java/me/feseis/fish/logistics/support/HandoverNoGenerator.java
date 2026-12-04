@@ -3,6 +3,7 @@ package me.feseis.fish.logistics.support;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.exp.BizException;
@@ -35,6 +36,6 @@ public class HandoverNoGenerator {
         if (seq <= 0 || seq > MAX_SEQ) {
             throw BizException.of(ErrorCode.INTERNAL, "交接单号序号超出范围：" + seq);
         }
-        return PREFIX + today.format(DATE_FORMAT) + String.format("%06d", seq);
+        return PREFIX + today.format(DATE_FORMAT) + String.format(Locale.ROOT, "%06d", seq);
     }
 }

@@ -24,6 +24,7 @@ import me.feseis.fish.logistics.vo.claim.ClaimCreateReqVO;
 import me.feseis.fish.logistics.vo.claim.ClaimVO;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchPageVO;
 import me.feseis.fish.payment.api.dto.ClaimPayoutRespDTO;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -57,22 +58,28 @@ public class ClaimService {
     private final TransactionTemplate transactionTemplate;
 
     public ClaimVO createByUser(String accountId, String accountName, ClaimCreateReqVO req) {
-        WaybillRow waybill = waybillMapper.findById(req.waybillId())
-                .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
-        if (!accountId.equals(waybill.getAuthAccountId())) {
-            throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
-        }
-        String applicant = firstNonBlank(accountName, waybill.getSenderName());
-        return transactionTemplate.execute(tx -> createInternal(waybill, accountId, applicant,
-                SOURCE_APP, req));
+        return transactionTemplate.execute(tx -> {
+            WaybillRow waybill = lockWaybill(req.waybillId());
+            if (!accountId.equals(waybill.getAuthAccountId())) {
+                throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
+            }
+            String applicant = firstNonBlank(accountName, waybill.getSenderName());
+            return createInternal(waybill, accountId, applicant, SOURCE_APP, req);
+        });
     }
 
     public ClaimVO createByAdmin(String adminName, ClaimCreateReqVO req) {
-        WaybillRow waybill = waybillMapper.findById(req.waybillId())
+        return transactionTemplate.execute(tx -> {
+            WaybillRow waybill = lockWaybill(req.waybillId());
+            String applicant = firstNonBlank(req.applicantName(), waybill.getSenderName());
+            return createInternal(waybill, null, applicant, SOURCE_ADMIN, req);
+        });
+    }
+
+    /** 与取消路径保持同一锁序：先锁运单行，再查/写理赔。 */
+    private WaybillRow lockWaybill(String waybillId) {
+        return waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
-        String applicant = firstNonBlank(req.applicantName(), waybill.getSenderName());
-        return transactionTemplate.execute(tx -> createInternal(waybill, null, applicant,
-                SOURCE_ADMIN, req));
     }
 
     public List<ClaimVO> listMine(String accountId, int page, int size) {
@@ -162,8 +169,41 @@ public class ClaimService {
         });
     }
 
-    /** 管理端赔付：调用支付服务赔付单，成功后理赔已赔付、保障已理赔。 */
+    /**
+     * 管理端赔付：短事务锁行校验 → 事务外调支付（按 claimId 幂等）→ 短事务回写已赔付。
+     * 支付失败不改变理赔状态，重试复用同一 claimId。
+     */
     public ClaimVO payout(String claimId, String operatorName) {
+        PayoutInput input = transactionTemplate.execute(tx -> {
+            ClaimRow locked = claimMapper.lockById(claimId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.CLAIM_NOT_FOUND));
+            if (Integer.valueOf(2).equals(locked.getStatus())) {
+                return null;
+            }
+            if (locked.getStatus() == null || locked.getStatus() != STATUS_WAIT_PAYOUT) {
+                throw BizException.of(ErrorCode.CLAIM_STATUS_INVALID, "只有待赔付理赔可以赔付");
+            }
+            ClaimRow detail = claimMapper.findById(claimId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.CLAIM_NOT_FOUND));
+            BigDecimal approved = detail.getApprovedAmount();
+            if (approved == null || approved.signum() <= 0
+                    || locked.getApprovedAmount() == null
+                    || approved.compareTo(locked.getApprovedAmount()) != 0) {
+                throw BizException.of(ErrorCode.CLAIM_STATUS_INVALID, "核定金额不一致，请刷新后重试");
+            }
+            return new PayoutInput(detail.getClaimNo(), detail.getWaybillId(), approved);
+        });
+        if (input == null) {
+            return toVO(claimMapper.findById(claimId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.CLAIM_NOT_FOUND)));
+        }
+
+        ClaimPayoutRespDTO payout = paymentClient.payoutClaim(claimId, input.claimNo(),
+                input.waybillId(), input.amount());
+        if (!Integer.valueOf(2).equals(payout.status())) {
+            throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE, "赔付未完成");
+        }
+
         return transactionTemplate.execute(tx -> {
             ClaimRow locked = claimMapper.lockById(claimId)
                     .orElseThrow(() -> BizException.of(ErrorCode.CLAIM_NOT_FOUND));
@@ -173,15 +213,12 @@ public class ClaimService {
             if (locked.getStatus() == null || locked.getStatus() != STATUS_WAIT_PAYOUT) {
                 throw BizException.of(ErrorCode.CLAIM_STATUS_INVALID, "只有待赔付理赔可以赔付");
             }
-            ClaimRow detail = claimMapper.findById(claimId)
-                    .orElseThrow(() -> BizException.of(ErrorCode.CLAIM_NOT_FOUND));
-            ClaimPayoutRespDTO payout = paymentClient.payoutClaim(detail.getClaimId(),
-                    detail.getClaimNo(), detail.getWaybillId(), detail.getApprovedAmount());
-            if (!Integer.valueOf(2).equals(payout.status())) {
-                throw BizException.of(ErrorCode.PAYMENT_UNAVAILABLE, "赔付未完成");
+            if (locked.getApprovedAmount() == null
+                    || locked.getApprovedAmount().compareTo(input.amount()) != 0) {
+                throw BizException.of(ErrorCode.CLAIM_STATUS_INVALID, "核定金额已变更，请重新核对");
             }
             claimMapper.markPaid(claimId, payout.payoutNo(), LocalDateTime.now());
-            insuranceMapper.markClaimed(detail.getWaybillId());
+            insuranceMapper.markClaimed(input.waybillId());
             return toVO(claimMapper.findById(claimId).orElseThrow());
         });
     }
@@ -228,10 +265,17 @@ public class ClaimService {
         row.setClaimType(req.claimType());
         row.setLossAmount(req.lossAmount());
         row.setClaimReason(req.claimReason());
-        row.setEvidencePaths(evidenceStorage.storeAll(claimId, req.evidencePhotos()));
+        String evidencePaths = evidenceStorage.storeAll(claimId, req.evidencePhotos());
+        row.setEvidencePaths(evidencePaths);
         row.setCoverageAmount(insurance.getCoverageAmount());
         row.setStatus(STATUS_PENDING);
-        claimMapper.insert(row);
+        try {
+            claimMapper.insert(row);
+        } catch (DuplicateKeyException e) {
+            // 并发申请由 uk_claim_blocking_waybill 兜底，已落盘凭证同步清理
+            evidenceStorage.deleteAll(evidencePaths);
+            throw BizException.of(ErrorCode.CLAIM_DUPLICATED);
+        }
         return toVO(claimMapper.findById(claimId).orElseThrow());
     }
 
@@ -256,5 +300,9 @@ public class ClaimService {
     /** 已被进行中或已完成的理赔占用时，禁止取消/退回。 */
     public boolean hasBlockingClaim(String waybillId) {
         return claimMapper.countBlockingByWaybillId(waybillId) > 0;
+    }
+
+    /** 事务内校验结果，供事务外调用支付。 */
+    private record PayoutInput(String claimNo, String waybillId, BigDecimal amount) {
     }
 }

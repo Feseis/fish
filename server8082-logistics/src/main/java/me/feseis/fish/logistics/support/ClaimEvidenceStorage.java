@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.StringJoiner;
@@ -47,8 +48,17 @@ public class ClaimEvidenceStorage {
             throw BizException.of(ErrorCode.INVALID_PARAM, "凭证图片最多 3 张");
         }
         StringJoiner joiner = new StringJoiner(",");
-        for (String photo : photos) {
-            joiner.add(store(claimId, photo));
+        List<String> stored = new ArrayList<>();
+        try {
+            for (String photo : photos) {
+                String relative = store(claimId, photo);
+                stored.add(relative);
+                joiner.add(relative);
+            }
+        } catch (RuntimeException e) {
+            // 部分失败：回滚已落盘文件，避免留下无主凭证
+            deleteAll(stored);
+            throw e;
         }
         return joiner.toString();
     }
@@ -72,6 +82,28 @@ public class ClaimEvidenceStorage {
             }
             log.error("理赔凭证保存失败，claimId={}, path={}", claimId, target, e);
             throw BizException.of(ErrorCode.INTERNAL, "凭证图片保存失败");
+        }
+    }
+
+    /** 按逗号分隔的相对路径清理凭证，用于理赔入库失败后的补偿。 */
+    public void deleteAll(String evidencePaths) {
+        if (evidencePaths == null || evidencePaths.isBlank()) {
+            return;
+        }
+        deleteAll(List.of(evidencePaths.split(",")));
+    }
+
+    private void deleteAll(List<String> relativePaths) {
+        for (String relative : relativePaths) {
+            Path target = this.root.resolve(relative).normalize();
+            if (!target.startsWith(this.root)) {
+                continue;
+            }
+            try {
+                Files.deleteIfExists(target);
+            } catch (IOException e) {
+                log.warn("理赔凭证清理失败 path={}", target, e);
+            }
         }
     }
 

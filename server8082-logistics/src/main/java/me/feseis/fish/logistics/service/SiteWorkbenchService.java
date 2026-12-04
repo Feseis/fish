@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.HandoverMapper;
@@ -27,12 +28,14 @@ import me.feseis.fish.logistics.support.HandoverResourceRule;
 import me.feseis.fish.logistics.vo.workbench.HandoverResourcesRespVO;
 import me.feseis.fish.logistics.vo.workbench.SiteHandoverCreateReqVO;
 import me.feseis.fish.logistics.vo.workbench.SiteHandoverCreateRespVO;
+import me.feseis.fish.logistics.vo.staff.SiteOptionVO;
 import me.feseis.fish.logistics.vo.workbench.SiteStoredWaybillsRespVO;
 import org.springframework.stereotype.Service;
 
 /**
  * 网点工作台查询：暂存运单、可选司机车辆、批量封单建车。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class SiteWorkbenchService {
@@ -49,6 +52,14 @@ public class SiteWorkbenchService {
     private final RouteResolver routeResolver;
     private final SiteHandoverTxService siteHandoverTxService;
     private final HandoverResourceRule resourceRule;
+
+    /** 网点选择列表，供管理端与内部工具共用；不过滤启用状态与类型。 */
+    public List<SiteOptionVO> sites() {
+        return siteMapper.listAll().stream()
+                .map(row -> new SiteOptionVO(row.getSiteId(), row.getSiteCode(), row.getSiteName(),
+                        row.getSiteType(), row.getEnabled()))
+                .toList();
+    }
 
     public SiteStoredWaybillsRespVO storedWaybills(String siteCode) {
         SiteOptionRow site = siteMapper.findByCode(siteCode)
@@ -178,6 +189,8 @@ public class SiteWorkbenchService {
                         assignment.transportLineId(), null, null, null, 0,
                         false, e.getMessage()));
             } catch (RuntimeException e) {
+                log.warn("批量建单失败 lineId={} direction={}", assignment.transportLineId(),
+                        assignment.direction(), e);
                 results.add(new SiteHandoverCreateRespVO.Result(
                         assignment.transportLineId(), null, null, null, 0,
                         false, "建单失败"));

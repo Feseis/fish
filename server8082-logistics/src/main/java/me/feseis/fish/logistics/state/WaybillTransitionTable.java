@@ -24,6 +24,9 @@ public final class WaybillTransitionTable {
     private static final Set<Integer> EXCEPTION_STATUSES = Set.of(0, 1);
     private static final Set<Integer> ROUTE_DIRECTIONS = Set.of(1, 2);
 
+    private static final int TERMINAL_SIGNED = 5;
+    private static final Set<Integer> TERMINAL_BIZ_STATUSES = Set.of(1, 3);
+
     private static final List<TransitionRule> RULES = List.of(
             rule(WaybillEvent.PICKUP, state(1, 0, 0, 1), state(2, 0, 0, 1)),
             rule(WaybillEvent.INBOUND, state(2, 0, 0, 1), state(10, 0, 0, 1)),
@@ -55,6 +58,8 @@ public final class WaybillTransitionTable {
             // 退回路径：装车、下一站入站、退回签收；运输阶段与正向共用同一套取值
             rule(WaybillEvent.LOAD, state(10, 2, 0, 2), state(3, 2, 0, 2)),
             rule(WaybillEvent.INBOUND, state(3, 2, 0, 2), state(10, 2, 0, 2)),
+            // 退回运单停留在寄件网点（未装车）时直接退回签收
+            rule(WaybillEvent.RETURN_SIGN, state(2, 2, 0, 2), state(2, 3, 0, 2)),
             rule(WaybillEvent.RETURN_SIGN, state(10, 2, 0, 2), state(10, 3, 0, 2)));
 
     private WaybillTransitionTable() {
@@ -69,9 +74,11 @@ public final class WaybillTransitionTable {
                 .findFirst();
     }
 
-    /** 启动校验：四维值域合法、同一事件+分叉+来源唯一、迁移不原地打转。 */
+    /** 启动校验：四维值域合法、同一事件+分叉+来源唯一、迁移不原地打转、非终态可达状态必须有出边。 */
     public static void validate() {
         Set<String> keys = new HashSet<>();
+        Set<WaybillState> fromStates = new HashSet<>();
+        Set<WaybillState> toStates = new HashSet<>();
         for (TransitionRule rule : RULES) {
             checkState(rule.from(), rule);
             checkState(rule.to(), rule);
@@ -82,7 +89,20 @@ public final class WaybillTransitionTable {
             if (!keys.add(key)) {
                 throw new IllegalStateException("状态迁移规则重复：" + key);
             }
+            fromStates.add(rule.from());
+            toStates.add(rule.to());
         }
+        for (WaybillState state : toStates) {
+            if (!isTerminal(state) && !fromStates.contains(state)) {
+                throw new IllegalStateException("状态迁移存在死胡同（非终态无可达出边）：" + state);
+            }
+        }
+    }
+
+    /** 终态：已签收、已取消、已退回；其余状态都应可继续迁移。 */
+    private static boolean isTerminal(WaybillState state) {
+        return state.status() == TERMINAL_SIGNED
+                || TERMINAL_BIZ_STATUSES.contains(state.bizStatus());
     }
 
     private static void checkState(WaybillState state, TransitionRule rule) {

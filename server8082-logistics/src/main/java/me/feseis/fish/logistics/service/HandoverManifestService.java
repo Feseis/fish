@@ -63,6 +63,12 @@ public class HandoverManifestService {
                          String driverName,
                          String operatorName,
                          int direction) {
+        if (driverStaffId == null || driverStaffId.isBlank()) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "必须指定司机");
+        }
+        if (vehicleId == null || vehicleId.isBlank()) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "必须指定车辆");
+        }
         List<String> manifest = buildManifest(line, direction);
         if (manifest.isEmpty()) {
             throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID,

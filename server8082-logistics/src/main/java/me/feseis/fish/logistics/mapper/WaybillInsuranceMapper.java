@@ -3,6 +3,7 @@ package me.feseis.fish.logistics.mapper;
 import java.util.Optional;
 
 import me.feseis.fish.logistics.mapper.model.WaybillInsuranceRow;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -16,6 +17,10 @@ public interface WaybillInsuranceMapper {
             + "VALUES (#{waybillInsuranceId}, #{waybillId}, #{insuranceProductId}, "
             + "#{productNameSnapshot}, #{coverageAmount}, #{premiumAmount}, #{status}, #{insuredAt})")
     void insert(WaybillInsuranceRow row);
+
+    /** 建支付单失败时的补偿删除。 */
+    @Delete("DELETE FROM waybill_insurance WHERE waybill_id = #{waybillId}")
+    int deleteByWaybillId(@Param("waybillId") String waybillId);
 
     @Select("SELECT waybill_insurance_id, waybill_id, insurance_product_id, "
             + "product_name_snapshot, coverage_amount, premium_amount, status, "

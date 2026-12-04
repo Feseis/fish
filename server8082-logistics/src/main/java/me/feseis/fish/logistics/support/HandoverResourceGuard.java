@@ -35,8 +35,9 @@ public class HandoverResourceGuard {
             throw BizException.of(ErrorCode.INVALID_PARAM, "所选员工不是司机");
         }
         List<String> candidateSiteIds = resourceRule.candidateSiteIds(line);
-        if (!candidateSiteIds.contains(driver.getCurrentSiteId())) {
-            throw BizException.of(ErrorCode.INVALID_PARAM, "司机当前位置不在可用网点");
+        // 与装车校验保持一致：按归属网点筛选，避免“可选但装车 403”
+        if (!candidateSiteIds.contains(driver.getSiteId())) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "司机归属网点不在可用网点");
         }
         if (handoverMapper.countActiveByDriver(driverStaffId) > 0) {
             throw BizException.of(ErrorCode.HANDOVER_STATUS_INVALID,

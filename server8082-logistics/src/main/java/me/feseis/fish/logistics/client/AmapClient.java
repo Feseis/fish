@@ -121,8 +121,8 @@ public class AmapClient {
             if (poiId == null || location == null || adcode == null) {
                 continue;
             }
-            String[] parts = location.split(",");
-            if (parts.length != 2) {
+            BigDecimal[] lngLat = parseLocation(location);
+            if (lngLat == null) {
                 continue;
             }
             String province = text(poi, "pname");
@@ -138,8 +138,8 @@ public class AmapClient {
                     cityName,
                     text(poi, "adname"),
                     text(poi, "address"),
-                    new BigDecimal(parts[0]),
-                    new BigDecimal(parts[1])));
+                    lngLat[0],
+                    lngLat[1]));
         }
         return items;
     }
@@ -159,8 +159,8 @@ public class AmapClient {
             if (poiId == null || location == null) {
                 continue;
             }
-            String[] parts = location.split(",");
-            if (parts.length != 2) {
+            BigDecimal[] lngLat = parseLocation(location);
+            if (lngLat == null) {
                 continue;
             }
             items.add(new AmapPoi(
@@ -171,10 +171,28 @@ public class AmapClient {
                     city,
                     district,
                     text(poi, "address"),
-                    new BigDecimal(parts[0]),
-                    new BigDecimal(parts[1])));
+                    lngLat[0],
+                    lngLat[1]));
         }
         return items;
+    }
+
+    /**
+     * 解析高德的 "lng,lat"。脏数据（段数不对或非数字）返回 null，由调用方逐条跳过；
+     * 单点 regeo 的坐标由请求参数转换，不会走到这里。
+     */
+    private static BigDecimal[] parseLocation(String location) {
+        String[] parts = location.split(",");
+        if (parts.length != 2) {
+            return null;
+        }
+        try {
+            return new BigDecimal[]{
+                    new BigDecimal(parts[0].trim()),
+                    new BigDecimal(parts[1].trim())};
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     /** 高德字段可能是字符串、空数组或缺失，统一取第一个非空文本。 */

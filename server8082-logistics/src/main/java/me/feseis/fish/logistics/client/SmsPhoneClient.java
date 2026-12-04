@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.support.LogMask;
 import me.feseis.fish.sms.api.SmsApiPaths;
 import me.feseis.fish.sms.api.dto.PhoneExistsRespDTO;
 import org.springframework.stereotype.Component;
@@ -33,7 +34,7 @@ public class SmsPhoneClient {
                     .retrieve()
                     .body(PhoneExistsRespDTO.class);
         } catch (RestClientException e) {
-            log.warn("手机号沙盒查询失败 phone={} reason={}", phone, e.getMessage());
+            log.warn("手机号沙盒查询失败 phone={} reason={}", LogMask.maskPhone(phone), e.getMessage());
             throw BizException.of(ErrorCode.SMS_UNAVAILABLE);
         }
         if (resp == null) {

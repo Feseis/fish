@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.AuthInterceptor;
 import me.feseis.fish.logistics.config.interceptor.InternalTokenInterceptor;
 import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
+import me.feseis.fish.logistics.config.interceptor.WorkbenchPageInterceptor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -14,6 +15,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     private final AuthInterceptor authInterceptor;
     private final WorkbenchAdminInterceptor workbenchAdminInterceptor;
+    private final WorkbenchPageInterceptor workbenchPageInterceptor;
     private final InternalTokenInterceptor internalTokenInterceptor;
 
     @Override
@@ -30,6 +32,12 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/logistics/workbench/**")
                 .excludePathPatterns("/logistics/workbench/session/login")
                 .excludePathPatterns("/logistics/workbench/session/refresh");
+
+        registry.addInterceptor(workbenchPageInterceptor)
+                .addPathPatterns("/workbench/**")
+                .excludePathPatterns("/workbench/login")
+                .excludePathPatterns("/workbench/login.html")
+                .excludePathPatterns("/workbench/assets/**");
 
         registry.addInterceptor(internalTokenInterceptor)
                 .addPathPatterns("/logistics/internal/**");

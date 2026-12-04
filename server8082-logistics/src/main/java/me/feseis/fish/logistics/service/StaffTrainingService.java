@@ -15,6 +15,7 @@ import me.feseis.fish.logistics.mapper.StaffMapper;
 import me.feseis.fish.logistics.mapper.StaffTrainingMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffTrainingRow;
+import me.feseis.fish.logistics.support.LogMask;
 import me.feseis.fish.logistics.vo.staff.StaffTrainingIssueReqVO;
 import me.feseis.fish.logistics.vo.staff.StaffTrainingIssueRespVO;
 import me.feseis.fish.logistics.vo.staff.StaffTrainingReactivateReqVO;
@@ -81,7 +82,7 @@ public class StaffTrainingService {
             } catch (DuplicateKeyException e) {
                 // 凭证码撞 uk_voucher，或并发撞 uk_account_role；重试一次再判定
                 log.warn("发证冲突，第 {} 次重试 phone={} staffRole={}",
-                        attempt + 1, req.phone(), req.staffRole());
+                        attempt + 1, LogMask.maskPhone(req.phone()), req.staffRole());
             }
         }
         throw BizException.of(ErrorCode.VOUCHER_EXISTS, "凭证生成冲突，请重新提交");

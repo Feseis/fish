@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.contract.ServiceCode;
 import me.feseis.fish.sms.api.SmsApiPaths;
 import me.feseis.fish.sms.api.dto.SmsSendReqDTO;
+import me.feseis.fish.logistics.support.LogMask;
 import me.feseis.fish.sms.api.dto.SmsSendRespDTO;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -60,12 +61,12 @@ public class LogisticsSmsClient {
                     .body(SmsSendRespDTO.class);
             if (resp == null || !Integer.valueOf(RESULT_SUCCESS).equals(resp.result())) {
                 log.warn("签收短信投递失败 waybillId={} template={} phone={} reason={}",
-                        waybillId, templateCode, phone,
+                        waybillId, templateCode, LogMask.maskPhone(phone),
                         resp == null ? "空响应" : resp.failReason());
             }
         } catch (Exception e) {
             log.warn("签收短信调用失败 waybillId={} template={} phone={} reason={}",
-                    waybillId, templateCode, phone, e.getMessage());
+                    waybillId, templateCode, LogMask.maskPhone(phone), e.getMessage());
         }
     }
 }

@@ -13,6 +13,7 @@ import me.feseis.fish.auth.api.dto.WaybillCancelAuditReqDTO;
 import me.feseis.fish.contract.AuthHeaders;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.support.LogMask;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
@@ -109,7 +110,7 @@ public class AuthClient {
             }
             return response;
         } catch (RestClientException e) {
-            log.warn("auth 账号查询失败 phone={}: {}", phone, e.getMessage());
+            log.warn("auth 账号查询失败 phone={}: {}", LogMask.maskPhone(phone), e.getMessage());
             throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
         }
     }
@@ -157,7 +158,7 @@ public class AuthClient {
             return new LoginResult(body.accessToken(), body.accessExpiresAt(),
                     extractRefreshToken(entity.getHeaders()));
         } catch (RestClientException e) {
-            log.warn("auth 登录调用失败 phone={}: {}", phone, e.getMessage());
+            log.warn("auth 登录调用失败 phone={}: {}", LogMask.maskPhone(phone), e.getMessage());
             throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
         }
     }

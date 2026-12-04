@@ -9,7 +9,6 @@ import me.feseis.fish.logistics.client.AuthClient;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.ApprovalMapper;
-import me.feseis.fish.logistics.mapper.EventOutboxMapper;
 import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.StaffApplyMapper;
 import me.feseis.fish.logistics.mapper.StaffMapper;
@@ -26,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 入职：校验证书 → 建档 → 写申请与审核 → 凭证失效 → 授予员工角色。
- * 授予角色同步调用，失败整笔回滚；outbox 仅留审计痕迹。
+ * 授予角色同步调用，失败整笔回滚。
  */
 @Slf4j
 @Service
@@ -41,15 +40,12 @@ public class StaffApplyService {
     private static final int APPROVAL_PASSED = 2;
     private static final int BIZ_TYPE_STAFF_APPLY = 3;
 
-    private static final int EVENT_TARGET_AUTH = 1;
-    private static final int EVENT_TYPE_GRANT_ROLE = 1;
     private static final int AUTH_ROLE_STAFF = 2;
 
     private final StaffTrainingMapper staffTrainingMapper;
     private final StaffMapper staffMapper;
     private final StaffApplyMapper staffApplyMapper;
     private final ApprovalMapper approvalMapper;
-    private final EventOutboxMapper eventOutboxMapper;
     private final SiteMapper siteMapper;
     private final StaffNoGenerator staffNoGenerator;
     private final AuthClient authClient;
@@ -109,11 +105,6 @@ public class StaffApplyService {
         staffTrainingMapper.expireVoucher(training.getStaffTrainingId(), now);
 
         authClient.grantRole(accountId, AUTH_ROLE_STAFF);
-
-        String grantEventId = EVENT_TYPE_GRANT_ROLE + ":" + BIZ_TYPE_STAFF_APPLY + ":" + applyId
-                + ":" + accountId + ":" + AUTH_ROLE_STAFF;
-        eventOutboxMapper.insertRoleGrant(grantEventId, EVENT_TARGET_AUTH, EVENT_TYPE_GRANT_ROLE,
-                accountId, AUTH_ROLE_STAFF, BIZ_TYPE_STAFF_APPLY, applyId);
 
         SiteOptionRow site = siteMapper.findById(training.getLogisticsSiteId()).orElse(null);
         return new StaffApplyRespVO(

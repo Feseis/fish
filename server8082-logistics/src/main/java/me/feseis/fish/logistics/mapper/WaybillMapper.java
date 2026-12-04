@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -27,9 +28,19 @@ public interface WaybillMapper {
             + "#{freightAmount}, #{totalAmount}, #{priceRuleId}, #{payMethod}, #{payStatus}, #{status}, #{remark})")
     void insert(WaybillRow row);
 
+    /** 建支付单失败时的补偿删除：运单刚创建且无轨迹/交接单引用。 */
+    @Delete("DELETE FROM waybill WHERE waybill_id = #{waybillId}")
+    int deleteById(@Param("waybillId") String waybillId);
+
     /** 支付成功回写。条件更新保证重复投递只生效一次。 */
     @Update("UPDATE waybill SET pay_status = 1 WHERE waybill_id = #{waybillId} AND pay_status = 0")
     int markPaid(@Param("waybillId") String waybillId);
+
+    /** 退款完成回写；只覆盖已支付/无需支付，避免把未支付运单误置为已退款。 */
+    @Update("UPDATE waybill SET pay_status = #{payStatus} "
+            + "WHERE waybill_id = #{waybillId} AND pay_status IN (1, 2)")
+    int updatePayStatus(@Param("waybillId") String waybillId,
+                        @Param("payStatus") int payStatus);
 
     /** 支付成功后写入发货码。只在为空时写，重复投递不换码。 */
     @Update("UPDATE waybill SET pickup_code = #{pickupCode} "

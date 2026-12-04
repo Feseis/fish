@@ -63,13 +63,18 @@ public class WorkbenchSessionService {
      * 页面级会话校验：无 Cookie、续期失败或非管理员都视为未登录。
      * 仅供页面跳转判定，不抛业务异常。
      */
-    public boolean hasSession(String refreshToken) {
+    public boolean hasSession(String refreshToken, HttpServletResponse response) {
         if (refreshToken == null || refreshToken.isBlank()) {
             return false;
         }
         try {
             AuthClient.RefreshResult refreshed = authClient.refresh(refreshToken, null);
-            return properties.isAdmin(authClient.verify(refreshed.accessToken()).phone());
+            boolean admin = properties.isAdmin(authClient.verify(refreshed.accessToken()).phone());
+            if (admin) {
+                // 轮换后的 refresh 必须写回，否则页面下一次导航会因旧令牌失效被踢回登录页
+                writeRefreshCookie(response, refreshed.refreshToken());
+            }
+            return admin;
         } catch (RuntimeException e) {
             return false;
         }

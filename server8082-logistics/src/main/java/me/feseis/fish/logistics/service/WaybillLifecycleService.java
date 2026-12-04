@@ -3,7 +3,6 @@ package me.feseis.fish.logistics.service;
 import java.time.LocalDateTime;
 
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.client.LogisticsSmsClient;
 import me.feseis.fish.logistics.client.PaymentClient;
 import me.feseis.fish.logistics.support.PickupPhotoStorage;
@@ -33,7 +32,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 运单末端动作：揽收、签收、投递失败。全部要求在职员工。
  */
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WaybillLifecycleService {
@@ -246,34 +244,26 @@ public class WaybillLifecycleService {
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), to.status());
     }
 
-    /** 到付运单进入派送时建 48 小时到付单；失败不阻断派送。 */
+    /** 到付运单进入派送时建 48 小时到付单；失败抛出，回滚派送状态以便重试。 */
     private void createCollectPayment(WaybillRow waybill) {
         if (!Integer.valueOf(PAY_METHOD_COLLECT).equals(waybill.getPayMethod())) {
             return;
         }
-        try {
-            paymentClient.createOrder(BIZ_TYPE_WAYBILL, waybill.getWaybillId(),
-                    waybill.getTotalAmount(), PAY_CHANNEL_ALIPAY, PAY_METHOD_COLLECT,
-                    null, waybill.getReceiverPhone());
-        } catch (RuntimeException e) {
-            log.warn("到付单创建失败 waybillId={}: {}", waybill.getWaybillId(), e.getMessage());
-        }
+        paymentClient.createOrder(BIZ_TYPE_WAYBILL, waybill.getWaybillId(),
+                waybill.getTotalAmount(), PAY_CHANNEL_ALIPAY, PAY_METHOD_COLLECT,
+                null, waybill.getReceiverPhone());
     }
 
-    /** 退回签收后按原运费建欠费单，向寄件人收取；失败不阻断签收。 */
+    /** 退回签收后按原运费建欠费单，向寄件人收取；失败抛出，回滚签收以便重试。 */
     private void createReturnFeePayment(WaybillRow waybill) {
         String returnId = waybillReturnMapper.findLatestIdByWaybill(waybill.getWaybillId())
                 .orElse(null);
         if (returnId == null) {
             return;
         }
-        try {
-            paymentClient.createOrder(BIZ_TYPE_RETURN_FEE, returnId, waybill.getFreightAmount(),
-                    PAY_CHANNEL_MOCK, PAY_METHOD_COLLECT,
-                    waybill.getAuthAccountId(), waybill.getSenderPhone());
-        } catch (RuntimeException e) {
-            log.warn("退回运费单创建失败 waybillId={}: {}", waybill.getWaybillId(), e.getMessage());
-        }
+        paymentClient.createOrder(BIZ_TYPE_RETURN_FEE, returnId, waybill.getFreightAmount(),
+                PAY_CHANNEL_MOCK, PAY_METHOD_COLLECT,
+                waybill.getAuthAccountId(), waybill.getSenderPhone());
     }
 
     /** 投递失败不改变状态，只留轨迹；多次失败后由员工改用异常标记。 */

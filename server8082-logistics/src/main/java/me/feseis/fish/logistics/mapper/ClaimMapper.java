@@ -31,7 +31,8 @@ public interface ClaimMapper {
             + "WHERE c.claim_id = #{claimId}")
     Optional<ClaimRow> findById(@Param("claimId") String claimId);
 
-    @Select("SELECT claim_id, status FROM claim WHERE claim_id = #{claimId} FOR UPDATE")
+    @Select("SELECT claim_id, status, approved_amount FROM claim "
+            + "WHERE claim_id = #{claimId} FOR UPDATE")
     Optional<ClaimRow> lockById(@Param("claimId") String claimId);
 
     @Select("SELECT " + COLUMNS + "FROM claim c LEFT JOIN waybill w ON w.waybill_id = c.waybill_id "

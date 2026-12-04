@@ -4,6 +4,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.mapper.WorkbenchAuditMapper;
 import me.feseis.fish.logistics.mapper.model.WorkbenchAuditRow;
+import me.feseis.fish.logistics.support.LogMask;
 import org.springframework.stereotype.Service;
 
 /**
@@ -28,7 +29,8 @@ public class WorkbenchAuditService {
             row.setDetail(truncate(detail, 500));
             auditMapper.insert(row);
         } catch (RuntimeException e) {
-            log.warn("工作台审计写入失败 action={} phone={}: {}", action, phone, e.getMessage());
+            log.warn("工作台审计写入失败 action={} phone={}: {}", action,
+                    LogMask.maskPhone(phone), e.getMessage());
         }
     }
 

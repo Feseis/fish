@@ -5,7 +5,6 @@ import java.util.List;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
-import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.service.SiteWorkbenchService;
 import me.feseis.fish.logistics.service.workbench.WorkbenchAuditService;
 import me.feseis.fish.logistics.vo.staff.SiteOptionVO;
@@ -30,15 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class WorkbenchOperationController {
 
     private final SiteWorkbenchService siteWorkbenchService;
-    private final SiteMapper siteMapper;
     private final WorkbenchAuditService auditService;
 
     @GetMapping("/sites")
     public List<SiteOptionVO> sites() {
-        return siteMapper.listAll().stream()
-                .map(row -> new SiteOptionVO(row.getSiteId(), row.getSiteCode(), row.getSiteName(),
-                        row.getSiteType(), row.getEnabled()))
-                .toList();
+        return siteWorkbenchService.sites();
     }
 
     @GetMapping("/sites/{siteCode}/stored-waybills")

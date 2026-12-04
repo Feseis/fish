@@ -1,23 +1,18 @@
 package me.feseis.fish.logistics.controller;
 
-import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.WorkbenchConstants;
-import me.feseis.fish.logistics.service.workbench.WorkbenchSessionService;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
  * 网点工作台页面入口：对外使用无 .html 后缀的地址，内部转发到静态页。
- * 除登录页外，页面在服务端先校验管理台会话，未登录一律跳登录页。
+ * 页面会话由 WorkbenchPageInterceptor 统一校验，这里只做转发。
  */
 @Controller
-@RequiredArgsConstructor
 public class WorkbenchPageController {
 
     private static final String LOGIN_REDIRECT = "redirect:/workbench/login";
-
-    private final WorkbenchSessionService sessionService;
 
     @GetMapping("/workbench")
     public String root() {
@@ -108,6 +103,6 @@ public class WorkbenchPageController {
     }
 
     private String page(String refreshToken, String target) {
-        return sessionService.hasSession(refreshToken) ? "forward:" + target : LOGIN_REDIRECT;
+        return "forward:" + target;
     }
 }

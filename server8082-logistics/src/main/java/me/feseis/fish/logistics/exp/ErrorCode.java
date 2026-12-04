@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
 
     INVALID_PARAM(HttpStatus.BAD_REQUEST, "参数校验失败"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
     DATA_CONFLICT(HttpStatus.CONFLICT, "数据冲突"),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "登录已失效"),
     INTERNAL_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "内部调用凭证无效"),

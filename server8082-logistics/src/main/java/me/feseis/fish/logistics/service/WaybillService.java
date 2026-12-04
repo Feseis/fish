@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
@@ -23,14 +24,22 @@ import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
 import me.feseis.fish.logistics.mapper.WaybillCancelMapper;
+import me.feseis.fish.logistics.mapper.WaybillExceptionMapper;
+import me.feseis.fish.logistics.mapper.WaybillInsuranceMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.model.WaybillExceptionRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
+import me.feseis.fish.logistics.state.WaybillEvent;
+import me.feseis.fish.logistics.state.WaybillState;
+import me.feseis.fish.logistics.state.WaybillStateMachine;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 下单：超区校验 → 计费 → 生成运单号 → 落库。不写支付单，不写首条轨迹。
+ * 下单：超区校验 → 计费 → 生成运单号 → 本地短事务落库 → 事务外建支付单。
+ * 支付单不在数据库事务内创建，避免网络调用长期持有连接与行锁。
  */
 @Service
 @RequiredArgsConstructor
@@ -43,7 +52,14 @@ public class WaybillService {
     private static final int PAY_CHANNEL_MOCK = 1;
     private static final int PAY_STATUS_UNPAID = 0;
     private static final int PAY_STATUS_NOT_REQUIRED = 2;
+    /** 已退款：取消/退回触发支付侧退款完成后的快照。 */
+    private static final int PAY_STATUS_REFUNDED = 3;
     private static final int BIZ_TYPE_WAYBILL = 1;
+
+    private static final int STATUS_SIGNED = 5;
+    private static final int EXCEPTION_REASON_COLLECT_TIMEOUT = 8;
+    private static final int OP_SYSTEM = 1;
+    private static final int TRACE_EXCEPTION = 7;
     /** 用户支付窗口；与 payment 的 USER_PAY_TTL 保持一致。 */
     private static final int USER_PAY_MINUTES = 30;
 
@@ -60,8 +76,11 @@ public class WaybillService {
     private final StaffGuard staffGuard;
     private final WaybillTraceService waybillTraceService;
     private final PaymentClient paymentClient;
+    private final WaybillExceptionMapper waybillExceptionMapper;
+    private final WaybillInsuranceMapper waybillInsuranceMapper;
+    private final WaybillStateMachine stateMachine;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public WaybillCreateRespVO create(String accountId, String accountPhone, String accountName,
                                       String accountNickname, WaybillCreateReqVO req) {
         if (paymentClient.hasArrears(firstNonBlank(accountPhone, req.sender().phone()))) {
@@ -84,11 +103,9 @@ public class WaybillService {
                 : quote.freightAmount().add(insuranceProduct.getPremiumAmount());
 
         String waybillId = UUID.randomUUID().toString();
-        String waybillNo = waybillNoGenerator.next();
 
         WaybillRow row = new WaybillRow();
         row.setWaybillId(waybillId);
-        row.setWaybillNo(waybillNo);
         row.setAuthAccountId(accountId);
 
         row.setSenderName(firstNonBlank(accountName, accountNickname, req.sender().name()));
@@ -129,30 +146,88 @@ public class WaybillService {
         row.setStatus(STATUS_PENDING_PICKUP);
         row.setRemark(req.remark());
 
-        waybillMapper.insert(row);
-
-        WaybillInsuranceVO insurance = insuranceProduct == null ? null
-                : insuranceService.insure(waybillId, insuranceProduct, LocalDateTime.now());
+        LocalWaybill local = transactionTemplate.execute(tx -> {
+            // 取号器要求在外层事务内执行，取号与插入同成同败
+            row.setWaybillNo(waybillNoGenerator.next());
+            waybillMapper.insert(row);
+            WaybillInsuranceVO insurance = insuranceProduct == null ? null
+                    : insuranceService.insure(waybillId, insuranceProduct, LocalDateTime.now());
+            WaybillRow saved = waybillMapper.findOwned(waybillId, accountId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+            return new LocalWaybill(insurance, saved.getCreatedAt());
+        });
 
         if (Integer.valueOf(PAY_METHOD_PREPAID).equals(req.payMethod())) {
             int payChannel = req.payChannel() == null ? PAY_CHANNEL_MOCK : req.payChannel();
-            paymentClient.createOrder(BIZ_TYPE_WAYBILL, waybillId, totalAmount,
-                    payChannel, PAY_METHOD_PREPAID, accountId, req.sender().phone());
+            try {
+                paymentClient.createOrder(BIZ_TYPE_WAYBILL, waybillId, totalAmount,
+                        payChannel, PAY_METHOD_PREPAID, accountId, req.sender().phone());
+            } catch (RuntimeException e) {
+                // 支付单建失败：回滚已提交的运单，避免留下无法支付的孤儿单
+                try {
+                    transactionTemplate.executeWithoutResult(tx -> {
+                        waybillInsuranceMapper.deleteByWaybillId(waybillId);
+                        waybillMapper.deleteById(waybillId);
+                    });
+                } catch (RuntimeException cleanupError) {
+                    e.addSuppressed(cleanupError);
+                }
+                throw e;
+            }
         }
-
-        WaybillRow saved = waybillMapper.findOwned(waybillId, accountId)
-                .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
 
         return new WaybillCreateRespVO(
                 waybillId,
-                waybillNo,
+                row.getWaybillNo(),
                 STATUS_PENDING_PICKUP,
                 quote.freightRelationId(),
                 quote.priceRuleId(),
                 quote.freightAmount(),
-                insurance,
+                local.insurance(),
                 totalAmount,
-                saved.getCreatedAt());
+                local.createdAt());
+    }
+
+    /** 退款完成回写：pay_status 置 3，重复调用不再覆盖。 */
+    public void markRefunded(String waybillId) {
+        waybillMapper.updatePayStatus(waybillId, PAY_STATUS_REFUNDED);
+    }
+
+    /**
+     * 到付超时未付登记异常：系统操作，写异常记录与轨迹。
+     * 已签收或已处于异常时直接跳过，保证事件重复投递幂等。
+     */
+    public void markCollectTimeout(String waybillId) {
+        transactionTemplate.executeWithoutResult(tx -> {
+            WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId).orElse(null);
+            int bizStatus = waybill == null || waybill.getBizStatus() == null
+                    ? 0 : waybill.getBizStatus();
+            if (waybill == null
+                    || bizStatus != 0
+                    || Integer.valueOf(STATUS_SIGNED).equals(waybill.getStatus())
+                    || Integer.valueOf(1).equals(waybill.getExceptionStatus())) {
+                return;
+            }
+            WaybillState to = stateMachine.fire(waybill, WaybillEvent.EXCEPTION_MARK);
+
+            WaybillExceptionRow row = new WaybillExceptionRow();
+            row.setWaybillExceptionId(UUID.randomUUID().toString());
+            row.setWaybillId(waybillId);
+            row.setExceptionReasonId(EXCEPTION_REASON_COLLECT_TIMEOUT);
+            row.setExceptionRemark("到付超时未付");
+            row.setOperatorType(OP_SYSTEM);
+            row.setOperatorId(null);
+            row.setOperatorName("系统");
+            row.setStatusBefore(to.status());
+            waybillExceptionMapper.insert(row);
+
+            waybillTraceService.write(waybillId, OP_SYSTEM, null, "系统",
+                    TRACE_EXCEPTION, to, null, LocalDateTime.now());
+        });
+    }
+
+    /** 本地短事务产物，支付单在事务提交后再创建。 */
+    private record LocalWaybill(WaybillInsuranceVO insurance, LocalDateTime createdAt) {
     }
 
     /** 支付成功回写：来源为 payment 的 outbox 投递，条件更新保证幂等；首次成功时生成发货码。 */
@@ -162,7 +237,7 @@ public class WaybillService {
             return;
         }
         for (int attempt = 0; attempt < PICKUP_CODE_MAX_ATTEMPTS; attempt++) {
-            String code = String.format("%06d", PICKUP_CODE_RANDOM.nextInt(PICKUP_CODE_BOUND));
+            String code = String.format(Locale.ROOT, "%06d", PICKUP_CODE_RANDOM.nextInt(PICKUP_CODE_BOUND));
             try {
                 waybillMapper.updatePickupCode(waybillId, code);
                 return;
