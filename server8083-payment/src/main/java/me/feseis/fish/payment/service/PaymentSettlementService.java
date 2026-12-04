@@ -16,10 +16,11 @@ import me.feseis.fish.payment.mapper.model.RefundRow;
 import me.feseis.fish.payment.support.PaymentNoGenerator;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 业务终止结算：运单取消或退回时，关闭该运单下未支付的支付单，已支付单建全额退款。
+ * 退款单先短事务落库提交，渠道退款在事务外调用，成功后再短事务回写，避免长事务包裹 HTTP。
  * 幂等由 refund.uk_payment 兜底，事件重复投递不会产生第二笔退款。
  */
 @Slf4j
@@ -49,8 +50,8 @@ public class PaymentSettlementService {
     private final PaymentOutboxMapper paymentOutboxMapper;
     private final PaymentNoGenerator paymentNoGenerator;
     private final AlipayPaymentService alipayPaymentService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public BizTerminatedRespDTO settle(BizTerminatedReqDTO req) {
         List<PaymentRow> rows = paymentMapper.findByBizAll(BIZ_TYPE_WAYBILL, req.waybillId());
         LocalDateTime now = LocalDateTime.now();
@@ -59,15 +60,31 @@ public class PaymentSettlementService {
         int skipped = 0;
 
         for (PaymentRow row : rows) {
-            int status = row.getStatus();
+            int status = row.getStatus() == null ? 0 : row.getStatus();
             if (status == STATUS_PENDING || status == STATUS_FAILED) {
-                closed += paymentMapper.close(row.getPaymentId(), now);
+                Integer affected = transactionTemplate.execute(
+                        tx -> paymentMapper.close(row.getPaymentId(), now));
+                closed += affected == null ? 0 : affected;
             } else if (status == STATUS_PAID) {
-                if (createRefund(row, req, now)) {
-                    refunded++;
-                } else {
+                RefundRow refund = createRefund(row, req);
+                if (refund == null) {
                     skipped++;
+                    continue;
                 }
+                if (!Integer.valueOf(CHANNEL_MOCK).equals(row.getPayChannel())) {
+                    try {
+                        alipayPaymentService.refund(row.getPaymentNo(), refund.getRefundNo(),
+                                refund.getAmount());
+                    } catch (RuntimeException e) {
+                        // 渠道退款失败：退款单停在待退款，由回查任务或人工补偿重试
+                        log.warn("渠道退款失败，退款单待处理 paymentId={} refundNo={}: {}",
+                                row.getPaymentId(), refund.getRefundNo(), e.getMessage());
+                        refunded++;
+                        continue;
+                    }
+                }
+                markRefunded(row, refund, now);
+                refunded++;
             } else {
                 skipped++;
             }
@@ -75,48 +92,46 @@ public class PaymentSettlementService {
         return new BizTerminatedRespDTO(closed, refunded, skipped);
     }
 
-    /** @return true 表示本次新建了退款单；已有退款单或并发撞唯一键返回 false。 */
-    private boolean createRefund(PaymentRow payment, BizTerminatedReqDTO req, LocalDateTime now) {
+    /** 退款单短事务落库并提交；已有退款单或并发撞唯一键返回 null。 */
+    private RefundRow createRefund(PaymentRow payment, BizTerminatedReqDTO req) {
         if (refundMapper.findByPaymentId(payment.getPaymentId()).isPresent()) {
-            return false;
+            return null;
         }
 
         RefundRow refund = new RefundRow();
         refund.setRefundId(UUID.randomUUID().toString());
-        refund.setRefundNo(paymentNoGenerator.nextRefundNo());
         refund.setPaymentId(payment.getPaymentId());
         refund.setAmount(payment.getAmount());
         refund.setRefundSource(refundSourceOf(req.bizType()));
         refund.setReason(refundReasonOf(payment, req.bizType()));
         refund.setStatus(REFUND_PENDING);
         try {
-            refundMapper.insert(refund);
+            transactionTemplate.execute(tx -> {
+                refund.setRefundNo(paymentNoGenerator.nextRefundNo());
+                refundMapper.insert(refund);
+                return null;
+            });
         } catch (DuplicateKeyException e) {
-            return false;
+            return null;
         }
+        return refund;
+    }
 
-        if (!Integer.valueOf(CHANNEL_MOCK).equals(payment.getPayChannel())) {
-            try {
-                alipayPaymentService.refund(payment.getPaymentNo(), refund.getRefundNo(),
-                        refund.getAmount());
-            } catch (RuntimeException e) {
-                // 渠道退款失败：退款单停在待退款，由回查任务或人工补偿重试
-                log.warn("渠道退款失败，退款单待处理 paymentId={} refundNo={}: {}",
-                        payment.getPaymentId(), refund.getRefundNo(), e.getMessage());
-                return true;
-            }
-        }
-
+    /** 退款成功回写短事务：退款单、支付单与退款完成事件同事务提交。 */
+    private void markRefunded(PaymentRow payment, RefundRow refund, LocalDateTime now) {
         String channelRefundNo = Integer.valueOf(CHANNEL_MOCK).equals(payment.getPayChannel())
                 ? "MOCK-R-" + refund.getRefundNo()
                 : "ALIPAY-R-" + refund.getRefundNo();
-        refundMapper.markRefunded(refund.getRefundId(), channelRefundNo, now);
-        paymentMapper.markRefunded(payment.getPaymentId());
-        String refundEventId = OUTBOX_REFUND_DONE + ":" + payment.getBizType() + ":" + payment.getBizId()
-                + ":" + refund.getRefundId();
-        paymentOutboxMapper.insert(refundEventId, OUTBOX_TARGET_LOGISTICS, OUTBOX_REFUND_DONE,
-                payment.getBizType(), payment.getBizId(), payment.getPaymentId(), refund.getRefundId());
-        return true;
+        String refundEventId = OUTBOX_REFUND_DONE + ":" + payment.getBizType() + ":"
+                + payment.getBizId() + ":" + refund.getRefundId();
+        transactionTemplate.execute(tx -> {
+            refundMapper.markRefunded(refund.getRefundId(), channelRefundNo, now);
+            paymentMapper.markRefunded(payment.getPaymentId());
+            paymentOutboxMapper.insert(refundEventId, OUTBOX_TARGET_LOGISTICS, OUTBOX_REFUND_DONE,
+                    payment.getBizType(), payment.getBizId(), payment.getPaymentId(),
+                    refund.getRefundId());
+            return null;
+        });
     }
 
     private static int refundSourceOf(int bizType) {

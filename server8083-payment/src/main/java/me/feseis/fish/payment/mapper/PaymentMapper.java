@@ -45,6 +45,12 @@ public interface PaymentMapper {
     @Update("UPDATE payment SET channel_pay_url = #{url} WHERE payment_id = #{paymentId}")
     int updateChannelPayUrl(@Param("paymentId") String paymentId, @Param("url") String url);
 
+    /** 换渠道建单激活：临时非活跃单（status=3）转待支付并写渠道二维码。 */
+    @Update("UPDATE payment SET status = 1, channel_pay_url = #{channelPayUrl} "
+            + "WHERE payment_id = #{paymentId} AND status = 3")
+    int activatePending(@Param("paymentId") String paymentId,
+                        @Param("channelPayUrl") String channelPayUrl);
+
     /** 模拟支付成功：渠道流水写 MOCK 前缀，保证与沙箱的数据形态一致。 */
     @Update("UPDATE payment SET status = 2, paid_at = #{paidAt}, "
             + "channel_trade_no = CONCAT('MOCK-T-', payment_no), "
@@ -92,8 +98,9 @@ public interface PaymentMapper {
             + "WHERE payment_id = #{paymentId} AND status IN (1, 3)")
     int close(@Param("paymentId") String paymentId, @Param("closedAt") LocalDateTime closedAt);
 
-    /** 定时任务：取出已过期的待支付/支付失败单，逐单关闭并写事件。 */
-    @Select("SELECT * FROM payment WHERE status IN (1, 3) AND expire_at < #{now} "
+    /** 定时任务：取出已过期的寄付/预付待支付单；到付单交给 6 次催付收口，不在此提前关闭。 */
+    @Select("SELECT * FROM payment WHERE status IN (1, 3) "
+            + "AND (pay_method IS NULL OR pay_method <> 2) AND expire_at < #{now} "
             + "ORDER BY payment_id LIMIT #{limit}")
     List<PaymentRow> listExpiredForClose(@Param("now") LocalDateTime now,
                                          @Param("limit") int limit);
@@ -102,17 +109,20 @@ public interface PaymentMapper {
     @Update("UPDATE payment SET status = 5 WHERE payment_id = #{paymentId} AND status = 2")
     int markRefunded(@Param("paymentId") String paymentId);
 
-    /** 到付催付：已到提醒时间且未满 6 次。 */
-    @Select("SELECT * FROM payment WHERE status = 1 AND remind_count < 6 "
+    /** 到付催付：只取运单到付单，已到提醒时间且未满 6 次；退回运费走独立欠费催收。 */
+    @Select("SELECT * FROM payment WHERE status = 1 AND biz_type = 1 AND pay_method = 2 "
+            + "AND remind_count < 6 "
             + "AND next_remind_at IS NOT NULL AND next_remind_at <= #{now} "
             + "ORDER BY next_remind_at ASC LIMIT #{limit}")
     List<PaymentRow> findDueReminders(@Param("now") LocalDateTime now,
                                       @Param("limit") int limit);
 
+    /** 催付抢占：仅当仍是期望次数且待支付时递增并顺延，避免并发重复发送。 */
     @Update("UPDATE payment SET remind_count = remind_count + 1, next_remind_at = #{nextRemindAt} "
-            + "WHERE payment_id = #{paymentId} AND status = 1")
-    int markReminded(@Param("paymentId") String paymentId,
-                     @Param("nextRemindAt") LocalDateTime nextRemindAt);
+            + "WHERE payment_id = #{paymentId} AND status = 1 AND remind_count = #{expectedCount}")
+    int markRemindedIfCount(@Param("paymentId") String paymentId,
+                            @Param("expectedCount") int expectedCount,
+                            @Param("nextRemindAt") LocalDateTime nextRemindAt);
 
     /** 第 6 次催付前条件递增：仅当仍是第 5 次且待支付时生效，抢占本次收尾权。 */
     @Update("UPDATE payment SET remind_count = remind_count + 1 "

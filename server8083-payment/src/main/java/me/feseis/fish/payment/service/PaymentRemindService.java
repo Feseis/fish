@@ -13,11 +13,12 @@ import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
 import me.feseis.fish.payment.mapper.PaymentReminderMapper;
 import me.feseis.fish.payment.mapper.model.PaymentRow;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 到付催付与退回运费欠费催收，短信走 sms-server。
  * 到付每 8 小时一次共 6 次；欠费在关闭后第 1/3/7 天各一次。
+ * 每次催付先用条件更新抢占次数，短信发送在事务外执行。
  */
 @Slf4j
 @Service
@@ -27,6 +28,7 @@ public class PaymentRemindService {
     private static final int REMIND_TYPE_COLLECT = 1;
     private static final int REMIND_TYPE_ARREARS = 2;
     private static final int CHANNEL_SMS = 1;
+    private static final int RESULT_PENDING = 0;
     private static final int RESULT_OK = 1;
     private static final int RESULT_FAIL = 2;
     private static final int MAX_COLLECT = 6;
@@ -46,20 +48,26 @@ public class PaymentRemindService {
     private final PaymentReminderMapper reminderMapper;
     private final PaymentOutboxMapper outboxMapper;
     private final PaymentSmsClient smsClient;
+    private final TransactionTemplate transactionTemplate;
 
     /** 每 8 小时一次，共 6 次；第 6 次后置超时待介入并写到付超时报备。 */
-    @Transactional
     public int remindDue(int limit) {
         LocalDateTime now = LocalDateTime.now();
         List<PaymentRow> rows = paymentMapper.findDueReminders(now, limit);
         int sent = 0;
         for (PaymentRow row : rows) {
-            int next = (row.getRemindCount() == null ? 0 : row.getRemindCount()) + 1;
+            int expected = row.getRemindCount() == null ? 0 : row.getRemindCount();
+            int next = expected + 1;
             boolean finalRemind = next >= MAX_COLLECT;
-            if (finalRemind && paymentMapper.incrementRemindCount(row.getPaymentId()) == 0) {
+            int claimed = finalRemind
+                    ? paymentMapper.incrementRemindCount(row.getPaymentId())
+                    : paymentMapper.markRemindedIfCount(row.getPaymentId(), expected,
+                            now.plusHours(COLLECT_INTERVAL_HOURS));
+            if (claimed != 1) {
                 log.info("到付催付第 {} 次已被并发处理，跳过 paymentId={}", next, row.getPaymentId());
                 continue;
             }
+
             boolean ok = smsClient.send(phoneOf(row),
                     finalRemind ? TEMPLATE_PAY_FINAL : TEMPLATE_PAY_REMIND,
                     finalRemind
@@ -68,27 +76,28 @@ public class PaymentRemindService {
                                     expireOf(row), payLink(row)),
                     row.getPaymentId());
 
-            if (finalRemind) {
-                paymentMapper.markRemindExhausted(row.getPaymentId());
-                outboxMapper.insert(eventId(EVENT_COLLECT_TIMEOUT, row, row.getPaymentId()),
-                        TARGET_LOGISTICS, EVENT_COLLECT_TIMEOUT,
-                        row.getBizType(), row.getBizId(), row.getPaymentId(), null);
-            } else {
-                paymentMapper.markReminded(row.getPaymentId(),
-                        now.plusHours(COLLECT_INTERVAL_HOURS));
-            }
-            reminderMapper.insert(row.getPaymentId(), REMIND_TYPE_COLLECT, next,
-                    CHANNEL_SMS, phoneOf(row), ok ? RESULT_OK : RESULT_FAIL,
-                    ok ? null : "短信发送失败");
+            transactionTemplate.execute(tx -> {
+                if (finalRemind) {
+                    // 只有真正流转到超时待介入才写事件，避免用户中途支付后误报到付超时
+                    if (paymentMapper.markRemindExhausted(row.getPaymentId()) == 1) {
+                        outboxMapper.insert(eventId(EVENT_COLLECT_TIMEOUT, row, row.getPaymentId()),
+                                TARGET_LOGISTICS, EVENT_COLLECT_TIMEOUT,
+                                row.getBizType(), row.getBizId(), row.getPaymentId(), null);
+                    }
+                }
+                reminderMapper.insertIgnore(row.getPaymentId(), REMIND_TYPE_COLLECT, next,
+                        CHANNEL_SMS, phoneOf(row), ok ? RESULT_OK : RESULT_FAIL,
+                        ok ? null : "短信发送失败");
+                return null;
+            });
             log.info("到付催付第 {} 次 paymentId={} phone={} sent={}",
-                    next, row.getPaymentId(), phoneOf(row), ok);
+                    next, row.getPaymentId(), maskPhone(phoneOf(row)), ok);
             sent++;
         }
         return sent;
     }
 
     /** 退回运费关闭后第 1/3/7 天各催收一次，按 (payment, type, no) 判重。 */
-    @Transactional
     public int remindArrears(int limit) {
         LocalDateTime now = LocalDateTime.now();
         int sent = 0;
@@ -98,17 +107,19 @@ public class PaymentRemindService {
             }
             long days = ChronoUnit.DAYS.between(row.getClosedAt(), now);
             int no = days >= 7 ? 3 : days >= 3 ? 2 : 1;
-            if (reminderMapper.exists(row.getPaymentId(), REMIND_TYPE_ARREARS, no) > 0) {
+            // 先抢占插入：多实例下只有一条 (payment, type, no) 记录能插入成功，成功者才发短信
+            int claimed = reminderMapper.insertIgnore(row.getPaymentId(), REMIND_TYPE_ARREARS, no,
+                    CHANNEL_SMS, phoneOf(row), RESULT_PENDING, null);
+            if (claimed != 1) {
                 continue;
             }
             boolean ok = smsClient.send(phoneOf(row), TEMPLATE_ARREARS,
                     List.of(row.getPaymentNo(), amountOf(row), payLink(row)),
                     row.getPaymentId());
-            reminderMapper.insert(row.getPaymentId(), REMIND_TYPE_ARREARS, no,
-                    CHANNEL_SMS, phoneOf(row), ok ? RESULT_OK : RESULT_FAIL,
-                    ok ? null : "短信发送失败");
+            reminderMapper.updateResult(row.getPaymentId(), REMIND_TYPE_ARREARS, no,
+                    ok ? RESULT_OK : RESULT_FAIL, ok ? null : "短信发送失败");
             log.info("欠费催收第 {} 次 paymentId={} phone={} sent={}",
-                    no, row.getPaymentId(), phoneOf(row), ok);
+                    no, row.getPaymentId(), maskPhone(phoneOf(row)), ok);
             sent++;
         }
         return sent;
@@ -116,6 +127,17 @@ public class PaymentRemindService {
 
     private static String phoneOf(PaymentRow row) {
         return row.getPayerPhone() == null ? "" : row.getPayerPhone();
+    }
+
+    /** 日志手机号脱敏：保留前 3 位与后 4 位。 */
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return "";
+        }
+        if (phone.length() < 7) {
+            return "***";
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 
     private static String amountOf(PaymentRow row) {

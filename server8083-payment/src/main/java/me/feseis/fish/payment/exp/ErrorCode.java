@@ -15,6 +15,8 @@ public enum ErrorCode {
     CHANNEL_NOT_SUPPORTED(HttpStatus.UNPROCESSABLE_ENTITY, "支付渠道未接入"),
     CHANNEL_ERROR(HttpStatus.BAD_GATEWAY, "支付渠道调用失败"),
     DUPLICATE_PAYMENT(HttpStatus.CONFLICT, "该业务已有成功支付"),
+    INTERNAL_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "内部令牌无效"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),
     INTERNAL(HttpStatus.INTERNAL_SERVER_ERROR, "系统内部错误");
 

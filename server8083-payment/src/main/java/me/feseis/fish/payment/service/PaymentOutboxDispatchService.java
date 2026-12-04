@@ -2,7 +2,7 @@ package me.feseis.fish.payment.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +14,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * payment_outbox 投递器。当前只处理 event_type=3 支付成功 → logistics 回写 pay_status。
+ * payment_outbox 投递器。按租约逐行认领事件，HTTP 投递不占用数据库事务或命名锁。
  * 手动 dispatch 立即补投；定时任务按 next_retry_at 投递。
  */
 @Slf4j
@@ -29,11 +29,11 @@ public class PaymentOutboxDispatchService {
     private static final int EVENT_PAYMENT_TIMEOUT = 4;
     private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int MAX_RETRY = 3;
+    private static final long LEASE_SECONDS = 300;
 
     private final PaymentOutboxMapper outboxMapper;
     private final LogisticsClient logisticsClient;
     private final PaymentSmsClient smsClient;
-    private final ReentrantLock lock = new ReentrantLock();
 
     @Value("${payment.alert.phone:}")
     private String alertPhone;
@@ -57,46 +57,42 @@ public class PaymentOutboxDispatchService {
     }
 
     private void dispatch(int limit, boolean ignoreBackoff) {
-        if (!lock.tryLock()) {
-            log.info("支付事件投递正在执行，本次跳过");
+        String leaseOwner = UUID.randomUUID().toString();
+        int claimed = ignoreBackoff
+                ? outboxMapper.claimPending(TARGET_LOGISTICS, leaseOwner, (int) LEASE_SECONDS, limit)
+                : outboxMapper.claimDue(TARGET_LOGISTICS, leaseOwner, (int) LEASE_SECONDS, limit);
+        if (claimed == 0) {
             return;
         }
-        Integer acquired = null;
+        for (PaymentOutboxRow row : outboxMapper.findClaimed(leaseOwner)) {
+            this.dispatchOne(row, leaseOwner);
+        }
+    }
+
+    private void dispatchOne(PaymentOutboxRow row, String leaseOwner) {
         try {
-            acquired = outboxMapper.acquireDispatchLock();
-            if (acquired == null || acquired != 1) {
-                log.info("其他实例正在投递支付事件，本次跳过");
-                return;
+            this.handle(row);
+            if (outboxMapper.markDelivered(row.getPaymentOutboxId(), leaseOwner) != 1) {
+                log.warn("支付事件租约已失效，投递结果未回写 eventId={}", row.getPaymentOutboxId());
             }
-            List<PaymentOutboxRow> pending = ignoreBackoff
-                    ? outboxMapper.findPending(TARGET_LOGISTICS, limit)
-                    : outboxMapper.findDue(TARGET_LOGISTICS, LocalDateTime.now(), limit);
-            for (PaymentOutboxRow row : pending) {
-                try {
-                    this.handle(row);
-                    outboxMapper.markDelivered(row.getPaymentOutboxId());
-                } catch (RuntimeException e) {
-                    String error = truncate(e.getMessage() == null
-                            ? e.getClass().getSimpleName() : e.getMessage());
-                    log.warn("支付事件投递失败 eventId={} waybillId={}: {}",
-                            row.getPaymentOutboxId(), row.getBizId(), error);
-                    int retryCount = row.getRetryCount() == null ? 1 : row.getRetryCount() + 1;
-                    if (retryCount >= MAX_RETRY) {
-                        outboxMapper.markAbandoned(row.getPaymentOutboxId(), error);
-                        log.error("支付事件已放弃，需人工重投 eventId={} eventType={} bizId={}",
-                                row.getPaymentOutboxId(), row.getEventType(), row.getBizId());
-                        notifyAlert(row, error);
-                    } else {
-                        outboxMapper.markRetry(row.getPaymentOutboxId(), retryCount,
-                                LocalDateTime.now().plusMinutes(retryCount), error);
-                    }
+        } catch (RuntimeException e) {
+            String error = truncate(e.getMessage() == null
+                    ? e.getClass().getSimpleName() : e.getMessage());
+            log.warn("支付事件投递失败 eventId={} waybillId={}: {}",
+                    row.getPaymentOutboxId(), row.getBizId(), error);
+            int retryCount = row.getRetryCount() == null ? 1 : row.getRetryCount() + 1;
+            if (retryCount >= MAX_RETRY) {
+                if (outboxMapper.markAbandoned(row.getPaymentOutboxId(), leaseOwner, error) == 1) {
+                    log.error("支付事件已放弃，需人工重投 eventId={} eventType={} bizId={}",
+                            row.getPaymentOutboxId(), row.getEventType(), row.getBizId());
+                    notifyAlert(row, error);
+                } else {
+                    log.warn("支付事件租约已失效，放弃结果未回写 eventId={}", row.getPaymentOutboxId());
                 }
+            } else if (outboxMapper.markRetry(row.getPaymentOutboxId(), leaseOwner, retryCount,
+                    LocalDateTime.now().plusMinutes(retryCount), error) != 1) {
+                log.warn("支付事件租约已失效，重试结果未回写 eventId={}", row.getPaymentOutboxId());
             }
-        } finally {
-            if (acquired != null && acquired == 1) {
-                outboxMapper.releaseDispatchLock();
-            }
-            lock.unlock();
         }
     }
 
@@ -109,24 +105,41 @@ public class PaymentOutboxDispatchService {
                             row.getBizType(), row.getBizId());
                     return;
                 }
-                logisticsClient.markWaybillPaid(row.getBizId());
+                logisticsClient.markWaybillPaid(requireBizId(row));
             }
-            case EVENT_REFUND_DONE ->
-                    log.info("退款完成事件已送达 logistics paymentId={} refundId={}",
-                            row.getPaymentId(), row.getRefundId());
-            case EVENT_COLLECT_TIMEOUT ->
-                    log.info("到付超时报备已送达 logistics paymentId={} bizId={}",
-                            row.getPaymentId(), row.getBizId());
+            case EVENT_REFUND_DONE -> {
+                if (!Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())) {
+                    log.info("退款完成事件无需回写运单 bizType={} bizId={}",
+                            row.getBizType(), row.getBizId());
+                    return;
+                }
+                logisticsClient.markRefundDone(requireBizId(row));
+            }
+            case EVENT_COLLECT_TIMEOUT -> {
+                if (!Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())) {
+                    log.info("到付超时事件无需报备运单 bizType={} bizId={}",
+                            row.getBizType(), row.getBizId());
+                    return;
+                }
+                logisticsClient.notifyCollectTimeout(requireBizId(row));
+            }
             case EVENT_PAYMENT_TIMEOUT -> {
                 if (!Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())) {
                     log.info("支付超时事件无需收口运单 bizType={} bizId={}",
                             row.getBizType(), row.getBizId());
                     return;
                 }
-                logisticsClient.notifyPaymentTimeout(row.getBizId());
+                logisticsClient.notifyPaymentTimeout(requireBizId(row));
             }
             default -> throw new IllegalStateException("未实现的支付事件：" + eventType);
         }
+    }
+
+    private static String requireBizId(PaymentOutboxRow row) {
+        if (row.getBizId() == null || row.getBizId().isBlank()) {
+            throw new IllegalStateException("事件缺少 bizId eventId=" + row.getPaymentOutboxId());
+        }
+        return row.getBizId();
     }
 
     private void notifyAlert(PaymentOutboxRow row, String error) {

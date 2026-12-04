@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * 渠道支付成功入账。sync 与异步通知共用，三种结果：正常入账、重复通知幂等、关闭后迟到支付。
@@ -88,7 +90,7 @@ public class PaymentPaidService {
         if (updated == 1) {
             if (duplicate) {
                 createPendingRefund(current, REFUND_SOURCE_MANUAL, "重复支付退款");
-                alert("重复支付待退款", current, tradeNo);
+                alertAfterCommit("重复支付待退款", current, tradeNo);
                 return;
             }
             paymentMapper.findById(paymentId).ifPresent(paid ->
@@ -106,14 +108,20 @@ public class PaymentPaidService {
         if (Integer.valueOf(STATUS_CLOSED).equals(latest.getStatus())) {
             paymentMapper.markLatePaid(paymentId, tradeNo, paidAt);
             createPendingRefund(latest, REFUND_SOURCE_EXCEPTION, "关闭后迟到支付退款");
-            alert("关闭后迟到支付待退款", latest, tradeNo);
+            alertAfterCommit("关闭后迟到支付待退款", latest, tradeNo);
             return;
         }
         throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID);
     }
 
+    /** 重复支付：复用待退款单 + 资金告警，供模拟渠道与渠道回调统一收口。 */
+    public void markDuplicateForRefund(PaymentRow payment, String tradeNo) {
+        createPendingRefund(payment, REFUND_SOURCE_MANUAL, "重复支付退款");
+        alertAfterCommit("重复支付待退款", payment, tradeNo);
+    }
+
     /** 渠道已收款但本单不应占用业务成功位：同一事务落待退款单，按 uk_payment 幂等。 */
-    private void createPendingRefund(PaymentRow payment, int refundSource, String reason) {
+    public void createPendingRefund(PaymentRow payment, int refundSource, String reason) {
         if (refundMapper.findByPaymentId(payment.getPaymentId()).isPresent()) {
             return;
         }
@@ -129,6 +137,32 @@ public class PaymentPaidService {
             refundMapper.insert(refund);
         } catch (DuplicateKeyException e) {
             log.info("退款单已存在，跳过 paymentId={}", payment.getPaymentId());
+        }
+    }
+
+    /**
+     * 事务提交后再发资金告警：回滚不发、提交必发；无事务时直接发送。
+     * 短信失败只记录，不影响入账与退款。
+     */
+    private void alertAfterCommit(String scene, PaymentRow payment, String tradeNo) {
+        Runnable send = () -> {
+            try {
+                alert(scene, payment, tradeNo);
+            } catch (RuntimeException e) {
+                log.warn("资金告警发送异常 scene={} paymentId={}: {}",
+                        scene, payment.getPaymentId(), e.getMessage());
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            send.run();
+                        }
+                    });
+        } else {
+            send.run();
         }
     }
 

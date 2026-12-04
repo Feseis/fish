@@ -187,6 +187,7 @@ public class AlipayClient {
 
         String nodeJson = extractNodeJson(raw, nodeName);
         if (nodeJson == null) {
+            log.warn("支付宝响应无法解析 node={} raw={}", nodeName, raw);
             return AlipayResult.failure("BAD_RESPONSE", null, "支付宝响应格式异常", raw);
         }
 
@@ -210,20 +211,47 @@ public class AlipayClient {
     }
 
     private String post(String body) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(properties.gateway().trim()))
-                .timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build();
+        // 沙箱网关偶发 504/连接失败，重试一次可显著降低演示时的失败率
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(properties.gateway().trim()))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/x-www-form-urlencoded;charset=utf-8")
+                    .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                    .build();
+            try {
+                HttpResponse<String> response = this.httpClient.send(
+                        request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                int status = response.statusCode();
+                if (status >= 200 && status < 300) {
+                    return response.body() == null ? "" : response.body();
+                }
+                if (status >= 500 && attempt < 2) {
+                    log.warn("支付宝网关 HTTP {}，重试一次", status);
+                    sleepBeforeRetry();
+                    continue;
+                }
+                throw new IllegalStateException("支付宝网关 HTTP " + status);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("调用支付宝被中断", ex);
+            } catch (java.io.IOException ex) {
+                if (attempt < 2) {
+                    log.warn("支付宝网关调用失败：{}，重试一次", ex.getMessage());
+                    sleepBeforeRetry();
+                    continue;
+                }
+                throw new IllegalStateException(ex.getMessage(), ex);
+            }
+        }
+        throw new IllegalStateException("支付宝网关调用失败");
+    }
+
+    private static void sleepBeforeRetry() {
         try {
-            HttpResponse<String> response = this.httpClient.send(
-                    request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            return response.body() == null ? "" : response.body();
+            Thread.sleep(300);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("调用支付宝被中断", ex);
-        } catch (java.io.IOException ex) {
-            throw new IllegalStateException(ex.getMessage(), ex);
         }
     }
 

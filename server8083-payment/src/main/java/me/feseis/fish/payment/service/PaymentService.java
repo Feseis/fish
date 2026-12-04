@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.payment.api.dto.PaymentCreateReqDTO;
 import me.feseis.fish.payment.support.PaymentNoGenerator;
 import me.feseis.fish.payment.vo.PaymentRespVO;
@@ -16,13 +17,16 @@ import me.feseis.fish.payment.exp.ErrorCode;
 import me.feseis.fish.payment.mapper.PaymentMapper;
 import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
 import me.feseis.fish.payment.mapper.model.PaymentRow;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 支付单建单、查询、模拟支付、渠道查单、关闭。
- * 模拟渠道与支付宝沙箱共用同一套状态机与字段口径。
+ * 渠道 HTTP 一律在本地事务外执行：先落本地单，渠道成功后再短事务回写渠道结果。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -55,22 +59,51 @@ public class PaymentService {
     private final PaymentOutboxMapper outboxMapper;
     private final PaymentNoGenerator paymentNoGenerator;
     private final AlipayPaymentService alipayPaymentService;
+    private final PaymentPaidService paymentPaidService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public PaymentRespVO create(PaymentCreateReqDTO req) {
+        return createOrder(req, true);
+    }
+
+    /** @param reuseActive true 时复用同业务未终结单。 */
+    private PaymentRespVO createOrder(PaymentCreateReqDTO req, boolean reuseActive) {
         if (req.amount() == null || req.amount().signum() <= 0) {
             throw BizException.of(ErrorCode.PAYMENT_AMOUNT_INVALID);
         }
         validateChannel(req.payChannel());
 
-        List<PaymentRow> active = paymentMapper.findActiveByBiz(req.bizType(), req.bizId());
-        if (!active.isEmpty()) {
-            return toResponse(active.get(0));
+        if (reuseActive) {
+            List<PaymentRow> active = paymentMapper.findActiveByBiz(req.bizType(), req.bizId());
+            if (!active.isEmpty()) {
+                return toResponse(active.get(0));
+            }
         }
 
+        PaymentRow row = buildOrderRow(req, STATUS_PENDING);
+        try {
+            insertOrder(row);
+        } catch (DuplicateKeyException e) {
+            // uk_active_biz：并发建单或已有活跃单，回查返回，不向前端抛 500
+            List<PaymentRow> active = paymentMapper.findActiveByBiz(req.bizType(), req.bizId());
+            if (!active.isEmpty()) {
+                return toResponse(active.get(0));
+            }
+            throw e;
+        }
+
+        if (Integer.valueOf(CHANNEL_ALIPAY).equals(req.payChannel())) {
+            precreateOrClose(row);
+        }
+
+        return toResponse(paymentMapper.findById(row.getPaymentId())
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
+    }
+
+    /** 构造待落库支付单，payment_no 由 insertOrder 在事务内生成。 */
+    private static PaymentRow buildOrderRow(PaymentCreateReqDTO req, int status) {
         PaymentRow row = new PaymentRow();
         row.setPaymentId(UUID.randomUUID().toString());
-        row.setPaymentNo(paymentNoGenerator.next());
         row.setBizType(req.bizType());
         row.setBizId(req.bizId());
 
@@ -83,24 +116,49 @@ public class PaymentService {
         row.setPayChannel(req.payChannel());
         int payMethod = req.payMethod() == null ? PAY_METHOD_PREPAID : req.payMethod();
         row.setPayMethod(payMethod);
-        row.setStatus(STATUS_PENDING);
+        row.setStatus(status);
         row.setPayToken(anonymous ? newToken() : null);
         LocalDateTime now = LocalDateTime.now();
         row.setExpireAt(now.plus(ttl(payMethod)));
         if (Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)) {
             row.setNextRemindAt(now.plusHours(8));
         }
+        return row;
+    }
 
-        paymentMapper.insert(row);
+    private void insertOrder(PaymentRow row) {
+        transactionTemplate.execute(tx -> {
+            row.setPaymentNo(paymentNoGenerator.next());
+            paymentMapper.insert(row);
+            return null;
+        });
+    }
 
-        if (Integer.valueOf(CHANNEL_ALIPAY).equals(req.payChannel())) {
-            int timeoutMinutes = Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)
-                    ? (int) COLLECT_TTL.toMinutes() : (int) USER_PAY_TTL.toMinutes();
-            alipayPaymentService.precreate(row, timeoutMinutes);
+    /** 渠道预下单：二维码在事务外获取，成功后再短事务回写；失败关闭本地单。 */
+    private void precreateOrClose(PaymentRow row) {
+        int payMethod = row.getPayMethod() == null ? PAY_METHOD_PREPAID : row.getPayMethod();
+        int timeoutMinutes = Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)
+                ? (int) COLLECT_TTL.toMinutes() : (int) USER_PAY_TTL.toMinutes();
+        try {
+            String qrCode = alipayPaymentService.precreate(row, timeoutMinutes);
+            transactionTemplate.execute(tx -> {
+                paymentMapper.updateChannelPayUrl(row.getPaymentId(), qrCode);
+                return null;
+            });
+        } catch (RuntimeException e) {
+            // 渠道未建成功：关闭本地单，避免同业务复用一张没有二维码的待支付单
+            closeQuietly(row.getPaymentId());
+            throw e;
         }
+    }
 
-        return toResponse(paymentMapper.findById(row.getPaymentId())
-                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
+    private void closeQuietly(String paymentId) {
+        try {
+            transactionTemplate.execute(tx ->
+                    paymentMapper.close(paymentId, LocalDateTime.now()));
+        } catch (RuntimeException e) {
+            log.warn("关闭支付单失败 paymentId={}: {}", paymentId, e.getMessage());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -117,38 +175,68 @@ public class PaymentService {
     }
 
     /**
-     * 收银台切换渠道：关闭当前待支付单，按原业务信息新建目标渠道支付单。
-     * 旧单是支付宝时先关渠道交易，避免旧二维码继续生效。
+     * 收银台切换渠道：先按目标渠道预下单，再在同一事务内关闭旧单并激活新单。
+     * 新单先以临时非活跃状态（3）落库，避免与旧待支付单同时占用 uk_active_biz；
+     * 旧单已被支付/关闭时关闭新单并返回冲突，保证同一业务不会双活。
      */
-    @Transactional
     public PaymentRespVO switchChannel(String paymentId, Integer payChannel) {
         validateChannel(payChannel);
-        PaymentRow row = paymentMapper.findById(paymentId)
+        PaymentRow old = paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
-        if (!Integer.valueOf(STATUS_PENDING).equals(row.getStatus())) {
+        if (!Integer.valueOf(STATUS_PENDING).equals(old.getStatus())) {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "只有待支付单可以切换渠道");
         }
         LocalDateTime now = LocalDateTime.now();
-        if (userPayExpired(row, now)) {
+        if (userPayExpired(old, now)) {
             throw BizException.of(ErrorCode.PAYMENT_EXPIRED);
         }
-        if (payChannel.equals(row.getPayChannel())) {
-            return toResponse(row);
+        if (payChannel.equals(old.getPayChannel())) {
+            return toResponse(old);
         }
-        if (Integer.valueOf(CHANNEL_ALIPAY).equals(row.getPayChannel())) {
-            alipayPaymentService.closeTrade(row.getPaymentNo());
+        int payMethod = old.getPayMethod() == null ? PAY_METHOD_PREPAID : old.getPayMethod();
+
+        PaymentRow created = buildOrderRow(new PaymentCreateReqDTO(
+                old.getBizType(), old.getBizId(), old.getAmount(), payChannel, payMethod,
+                old.getPayerAccountId(), old.getPayerPhone()), STATUS_FAILED);
+        insertOrder(created);
+
+        String payUrl = null;
+        if (Integer.valueOf(CHANNEL_ALIPAY).equals(payChannel)) {
+            int timeoutMinutes = Integer.valueOf(PAY_METHOD_COLLECT).equals(payMethod)
+                    ? (int) COLLECT_TTL.toMinutes() : (int) USER_PAY_TTL.toMinutes();
+            try {
+                payUrl = alipayPaymentService.precreate(created, timeoutMinutes);
+            } catch (RuntimeException e) {
+                closeQuietly(created.getPaymentId());
+                throw e;
+            }
         }
-        if (paymentMapper.close(paymentId, now) != 1) {
-            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单状态已变更");
+
+        String channelPayUrl = payUrl;
+        Boolean switched = transactionTemplate.execute(tx -> {
+            if (paymentMapper.close(paymentId, LocalDateTime.now()) != 1) {
+                // 旧单已被并发支付/关闭：关闭刚创建的临时单，返回冲突
+                paymentMapper.close(created.getPaymentId(), LocalDateTime.now());
+                return false;
+            }
+            if (paymentMapper.activatePending(created.getPaymentId(), channelPayUrl) != 1) {
+                paymentMapper.close(created.getPaymentId(), LocalDateTime.now());
+                return false;
+            }
+            return true;
+        });
+        if (!Boolean.TRUE.equals(switched)) {
+            throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单状态已变更，无法切换渠道");
         }
-        int payMethod = row.getPayMethod() == null ? PAY_METHOD_PREPAID : row.getPayMethod();
-        return this.create(new PaymentCreateReqDTO(
-                row.getBizType(), row.getBizId(), row.getAmount(), payChannel, payMethod,
-                row.getPayerAccountId(), row.getPayerPhone()));
+
+        if (Integer.valueOf(CHANNEL_ALIPAY).equals(old.getPayChannel())) {
+            bestEffortCloseChannel(old);
+        }
+        return toResponse(paymentMapper.findById(created.getPaymentId())
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
     }
 
     /** 模拟支付成功。同业务已有成功单时，本单记为重复支付，不占用 paid_biz_key。 */
-    @Transactional
     public PaymentRespVO mockPay(String paymentId) {
         PaymentRow row = paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
@@ -165,21 +253,57 @@ public class PaymentService {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单已过期");
         }
 
-        boolean alreadyPaid = paymentMapper.findActiveByBiz(row.getBizType(), row.getBizId()).stream()
+        boolean duplicate = paymentMapper.findActiveByBiz(row.getBizType(), row.getBizId()).stream()
                 .anyMatch(item -> Integer.valueOf(STATUS_PAID).equals(item.getStatus())
                         && item.getPaidBizKey() != null
                         && !item.getPaymentId().equals(paymentId));
 
-        int updated = alreadyPaid
-                ? paymentMapper.markDuplicatePaid(paymentId, now)
-                : paymentMapper.mockPay(paymentId, now);
+        boolean finalDuplicate = duplicate;
+        int updated;
+        try {
+            // 状态流转与 outbox/退款单必须在同一事务内提交，避免“已支付但事件丢失”
+            Integer affected = transactionTemplate.execute(tx -> {
+                int changed = finalDuplicate
+                        ? paymentMapper.markDuplicatePaid(paymentId, now)
+                        : paymentMapper.mockPay(paymentId, now);
+                if (changed != 1) {
+                    return 0;
+                }
+                if (finalDuplicate) {
+                    PaymentRow duplicated = paymentMapper.findById(paymentId)
+                            .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+                    paymentPaidService.markDuplicateForRefund(duplicated,
+                            "MOCK-T-" + duplicated.getPaymentNo());
+                } else {
+                    outboxMapper.insert(eventId(EVENT_PAYMENT_SUCCESS,
+                                    row.getBizType(), row.getBizId(), paymentId),
+                            TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
+                            row.getBizType(), row.getBizId(), paymentId, null);
+                }
+                return 1;
+            });
+            updated = affected == null ? 0 : affected;
+        } catch (DuplicateKeyException e) {
+            // 并发撞 uk_paid_biz：新事务回查，本单已成功则幂等返回，否则按重复支付收口
+            PaymentRow latest = paymentMapper.findById(paymentId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+            if (Integer.valueOf(STATUS_PAID).equals(latest.getStatus())) {
+                return toResponse(latest);
+            }
+            transactionTemplate.execute(tx -> {
+                if (paymentMapper.markDuplicatePaid(paymentId, now) == 1) {
+                    PaymentRow duplicated = paymentMapper.findById(paymentId)
+                            .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
+                    paymentPaidService.markDuplicateForRefund(duplicated,
+                            "MOCK-T-" + duplicated.getPaymentNo());
+                }
+                return null;
+            });
+            return toResponse(paymentMapper.findById(paymentId)
+                    .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
+        }
         if (updated != 1) {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单当前状态不允许支付");
-        }
-        if (!alreadyPaid) {
-            outboxMapper.insert(eventId(EVENT_PAYMENT_SUCCESS, row.getBizType(), row.getBizId(), paymentId),
-                    TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
-                    row.getBizType(), row.getBizId(), paymentId, null);
         }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
@@ -205,7 +329,6 @@ public class PaymentService {
     }
 
     /** 支付宝主动查单。渠道未配置时直接拒绝。 */
-    @Transactional
     public PaymentRespVO syncFromChannel(String paymentId) {
         PaymentRow row = paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
@@ -218,11 +341,15 @@ public class PaymentService {
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
     }
 
-    @Transactional
     public PaymentRespVO close(String paymentId) {
+        PaymentRow row = paymentMapper.findById(paymentId)
+                .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND));
         int updated = paymentMapper.close(paymentId, LocalDateTime.now());
         if (updated != 1) {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单当前状态不允许关闭");
+        }
+        if (Integer.valueOf(CHANNEL_ALIPAY).equals(row.getPayChannel())) {
+            bestEffortCloseChannel(row);
         }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
@@ -232,25 +359,32 @@ public class PaymentService {
      * 定时任务：逐单关闭已过期的待支付/支付失败单。
      * 寄付单关闭时在同一事务写 payment_outbox(event_type=4)，由投递器通知物流收口。
      */
-    @Transactional
     public int closeExpired() {
         LocalDateTime now = LocalDateTime.now();
         List<PaymentRow> due = paymentMapper.listExpiredForClose(now, 100);
         int closed = 0;
         for (PaymentRow row : due) {
-            if (paymentMapper.close(row.getPaymentId(), now) != 1) {
+            boolean prepaidWaybill = Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())
+                    && !Integer.valueOf(PAY_METHOD_COLLECT).equals(row.getPayMethod());
+            Boolean closedRow = transactionTemplate.execute(tx -> {
+                if (paymentMapper.close(row.getPaymentId(), now) != 1) {
+                    return false;
+                }
+                if (prepaidWaybill) {
+                    outboxMapper.insert(
+                            eventId(EVENT_PAYMENT_TIMEOUT, row.getBizType(), row.getBizId(), row.getPaymentId()),
+                            TARGET_LOGISTICS, EVENT_PAYMENT_TIMEOUT,
+                            row.getBizType(), row.getBizId(), row.getPaymentId(), null);
+                }
+                return true;
+            });
+            if (!Boolean.TRUE.equals(closedRow)) {
                 continue;
             }
             closed++;
-            boolean prepaidWaybill = Integer.valueOf(BIZ_TYPE_WAYBILL).equals(row.getBizType())
-                    && !Integer.valueOf(PAY_METHOD_COLLECT).equals(row.getPayMethod());
-            if (!prepaidWaybill) {
-                continue;
+            if (Integer.valueOf(CHANNEL_ALIPAY).equals(row.getPayChannel())) {
+                bestEffortCloseChannel(row);
             }
-            outboxMapper.insert(
-                    eventId(EVENT_PAYMENT_TIMEOUT, row.getBizType(), row.getBizId(), row.getPaymentId()),
-                    TARGET_LOGISTICS, EVENT_PAYMENT_TIMEOUT,
-                    row.getBizType(), row.getBizId(), row.getPaymentId(), null);
         }
         return closed;
     }
@@ -322,6 +456,16 @@ public class PaymentService {
         }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
+    }
+
+    /** 本地关单已提交后再尝试关渠道；失败只记录差异，避免渠道异常阻断本地状态流转。 */
+    private void bestEffortCloseChannel(PaymentRow row) {
+        try {
+            alipayPaymentService.closeTrade(row.getPaymentNo());
+        } catch (RuntimeException e) {
+            log.warn("渠道关闭失败，本地关单已生效 paymentNo={}: {}",
+                    row.getPaymentNo(), e.getMessage());
+        }
     }
 
     private static boolean expiredAndClosable(PaymentRow row, LocalDateTime now) {

@@ -12,11 +12,13 @@ import me.feseis.fish.payment.exp.ErrorCode;
 import me.feseis.fish.payment.mapper.PaymentPayoutMapper;
 import me.feseis.fish.payment.mapper.model.PaymentPayoutRow;
 import me.feseis.fish.payment.support.PaymentNoGenerator;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 理赔赔付：模拟渠道即时打款，按理赔单号幂等。
+ * 首次并发赔付撞唯一键后回查已落库记录，保证调用方拿到同一赔付单。
  */
 @Service
 @RequiredArgsConstructor
@@ -27,8 +29,8 @@ public class ClaimPayoutService {
 
     private final PaymentPayoutMapper payoutMapper;
     private final PaymentNoGenerator noGenerator;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
     public ClaimPayoutRespDTO payout(ClaimPayoutReqDTO req) {
         if (req == null || req.claimId() == null || req.claimId().isBlank()) {
             throw BizException.of(ErrorCode.INVALID_PARAM, "理赔单不能为空");
@@ -39,28 +41,63 @@ public class ClaimPayoutService {
 
         LocalDateTime now = LocalDateTime.now();
         Optional<PaymentPayoutRow> existing = payoutMapper.findByClaimId(req.claimId());
-        if (existing.isPresent() && Integer.valueOf(STATUS_PAID).equals(existing.get().getStatus())) {
-            return toResp(existing.get());
-        }
         if (existing.isPresent()) {
-            PaymentPayoutRow row = existing.get();
-            payoutMapper.markPaid(row.getPayoutId(), "MOCK-CP-" + row.getPayoutNo(), now);
-            return toResp(payoutMapper.findByClaimId(req.claimId()).orElseThrow());
+            return settleExisting(existing.get(), req, now);
         }
 
         PaymentPayoutRow row = new PaymentPayoutRow();
         row.setPayoutId(UUID.randomUUID().toString());
-        row.setPayoutNo(noGenerator.nextPayoutNo());
         row.setClaimId(req.claimId());
         row.setClaimNo(req.claimNo());
         row.setWaybillId(req.waybillId());
         row.setAmount(req.amount());
         row.setPayChannel(CHANNEL_MOCK);
         row.setStatus(STATUS_PAID);
-        row.setChannelTradeNo("MOCK-CP-" + row.getPayoutNo());
         row.setPaidAt(now);
-        payoutMapper.insert(row);
+        try {
+            insertPayout(row);
+        } catch (DuplicateKeyException e) {
+            // 区分 uk_claim 与 uk_payout_no：按理赔单能查到说明并发赔付，直接复用。
+            Optional<PaymentPayoutRow> concurrent = payoutMapper.findByClaimId(req.claimId());
+            if (concurrent.isPresent()) {
+                return settleExisting(concurrent.get(), req, now);
+            }
+            // 单号冲突：重新生成 payoutNo 重试一次
+            try {
+                insertPayout(row);
+            } catch (DuplicateKeyException retryError) {
+                Optional<PaymentPayoutRow> again = payoutMapper.findByClaimId(req.claimId());
+                if (again.isPresent()) {
+                    return settleExisting(again.get(), req, now);
+                }
+                throw BizException.of(ErrorCode.INTERNAL, "赔付单落库失败，请稍后重试");
+            }
+        }
         return toResp(payoutMapper.findByClaimId(req.claimId()).orElseThrow());
+    }
+
+    private void insertPayout(PaymentPayoutRow row) {
+        transactionTemplate.execute(tx -> {
+            row.setPayoutNo(noGenerator.nextPayoutNo());
+            row.setChannelTradeNo("MOCK-CP-" + row.getPayoutNo());
+            payoutMapper.insert(row);
+            return null;
+        });
+    }
+
+    private ClaimPayoutRespDTO settleExisting(PaymentPayoutRow row, ClaimPayoutReqDTO req,
+                                              LocalDateTime now) {
+        assertSameAmount(row, req);
+        if (!Integer.valueOf(STATUS_PAID).equals(row.getStatus())) {
+            payoutMapper.markPaid(row.getPayoutId(), "MOCK-CP-" + row.getPayoutNo(), now);
+        }
+        return toResp(payoutMapper.findByClaimId(req.claimId()).orElseThrow());
+    }
+
+    private static void assertSameAmount(PaymentPayoutRow row, ClaimPayoutReqDTO req) {
+        if (row.getAmount() != null && row.getAmount().compareTo(req.amount()) != 0) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "赔付金额与已存在记录不一致");
+        }
     }
 
     private static ClaimPayoutRespDTO toResp(PaymentPayoutRow row) {

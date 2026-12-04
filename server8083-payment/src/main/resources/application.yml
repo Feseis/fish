@@ -23,11 +23,11 @@ mybatis:
     map-underscore-to-camel-case: true
 
 payment:
+  # 服务间内部接口统一共享令牌，payment 作为调用方与接收方共用
+  internal-token: ${FISH_INTERNAL_TOKEN:fish-internal-dev}
   logistics:
-    # 支付成功后回写运单 pay_status 的目标地址
+    # 支付状态回写、退款完成与到付超时报备的目标地址
     base-url: ${LOGISTICS_BASE_URL:http://localhost:8082}
-    # 调用 logistics 内部接口的共享令牌
-    internal-token: ${LOGISTICS_INTERNAL_TOKEN:fish-internal-dev}
   sms:
     # 催付与欠费短信的目标地址
     base-url: ${SMS_BASE_URL:http://localhost:8084}
