@@ -62,3 +62,9 @@ a_run_env/backup/
 ### 本地上传文件 ###
 # 揽收身份证照片，禁止入库
 data/pickup-photos/
+
+# 理赔凭证照片，禁止入库
+data/claim-evidence/
+
+# 用户头像，禁止入库
+a_run_env/uploads/
