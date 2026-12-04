@@ -1,8 +1,9 @@
 package me.feseis.fish.auth.service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Service;
 /**
  * 认证服务跨库事件投递。当前只处理 event_type=1 姓名变更 → 物流。
  * 失败按 1/2 分钟退避，3 次后置为已放弃，需人工重提。
+ * 处理前先领取租约，HTTP 调用不在进程内锁里执行。
  */
 @Slf4j
 @Service
@@ -23,43 +25,48 @@ public class AuthOutboxDispatchService {
     private static final int TARGET_LOGISTICS = 2;
     private static final int EVENT_NAME_CHANGED = 1;
     private static final int MAX_RETRY = 3;
+    private static final Duration LEASE = Duration.ofMinutes(5);
 
     private final AuthOutboxMapper authOutboxMapper;
     private final LogisticsClient logisticsClient;
-    private final ReentrantLock lock = new ReentrantLock();
+    private final String owner = UUID.randomUUID().toString();
 
     /** 返回本次成功投递条数，供定时任务决定是否打日志。 */
     public int dispatchDue(int limit) {
-        if (!this.lock.tryLock()) {
-            log.info("认证事件投递正在执行，本次跳过");
-            return 0;
-        }
-        try {
-            List<AuthOutboxRow> pending = authOutboxMapper.findDue(
-                    TARGET_LOGISTICS, LocalDateTime.now(), limit);
-            int delivered = 0;
-            for (AuthOutboxRow row : pending) {
-                try {
-                    this.handle(row);
-                    authOutboxMapper.markDelivered(row.getAuthOutboxId());
+        LocalDateTime now = LocalDateTime.now();
+        List<AuthOutboxRow> pending = authOutboxMapper.findDue(TARGET_LOGISTICS, now, limit);
+        int delivered = 0;
+        for (AuthOutboxRow row : pending) {
+            Long eventId = row.getAuthOutboxId();
+            if (authOutboxMapper.claim(eventId, owner, now, now.plus(LEASE)) != 1) {
+                continue;
+            }
+            try {
+                this.handle(row);
+                if (authOutboxMapper.markDelivered(eventId, owner) == 1) {
                     delivered++;
-                } catch (RuntimeException e) {
-                    String error = truncate(e.getMessage());
-                    log.warn("认证事件投递失败 eventId={} accountId={}: {}",
-                            row.getAuthOutboxId(), row.getAuthAccountId(), error);
-                    int retryCount = row.getRetryCount() == null ? 1 : row.getRetryCount() + 1;
-                    if (retryCount >= MAX_RETRY) {
-                        authOutboxMapper.markAbandoned(row.getAuthOutboxId(), error);
-                    } else {
-                        authOutboxMapper.markRetry(row.getAuthOutboxId(), retryCount,
-                                LocalDateTime.now().plusMinutes(retryCount), error);
-                    }
+                } else {
+                    log.warn("认证事件投递状态更新失败 eventId={}", eventId);
+                }
+            } catch (RuntimeException e) {
+                String error = truncate(e.getMessage());
+                log.warn("认证事件投递失败 eventId={} accountId={}: {}",
+                        eventId, row.getAuthAccountId(), error);
+                int expectedRetryCount = row.getRetryCount() == null ? 0 : row.getRetryCount();
+                int retryCount = expectedRetryCount + 1;
+                int updated;
+                if (retryCount >= MAX_RETRY) {
+                    updated = authOutboxMapper.markAbandoned(eventId, owner, error);
+                } else {
+                    updated = authOutboxMapper.markRetry(eventId, owner, expectedRetryCount,
+                            retryCount, LocalDateTime.now().plusMinutes(retryCount), error);
+                }
+                if (updated != 1) {
+                    log.warn("认证事件投递状态更新失败 eventId={}", eventId);
                 }
             }
-            return delivered;
-        } finally {
-            this.lock.unlock();
         }
+        return delivered;
     }
 
     private void handle(AuthOutboxRow row) {

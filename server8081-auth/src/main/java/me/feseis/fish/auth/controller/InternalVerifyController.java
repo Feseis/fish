@@ -6,6 +6,7 @@ import me.feseis.fish.auth.api.dto.VerifyRespDTO;
 import me.feseis.fish.auth.mapper.AccountMapper;
 import me.feseis.fish.auth.mapper.model.AccountDetailRow;
 import me.feseis.fish.auth.service.SessionService;
+import me.feseis.fish.auth.support.BearerTokens;
 import me.feseis.fish.auth.vo.verify.VerifyRespVO;
 import me.feseis.fish.contract.AuthHeaders;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -25,7 +26,7 @@ public class InternalVerifyController {
     @PostMapping(AuthApiPaths.VERIFY_INTERNAL)
     public VerifyRespDTO verify(
             @RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false) String authorization) {
-        VerifyRespVO view = sessionService.verify(bearer(authorization));
+        VerifyRespVO view = sessionService.verify(BearerTokens.resolve(authorization));
         AccountDetailRow detail = accountMapper.findDetailById(view.accountId()).orElse(null);
         return new VerifyRespDTO(
                 view.sessionId(),
@@ -34,12 +35,5 @@ public class InternalVerifyController {
                 detail == null ? null : detail.getPhone(),
                 detail == null ? null : detail.getRealName(),
                 detail == null ? null : detail.getNickname());
-    }
-
-    private static String bearer(String authorization) {
-        if (authorization == null || !authorization.startsWith(AuthHeaders.BEARER_PREFIX)) {
-            return null;
-        }
-        return authorization.substring(AuthHeaders.BEARER_PREFIX.length());
     }
 }

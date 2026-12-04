@@ -9,10 +9,11 @@ public interface LoginLogMapper {
             INSERT INTO auth_login_log
               (auth_account_id, phone, login_type, result, fail_reason, auth_session_id, client_ip)
             VALUES
-              (#{accountId}, #{phone}, 'PASSWORD', #{result}, #{failReason}, #{sessionId}, #{clientIp})
+              (#{accountId}, #{phone}, #{loginType}, #{result}, #{failReason}, #{sessionId}, #{clientIp})
             """)
     void insert(@Param("accountId") String accountId,
                 @Param("phone") String phone,
+                @Param("loginType") String loginType,
                 @Param("result") int result,
                 @Param("failReason") String failReason,
                 @Param("sessionId") String sessionId,

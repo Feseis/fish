@@ -9,6 +9,7 @@ import me.feseis.fish.auth.exp.ErrorCode;
 import me.feseis.fish.auth.mapper.AuthOutboxMapper;
 import me.feseis.fish.auth.mapper.ProfileMapper;
 import me.feseis.fish.auth.mapper.model.ProfileRow;
+import me.feseis.fish.auth.support.LogMask;
 import me.feseis.fish.auth.vo.profile.ProfileRespVO;
 import me.feseis.fish.auth.vo.profile.ProfileUpdateReqVO;
 import org.springframework.stereotype.Service;
@@ -34,7 +35,7 @@ public class ProfileService {
                 .orElseThrow(() -> AuthException.of(ErrorCode.ACCOUNT_NOT_FOUND));
         return new ProfileRespVO(
                 row.getAccountId(),
-                mask(row.getPhone()),
+                LogMask.maskPhone(row.getPhone()),
                 row.getPhone(),
                 row.getRealName(),
                 row.getNickname(),
@@ -80,12 +81,5 @@ public class ProfileService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static String mask(String phone) {
-        if (phone == null || phone.length() != 11) {
-            return phone;
-        }
-        return phone.substring(0, 3) + "****" + phone.substring(7);
     }
 }

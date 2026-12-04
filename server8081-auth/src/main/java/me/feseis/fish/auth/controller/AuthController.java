@@ -21,6 +21,7 @@ import me.feseis.fish.auth.service.PasswordResetService;
 import me.feseis.fish.auth.service.RegisterService;
 import me.feseis.fish.auth.service.SessionService;
 import me.feseis.fish.auth.service.SmsCodeService;
+import me.feseis.fish.auth.support.BearerTokens;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
@@ -78,7 +79,7 @@ public class AuthController {
     public ResponseEntity<RefreshRespVO> refresh(
             @CookieValue(name = "refresh_token", required = false) String refreshToken,
             @RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false) String authorization) {
-        RefreshOutcome outcome = sessionService.refresh(refreshToken, bearer(authorization));
+        RefreshOutcome outcome = sessionService.refresh(refreshToken, BearerTokens.resolve(authorization));
         ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .header(HttpHeaders.CACHE_CONTROL, "no-store");
         if (outcome.refreshToken() != null) {
@@ -91,7 +92,7 @@ public class AuthController {
     public ResponseEntity<Void> logout(@CookieValue(name = "refresh_token", required = false) String refreshToken,
                                        @RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false)
                                        String authorization) {
-        sessionService.logout(refreshToken, bearer(authorization));
+        sessionService.logout(refreshToken, BearerTokens.resolve(authorization));
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie("", Duration.ZERO).toString())
                 .build();
@@ -106,14 +107,7 @@ public class AuthController {
     @PostMapping("/verify")
     public VerifyRespVO verify(@RequestHeader(value = AuthHeaders.AUTHORIZATION, required = false)
                                  String authorization) {
-        return sessionService.verify(bearer(authorization));
-    }
-
-    private static String bearer(String authorization) {
-        if (authorization == null || !authorization.startsWith(AuthHeaders.BEARER_PREFIX)) {
-            return null;
-        }
-        return authorization.substring(AuthHeaders.BEARER_PREFIX.length());
+        return sessionService.verify(BearerTokens.resolve(authorization));
     }
 
     private ResponseEntity<LoginRespVO> loginResponse(LoginOutcome outcome) {

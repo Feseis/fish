@@ -1,5 +1,6 @@
 package me.feseis.fish.auth.config;
 
+import me.feseis.fish.auth.config.interceptor.InternalTokenInterceptor;
 import me.feseis.fish.auth.config.properties.AuthProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ public class AuthBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.sms().baseUrl())
+                .defaultHeader(InternalTokenInterceptor.HEADER, props.internalToken())
                 .requestFactory(factory)
                 .build();
     }
@@ -36,7 +38,7 @@ public class AuthBeanConfig {
         factory.setReadTimeout(3000);
         return RestClient.builder()
                 .baseUrl(props.logistics().baseUrl())
-                .defaultHeader("X-Internal-Token", props.logistics().internalToken())
+                .defaultHeader(InternalTokenInterceptor.HEADER, props.internalToken())
                 .requestFactory(factory)
                 .build();
     }

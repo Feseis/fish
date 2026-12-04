@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.auth.exp.AuthException;
 import me.feseis.fish.auth.exp.ErrorCode;
+import me.feseis.fish.auth.support.LogMask;
 import me.feseis.fish.contract.ServiceCode;
 import me.feseis.fish.sms.api.SmsApiPaths;
 import me.feseis.fish.sms.api.dto.PhoneExistsRespDTO;
@@ -49,11 +50,12 @@ public class SmsClient {
                     .retrieve()
                     .body(SmsSendRespDTO.class);
         } catch (RestClientException e) {
-            log.warn("短信服务调用失败 phone={} reason={}", phone, e.getMessage());
+            log.warn("短信服务调用失败 phone={} reason={}", LogMask.maskPhone(phone), e.getMessage());
             throw AuthException.of(ErrorCode.SMS_SEND_FAILED);
         }
         if (resp == null || !Integer.valueOf(RESULT_SUCCESS).equals(resp.result())) {
-            log.warn("短信投递失败 phone={} reason={}", phone, resp == null ? "空响应" : resp.failReason());
+            log.warn("短信投递失败 phone={} reason={}", LogMask.maskPhone(phone),
+                    resp == null ? "空响应" : resp.failReason());
             throw AuthException.of(ErrorCode.SMS_SEND_FAILED);
         }
     }
@@ -70,7 +72,7 @@ public class SmsClient {
                     .retrieve()
                     .body(PhoneExistsRespDTO.class);
         } catch (RestClientException e) {
-            log.warn("短信服务手机号查询失败 phone={} reason={}", phone, e.getMessage());
+            log.warn("短信服务手机号查询失败 phone={} reason={}", LogMask.maskPhone(phone), e.getMessage());
             throw AuthException.of(ErrorCode.SMS_SEND_FAILED);
         }
         return resp != null && Boolean.TRUE.equals(resp.registered());

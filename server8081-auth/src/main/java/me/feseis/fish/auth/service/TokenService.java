@@ -7,11 +7,13 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 
 /**
@@ -27,6 +29,10 @@ public class TokenService {
     private static final String FIELD_SEPARATOR = "|";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Base64.Encoder ENCODER = Base64.getUrlEncoder().withoutPadding();
+    /** 兼容不支持 GETDEL 的旧 Redis：Lua 原子取出并删除。 */
+    private static final DefaultRedisScript<String> TAKE_GRACE = new DefaultRedisScript<>(
+            "local v = redis.call('GET', KEYS[1]); if v then redis.call('DEL', KEYS[1]); end; return v",
+            String.class);
 
     private final StringRedisTemplate redis;
 
@@ -93,11 +99,13 @@ public class TokenService {
         redis.opsForValue().set(GRACE_PREFIX + sha256Hex(oldRaw), sessionId, grace);
     }
 
-    public Optional<String> sessionIdByGrace(String oldRaw) {
+    /** 宽限旧令牌只能使用一次：取出即删除，避免同一旧令牌在 60 秒内反复轮换。 */
+    public Optional<String> takeSessionIdByGrace(String oldRaw) {
         if (oldRaw == null || oldRaw.isBlank()) {
             return Optional.empty();
         }
-        return Optional.ofNullable(redis.opsForValue().get(GRACE_PREFIX + sha256Hex(oldRaw)));
+        return Optional.ofNullable(redis.execute(TAKE_GRACE,
+                List.of(GRACE_PREFIX + sha256Hex(oldRaw))));
     }
 
     public record SessionView(String sessionId, String accountId, int pwdVersion) {

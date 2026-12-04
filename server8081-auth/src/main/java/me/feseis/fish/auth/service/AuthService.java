@@ -13,6 +13,7 @@ import me.feseis.fish.auth.mapper.AccountMapper;
 import me.feseis.fish.auth.mapper.LoginLogMapper;
 import me.feseis.fish.auth.mapper.model.AccountRow;
 import me.feseis.fish.auth.mapper.model.PasswordRow;
+import me.feseis.fish.auth.support.AccountStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -24,9 +25,6 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthService {
 
-    private static final int STATUS_NORMAL = 1;
-    private static final int STATUS_FROZEN = 2;
-    private static final int STATUS_CLOSED = 3;
     private static final int RESULT_FAILURE = 2;
     private static final String LOGIN_TYPE_PASSWORD = "PASSWORD";
     private static final String LOGIN_TYPE_SMS = "SMS";
@@ -44,14 +42,14 @@ public class AuthService {
 
         account = accountMapper.findByPhone(req.phone()).orElse(null);
         if (account == null) {
-            fail(null, req.phone(), ErrorCode.NO_ACCOUNT, clientIp);
+            fail(null, req.phone(), LOGIN_TYPE_PASSWORD, ErrorCode.NO_ACCOUNT, clientIp);
             throw AuthException.of(ErrorCode.NO_ACCOUNT);
         }
-        requireActive(account, req.phone(), clientIp);
+        requireActive(account, req.phone(), LOGIN_TYPE_PASSWORD, clientIp);
 
         password = accountMapper.findPassword(account.getAccountId()).orElse(null);
         if (password == null || !passwordEncoder.matches(req.password(), password.getPasswordHash())) {
-            fail(account.getAccountId(), req.phone(), ErrorCode.PWD_WRONG, clientIp);
+            fail(account.getAccountId(), req.phone(), LOGIN_TYPE_PASSWORD, ErrorCode.PWD_WRONG, clientIp);
             throw AuthException.of(ErrorCode.PWD_WRONG);
         }
 
@@ -65,16 +63,16 @@ public class AuthService {
         try {
             smsCodeService.verify(req.phone(), req.code());
         } catch (AuthException e) {
-            fail(null, req.phone(), e.getErrorCode(), clientIp);
+            fail(null, req.phone(), LOGIN_TYPE_SMS, e.getErrorCode(), clientIp);
             throw e;
         }
 
         AccountRow account = accountMapper.findByPhone(req.phone()).orElse(null);
         if (account == null) {
-            fail(null, req.phone(), ErrorCode.NO_ACCOUNT, clientIp);
+            fail(null, req.phone(), LOGIN_TYPE_SMS, ErrorCode.NO_ACCOUNT, clientIp);
             throw AuthException.of(ErrorCode.NO_ACCOUNT);
         }
-        requireActive(account, req.phone(), clientIp);
+        requireActive(account, req.phone(), LOGIN_TYPE_SMS, clientIp);
 
         // 注册必定写入 auth_password，取不到视为数据不一致
         int pwdVersion = accountMapper.findPassword(account.getAccountId())
@@ -85,25 +83,25 @@ public class AuthService {
                 pwdVersion, roles, LOGIN_TYPE_SMS, clientIp);
     }
 
-    private void requireActive(AccountRow account, String phone, String clientIp) {
+    private void requireActive(AccountRow account, String phone, String loginType, String clientIp) {
         int status = account.getStatus();
-        if (status == STATUS_FROZEN) {
-            fail(account.getAccountId(), phone, ErrorCode.FROZEN, clientIp);
+        if (status == AccountStatus.FROZEN) {
+            fail(account.getAccountId(), phone, loginType, ErrorCode.FROZEN, clientIp);
             throw AuthException.of(ErrorCode.FROZEN);
         }
-        if (status == STATUS_CLOSED) {
-            fail(account.getAccountId(), phone, ErrorCode.CLOSED, clientIp);
+        if (status == AccountStatus.CLOSED) {
+            fail(account.getAccountId(), phone, loginType, ErrorCode.CLOSED, clientIp);
             throw AuthException.of(ErrorCode.CLOSED);
         }
-        if (status != STATUS_NORMAL) {
+        if (status != AccountStatus.NORMAL) {
             log.warn("非法账号状态 accountId={} status={}", account.getAccountId(), status);
-            fail(account.getAccountId(), phone, ErrorCode.FROZEN, clientIp);
+            fail(account.getAccountId(), phone, loginType, ErrorCode.FROZEN, clientIp);
             throw AuthException.of(ErrorCode.FROZEN);
         }
     }
 
     /** 失败日志独立提交：result=2，auth_session_id 为空。 */
-    private void fail(String accountId, String phone, ErrorCode code, String clientIp) {
-        loginLogMapper.insert(accountId, phone, RESULT_FAILURE, code.name(), null, clientIp);
+    private void fail(String accountId, String phone, String loginType, ErrorCode code, String clientIp) {
+        loginLogMapper.insert(accountId, phone, loginType, RESULT_FAILURE, code.name(), null, clientIp);
     }
 }

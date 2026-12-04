@@ -6,6 +6,7 @@ import me.feseis.fish.auth.exp.AuthException;
 import me.feseis.fish.auth.exp.ErrorCode;
 import me.feseis.fish.auth.service.ProfileService;
 import me.feseis.fish.auth.service.SessionService;
+import me.feseis.fish.auth.support.BearerTokens;
 import me.feseis.fish.auth.vo.profile.ProfileRespVO;
 import me.feseis.fish.auth.vo.profile.ProfileUpdateReqVO;
 import me.feseis.fish.contract.AuthHeaders;
@@ -55,10 +56,10 @@ public class ProfileController {
     }
 
     private String accountId(String authorization) {
-        if (authorization == null || !authorization.startsWith(AuthHeaders.BEARER_PREFIX)) {
+        String accessToken = BearerTokens.resolve(authorization);
+        if (accessToken == null) {
             throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
         }
-        return sessionService.verify(
-                authorization.substring(AuthHeaders.BEARER_PREFIX.length())).accountId();
+        return sessionService.verify(accessToken).accountId();
     }
 }

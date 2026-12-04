@@ -22,6 +22,8 @@ import me.feseis.fish.auth.mapper.SessionMapper;
 import me.feseis.fish.auth.mapper.model.PasswordRow;
 import me.feseis.fish.auth.mapper.model.SessionRow;
 import me.feseis.fish.auth.service.TokenService.SessionView;
+import me.feseis.fish.auth.support.AccountStatus;
+import me.feseis.fish.auth.support.LogMask;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +35,6 @@ import org.springframework.stereotype.Service;
 public class SessionService {
 
     private static final int RESULT_SUCCESS = 1;
-    private static final int ACCOUNT_NORMAL = 1;
     private static final int SESSION_ACTIVE = 1;
     private static final int SESSION_LOGGED_OUT = 2;
     private static final int SESSION_KICKED = 3;
@@ -64,10 +65,11 @@ public class SessionService {
 
         tokenService.storeAccess(accessToken, new SessionView(sessionId, accountId, pwdVersion), accessTtl);
 
-        loginLogMapper.insert(accountId, phone, RESULT_SUCCESS, null, sessionId, clientIp);
+        loginLogMapper.insert(accountId, phone, loginType, RESULT_SUCCESS, null, sessionId, clientIp);
 
         OffsetDateTime accessExpiresAt = now.plus(accessTtl).atZone(ZONE).toOffsetDateTime();
-        LoginRespVO body = new LoginRespVO(accountId, mask(phone), roles, accessToken, accessExpiresAt);
+        LoginRespVO body = new LoginRespVO(accountId, LogMask.maskPhone(phone), roles,
+                accessToken, accessExpiresAt);
         return new LoginOutcome(body, refreshToken, Duration.between(now, refreshExpireAt));
     }
 
@@ -79,13 +81,24 @@ public class SessionService {
     public RefreshOutcome refresh(String refreshToken, String accessToken) {
         LocalDateTime now = LocalDateTime.now();
         SessionRow session = null;
+        String oldRefreshHash = null;
+        // 命中库中当前 refresh 哈希才算“当前令牌”；宽限期旧令牌只允许换新一次
+        boolean currentRefresh = false;
+        boolean viaGrace = false;
 
         if (refreshToken != null && !refreshToken.isBlank()) {
-            session = findByRefreshOrGrace(refreshToken);
+            oldRefreshHash = tokenService.sha256Hex(refreshToken);
+            RefreshLookup lookup = findByRefreshOrGrace(refreshToken, oldRefreshHash);
+            if (lookup != null) {
+                session = lookup.session();
+                currentRefresh = lookup.current();
+                viaGrace = !lookup.current();
+            }
         }
         if (session == null) {
             // refresh 缺失或无效：只有 access 仍有效且其会话的 refresh 已过期时才允许顺延
             session = sessionByExpiredAccess(accessToken, now);
+            oldRefreshHash = session.getRefreshHash();
         }
         if (session.getStatus() != SESSION_ACTIVE) {
             throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
@@ -102,31 +115,46 @@ public class SessionService {
         int pwdVersion = requireActiveAccount(session, now);
         Duration accessTtl = props.token().accessTtl();
         String newAccessToken = tokenService.randomToken();
-        tokenService.storeAccess(newAccessToken,
-                new SessionView(session.getSessionId(), session.getAccountId(), pwdVersion), accessTtl);
 
         String newRefreshToken = tokenService.randomToken();
         LocalDateTime refreshExpireAt = earlier(now.plus(props.token().refreshTtl()),
                 session.getAbsoluteExpireAt());
-        sessionMapper.rotate(session.getSessionId(), tokenService.sha256Hex(newRefreshToken),
-                refreshExpireAt, now);
-        tokenService.graceRefresh(refreshToken, session.getSessionId(), ROTATE_GRACE);
+        int rotated = viaGrace
+                ? sessionMapper.rotateActive(session.getSessionId(),
+                tokenService.sha256Hex(newRefreshToken), refreshExpireAt, now)
+                : sessionMapper.rotate(session.getSessionId(), oldRefreshHash,
+                tokenService.sha256Hex(newRefreshToken), refreshExpireAt, now);
+        if (rotated != 1) {
+            // 旧 refresh 已被替换或会话已失活，本次不签发任何新令牌
+            throw AuthException.of(ErrorCode.TOKEN_EXPIRED);
+        }
+        if (currentRefresh) {
+            tokenService.graceRefresh(refreshToken, session.getSessionId(), ROTATE_GRACE);
+        }
+        tokenService.storeAccess(newAccessToken,
+                new SessionView(session.getSessionId(), session.getAccountId(), pwdVersion), accessTtl);
 
         OffsetDateTime accessExpiresAt = now.plus(accessTtl).atZone(ZONE).toOffsetDateTime();
         RefreshRespVO body = new RefreshRespVO(newAccessToken, accessExpiresAt);
         return new RefreshOutcome(body, newRefreshToken, Duration.between(now, refreshExpireAt));
     }
 
-    /** 先按当前 refresh 哈希查会话；轮换后 60 秒宽限期内，旧哈希也能定位到同一会话。 */
-    private SessionRow findByRefreshOrGrace(String refreshToken) {
-        SessionRow session = sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken))
-                .orElse(null);
-        if (session != null) {
-            return session;
+    /**
+     * 先按当前 refresh 哈希查会话（current=true）；未命中再看 60 秒宽限期内的旧令牌（current=false），
+     * 宽限键取出即删除，旧令牌最多换新一次且不会延长宽限。
+     */
+    private RefreshLookup findByRefreshOrGrace(String refreshToken, String refreshHash) {
+        SessionRow current = sessionMapper.findByRefreshHash(refreshHash).orElse(null);
+        if (current != null) {
+            return new RefreshLookup(current, true);
         }
-        return tokenService.sessionIdByGrace(refreshToken)
+        return tokenService.takeSessionIdByGrace(refreshToken)
                 .flatMap(sessionMapper::findBySessionId)
+                .map(session -> new RefreshLookup(session, false))
                 .orElse(null);
+    }
+
+    private record RefreshLookup(SessionRow session, boolean current) {
     }
 
     /** 校验 access 与会话属于同一会话；不一致一律按过期处理。 */
@@ -154,11 +182,12 @@ public class SessionService {
     private int requireActiveAccount(SessionRow session, LocalDateTime now) {
         int accountStatus = accountMapper.findStatus(session.getAccountId())
                 .orElseThrow(() -> AuthException.of(ErrorCode.TOKEN_EXPIRED));
-        if (accountStatus == 2 || accountStatus == 3) {
+        if (accountStatus == AccountStatus.FROZEN || accountStatus == AccountStatus.CLOSED) {
             sessionMapper.close(session.getSessionId(), SESSION_KICKED, now);
-            throw AuthException.of(accountStatus == 2 ? ErrorCode.FROZEN : ErrorCode.CLOSED);
+            throw AuthException.of(accountStatus == AccountStatus.FROZEN
+                    ? ErrorCode.FROZEN : ErrorCode.CLOSED);
         }
-        if (accountStatus != ACCOUNT_NORMAL) {
+        if (accountStatus != AccountStatus.NORMAL) {
             sessionMapper.close(session.getSessionId(), SESSION_KICKED, now);
             throw AuthException.of(ErrorCode.FROZEN);
         }
@@ -185,9 +214,17 @@ public class SessionService {
     public void logout(String refreshToken, String accessToken) {
         LocalDateTime now = LocalDateTime.now();
         if (refreshToken != null && !refreshToken.isBlank()) {
-            sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken))
+            String sessionId = sessionMapper.findByRefreshHash(tokenService.sha256Hex(refreshToken))
                     .filter(s -> s.getStatus() == SESSION_ACTIVE)
-                    .ifPresent(s -> sessionMapper.close(s.getSessionId(), SESSION_LOGGED_OUT, now));
+                    .map(SessionRow::getSessionId)
+                    .orElse(null);
+            if (sessionId == null) {
+                // 轮换后 60 秒内持旧 refresh 登出：宽限键取出即删，并关闭对应会话
+                sessionId = tokenService.takeSessionIdByGrace(refreshToken).orElse(null);
+            }
+            if (sessionId != null) {
+                sessionMapper.close(sessionId, SESSION_LOGGED_OUT, now);
+            }
         }
         tokenService.revoke(accessToken);
     }
@@ -203,12 +240,5 @@ public class SessionService {
 
     private static LocalDateTime earlier(LocalDateTime a, LocalDateTime b) {
         return a.isBefore(b) ? a : b;
-    }
-
-    private static String mask(String phone) {
-        if (phone == null || phone.length() != 11) {
-            return phone;
-        }
-        return phone.substring(0, 3) + "****" + phone.substring(7);
     }
 }

@@ -21,29 +21,47 @@ public interface AuthOutboxMapper {
                 @Param("oldValue") String oldValue,
                 @Param("newValue") String newValue);
 
-    /** 待投递与待重试事件；定时任务按 next_retry_at 过滤。 */
+    /** 待投递与待重试事件；跳过租约未到期的事件，避免多实例重复投递。 */
     @Select("SELECT * FROM auth_outbox WHERE status IN (1, 3) AND target_service = #{targetService} "
             + "AND (next_retry_at IS NULL OR next_retry_at <= #{now}) "
+            + "AND (locked_until IS NULL OR locked_until <= #{now}) "
             + "ORDER BY auth_outbox_id LIMIT #{limit}")
     List<AuthOutboxRow> findDue(@Param("targetService") Integer targetService,
                                 @Param("now") LocalDateTime now,
                                 @Param("limit") int limit);
 
-    @Update("UPDATE auth_outbox SET status = 2, last_error = NULL, next_retry_at = NULL "
-            + "WHERE auth_outbox_id = #{authOutboxId}")
-    int markDelivered(@Param("authOutboxId") Long authOutboxId);
+    /** 领取投递租约；返回 1 表示领取成功，0 表示已被其他实例领取。 */
+    @Update("UPDATE auth_outbox SET locked_by = #{owner}, locked_until = #{lockedUntil} "
+            + "WHERE auth_outbox_id = #{authOutboxId} AND status IN (1, 3) "
+            + "AND (locked_until IS NULL OR locked_until <= #{now})")
+    int claim(@Param("authOutboxId") Long authOutboxId,
+              @Param("owner") String owner,
+              @Param("now") LocalDateTime now,
+              @Param("lockedUntil") LocalDateTime lockedUntil);
+
+    @Update("UPDATE auth_outbox SET status = 2, last_error = NULL, next_retry_at = NULL, "
+            + "locked_by = NULL, locked_until = NULL "
+            + "WHERE auth_outbox_id = #{authOutboxId} AND locked_by = #{owner} AND status IN (1, 3)")
+    int markDelivered(@Param("authOutboxId") Long authOutboxId,
+                      @Param("owner") String owner);
 
     @Update("UPDATE auth_outbox SET status = 3, retry_count = #{retryCount}, "
-            + "next_retry_at = #{nextRetryAt}, last_error = #{lastError} "
-            + "WHERE auth_outbox_id = #{authOutboxId}")
+            + "next_retry_at = #{nextRetryAt}, last_error = #{lastError}, "
+            + "locked_by = NULL, locked_until = NULL "
+            + "WHERE auth_outbox_id = #{authOutboxId} AND locked_by = #{owner} "
+            + "AND status IN (1, 3) AND retry_count = #{expectedRetryCount}")
     int markRetry(@Param("authOutboxId") Long authOutboxId,
+                  @Param("owner") String owner,
+                  @Param("expectedRetryCount") Integer expectedRetryCount,
                   @Param("retryCount") Integer retryCount,
                   @Param("nextRetryAt") LocalDateTime nextRetryAt,
                   @Param("lastError") String lastError);
 
     @Update("UPDATE auth_outbox SET status = 4, retry_count = retry_count + 1, "
-            + "next_retry_at = NULL, last_error = #{lastError} "
-            + "WHERE auth_outbox_id = #{authOutboxId}")
+            + "next_retry_at = NULL, last_error = #{lastError}, "
+            + "locked_by = NULL, locked_until = NULL "
+            + "WHERE auth_outbox_id = #{authOutboxId} AND locked_by = #{owner} AND status IN (1, 3)")
     int markAbandoned(@Param("authOutboxId") Long authOutboxId,
+                      @Param("owner") String owner,
                       @Param("lastError") String lastError);
 }
