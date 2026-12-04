@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-12-03
+更新时间：2026-12-04
 
 ## 1 身份与调用方式
 
@@ -13,7 +13,7 @@
 | 端口 | 8082 |
 | 直连调试地址 | `http://localhost:8082` |
 | 网关 | 暂无，客户端直连 |
-| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/workbench/session/login`、`/logistics/workbench/session/refresh` 公开，其余 `/logistics/workbench/**` 需 Bearer 且手机号在管理员白名单内；`/logistics/internal/**` 当前不鉴权，内部令牌另行一轮接入 |
+| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/workbench/session/login`、`/logistics/workbench/session/refresh` 公开，其余 `/logistics/workbench/**` 需 Bearer 且手机号在管理员白名单内；`/logistics/internal/**` 需请求头 `X-Internal-Token`，值取 `FISH_INTERNAL_TOKEN`（默认 `fish-internal-dev`）；`/workbench/*.html` 与其他管理台页面一样需 `wb_refresh` Cookie，未登录跳登录页 |
 
 ## 2 接口列表
 
@@ -55,6 +55,9 @@
 | `/logistics/internal/outbox/dispatch` | POST | 已实现 | 内部接口：手动投递 `event_outbox` 到支付服务，忽略 `next_retry_at`，`limit` 默认 50、上限 100；`EventOutboxJob` 每 60 秒按到期时间自动投递 |
 | `/logistics/internal/sites` | GET | 已实现 | 内部接口：全部网点列表，不过滤启用状态与类型 |
 | `/logistics/internal/waybills/paid` | POST | 已实现 | 内部接口：支付成功回写运单 `pay_status` |
+| `/logistics/internal/waybills/refund-done` | POST | 已实现 | 内部接口：退款完成回写 `pay_status=3`，重复调用幂等 |
+| `/logistics/internal/waybills/collect-timeout` | POST | 已实现 | 内部接口：到付催付用尽登记异常（原因 8），已异常/已签收时跳过 |
+| `/logistics/internal/outbox/{id}/retry` | POST | 已实现 | 内部接口：已放弃事件人工重投，重置 `retry_count` 与租约 |
 | `/logistics/internal/waybills/{waybillNo}/site` | GET | 已实现 | 内部接口：查询运单当前所在网点，供入站脚本定位 |
 | `/logistics/internal/site/waybills/inbound` | POST | 已实现 | 内部接口：网点扫描机批量入站，`2/3 → 10`；命中待生效取消时另置 `biz_status`（已取消/退回中） |
 | `/logistics/internal/sites/{siteCode}/stored-waybills` | GET | 已实现 | 内部接口：网点暂存运单，按下一跳线路分组 |

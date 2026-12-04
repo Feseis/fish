@@ -1,7 +1,7 @@
 # 短信服务接口契约
 
 用途：各服务发送短信的唯一依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-11-17
+更新日期：2026-12-04
 
 ## 1 服务信息
 
@@ -11,7 +11,7 @@
 | 服务身份 | `sms-server` |
 | 端口 | 8084 |
 | 直连调试地址 | `http://localhost:8084` |
-| 鉴权 | 当前无鉴权，属内部接口；内部令牌另行一轮接入 |
+| 鉴权 | `/sms/internal/**` 需请求头 `X-Internal-Token`，值取 `FISH_INTERNAL_TOKEN`（默认 `fish-internal-dev`） |
 | 下游渠道 | fish-pbox `POST /sms/send-api` |
 
 ## 2 接口列表

@@ -1,7 +1,7 @@
 # 支付服务接口契约
 
 用途：物流服务与客户端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-11-30
+更新日期：2026-12-04
 
 ## 1 服务信息
 
@@ -11,7 +11,7 @@
 | 服务身份 | `payment-server` |
 | 端口 | 8083 |
 | 直连调试地址 | `http://localhost:8083` |
-| 鉴权 | 当前无鉴权，属内部接口；内部令牌另行一轮接入 |
+| 鉴权 | `/payment/internal/**` 需请求头 `X-Internal-Token`，值取 `FISH_INTERNAL_TOKEN`（默认 `fish-internal-dev`）；`/payment/arrears` 暂不鉴权 |
 | 出站调用 | 支付成功后回写 logistics，基址 `payment.logistics.base-url`，默认 `http://localhost:8082` |
 
 ## 2 接口列表
@@ -34,7 +34,7 @@
 | `/payment/arrears?phone=` | GET | 已实现 | 退回运费欠费列表，按寄件手机号查询，内部接口不鉴权 |
 | `/payment/arrears/{paymentId}/settle` | POST | 已实现 | 欠费结清：`4→1`，有效期顺延 48 小时 |
 
-`payment_outbox.event_type` 新增 `3支付成功`：模拟支付或支付宝入账成功后写入，由 dispatch 投递到 `POST /logistics/internal/waybills/paid`，把运单 `pay_status` 回写为 1。`mock-pay` 成功返回前会同步尝试投递一次，失败留待重试。
+`payment_outbox.event_type`：`3支付成功` 投递到 `POST /logistics/internal/waybills/paid`，把运单 `pay_status` 回写为 1；`2退款完成` 投递到 `POST /logistics/internal/waybills/refund-done`；`1到付超时` 投递到 `POST /logistics/internal/waybills/collect-timeout`。`mock-pay` 成功返回前会同步尝试投递一次，失败留待重试。投递器使用数据库租约认领事件，状态更新带 `status` 与 `locked_by` 条件，多实例不会重复改状态。同一业务只允许一条活跃支付单（`status IN (1,2,6)`，数据库唯一键兜底）；重复建单返回已有活跃单，不再新建。退款重试同样使用租约认领，终态失败会落 error 日志并告警。
 
 `PaymentOutboxJob` 每 60 秒自动投递一次，只处理 `next_retry_at` 已到期的事件；间隔由 `payment.schedule.outbox-delay-ms` 控制。
 
