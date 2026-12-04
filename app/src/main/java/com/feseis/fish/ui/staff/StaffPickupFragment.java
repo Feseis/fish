@@ -33,6 +33,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.core.concurrent.AppExecutors;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
@@ -338,16 +339,35 @@ public class StaffPickupFragment extends Fragment {
             this.deletePendingPhoto();
             return;
         }
-        Bitmap bitmap = decodePickupPhoto(file);
+        AppExecutors.io(() -> {
+            Bitmap bitmap = decodePickupPhoto(file);
+            String base64 = "";
+            if (bitmap != null) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bitmap.compress(Bitmap.CompressFormat.JPEG, PHOTO_QUALITY, out);
+                base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+            }
+            if (file.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+            Bitmap resultBitmap = bitmap;
+            String resultBase64 = base64;
+            AppExecutors.main(() -> this.applyPickupPhoto(resultBitmap, resultBase64));
+        });
+    }
+
+    private void applyPickupPhoto(Bitmap bitmap, String base64) {
+        if (!this.isAdded()) {
+            return;
+        }
+        this.pendingPhotoFile = null;
         if (bitmap == null) {
-            this.deletePendingPhoto();
             Toast.makeText(requireContext(), R.string.staff_pickup_photo_failed,
                     Toast.LENGTH_SHORT).show();
             return;
         }
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        bitmap.compress(Bitmap.CompressFormat.JPEG, PHOTO_QUALITY, out);
-        this.pickupPhotoBase64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        this.pickupPhotoBase64 = base64;
         if (this.pickupPhotoView != null) {
             this.pickupPhotoView.setImageBitmap(bitmap);
             this.pickupPhotoView.setVisibility(View.VISIBLE);
@@ -358,7 +378,6 @@ public class StaffPickupFragment extends Fragment {
         if (this.pickupPhotoButton != null) {
             this.pickupPhotoButton.setText(R.string.staff_pickup_photo_retake);
         }
-        this.deletePendingPhoto();
         this.startPhotoCheckMock();
     }
 

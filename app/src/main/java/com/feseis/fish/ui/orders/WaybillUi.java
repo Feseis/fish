@@ -5,7 +5,8 @@ import android.content.Context;
 import com.feseis.fish.R;
 import com.feseis.fish.logistics.model.WaybillAddress;
 
-import java.util.Locale;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 /**
  * 运单展示的公共格式化。
@@ -28,8 +29,9 @@ public final class WaybillUi {
         }
     }
 
-    public static String money(double amount) {
-        return String.format(Locale.CHINA, "¥%.2f", amount);
+    public static String money(BigDecimal amount) {
+        BigDecimal value = amount == null ? BigDecimal.ZERO : amount;
+        return "¥" + value.setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 
     /** 后端时间形如 2026-11-13T10:00:00，展示到分钟。 */

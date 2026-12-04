@@ -24,8 +24,9 @@ import com.feseis.fish.logistics.model.Claim;
 import com.feseis.fish.ui.auth.LoginGate;
 import com.google.android.material.button.MaterialButton;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * 我的理赔列表。待审核理赔可直接撤销。
@@ -103,8 +104,8 @@ public class ClaimListActivity extends AppCompatActivity {
             text.setText(this.getString(R.string.claim_list_item,
                     claim.getClaimNo(), this.statusText(claim.getStatus()),
                     claim.getWaybillNo(),
-                    String.format(Locale.CHINA, "%.2f", claim.getLossAmount()),
-                    String.format(Locale.CHINA, "%.2f", claim.getApprovedAmount())));
+                    amount(claim.getLossAmount()),
+                    amount(claim.getApprovedAmount())));
             text.setTextSize(13);
             text.setTextColor(ContextCompat.getColor(this, R.color.fish_text_primary));
             text.setLineSpacing(dp(4), 1f);
@@ -177,5 +178,10 @@ public class ClaimListActivity extends AppCompatActivity {
 
     private int dp(int value) {
         return Math.round(value * this.getResources().getDisplayMetrics().density);
+    }
+
+    private static String amount(BigDecimal value) {
+        return (value == null ? BigDecimal.ZERO : value)
+                .setScale(2, RoundingMode.HALF_UP).toPlainString();
     }
 }

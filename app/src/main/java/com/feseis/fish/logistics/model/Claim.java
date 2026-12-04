@@ -1,5 +1,7 @@
 package com.feseis.fish.logistics.model;
 
+import java.math.BigDecimal;
+
 /**
  * 理赔单视图。
  */
@@ -10,14 +12,14 @@ public final class Claim {
     private final String waybillId;
     private final String waybillNo;
     private final int claimType;
-    private final double lossAmount;
-    private final double approvedAmount;
+    private final BigDecimal lossAmount;
+    private final BigDecimal approvedAmount;
     private final int status;
     private final String auditRemark;
     private final String createdAt;
 
     public Claim(String claimId, String claimNo, String waybillId, String waybillNo,
-                 int claimType, double lossAmount, double approvedAmount, int status,
+                 int claimType, BigDecimal lossAmount, BigDecimal approvedAmount, int status,
                  String auditRemark, String createdAt) {
         this.claimId = claimId;
         this.claimNo = claimNo;
@@ -51,11 +53,11 @@ public final class Claim {
         return this.claimType;
     }
 
-    public double getLossAmount() {
+    public BigDecimal getLossAmount() {
         return this.lossAmount;
     }
 
-    public double getApprovedAmount() {
+    public BigDecimal getApprovedAmount() {
         return this.approvedAmount;
     }
 

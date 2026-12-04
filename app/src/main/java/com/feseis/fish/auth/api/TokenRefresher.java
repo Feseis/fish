@@ -46,7 +46,10 @@ public final class TokenRefresher {
     private static Context appContext;
     private static ExecutorService executor;
     private static Handler mainHandler;
-    private static long lastSuccessAt;
+    /** 只记录成功时间，读写都不需要网络锁。 */
+    private static volatile long lastSuccessAt;
+    /** 是否有刷新在途；受 {@link #LOCK} 保护。 */
+    private static boolean refreshing;
 
     private TokenRefresher() {
     }
@@ -74,18 +77,32 @@ public final class TokenRefresher {
     }
 
     private static int refreshNowResult() {
+        String refreshToken;
+        boolean fromAccount;
+        String base;
+        String accessToken;
         synchronized (LOCK) {
+            // 已有刷新在途时等待其结果，避免并发重复请求
+            while (refreshing) {
+                try {
+                    LOCK.wait();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return RESULT_NETWORK;
+                }
+            }
             if (System.currentTimeMillis() - lastSuccessAt < REUSE_WINDOW_MS) {
                 return RESULT_OK;
             }
-            String refreshToken = PersistentSessionStore.getRefreshToken();
+            String sessionRefresh = PersistentSessionStore.getRefreshToken();
             AccountStore.Account active = AccountStore.getActive();
-            boolean fromAccount = false;
+            fromAccount = false;
+            refreshToken = sessionRefresh;
             if (refreshToken.isEmpty() && active != null) {
                 refreshToken = active.getRefreshToken();
                 fromAccount = true;
             }
-            String base = AuthEndpoint.get(appContext);
+            base = AuthEndpoint.get(appContext);
             if (refreshToken.isEmpty()) {
                 clearSession();
                 return RESULT_EXPIRED;
@@ -94,78 +111,108 @@ public final class TokenRefresher {
                 // 地址未配置不是登录过期，保留本地会话
                 return RESULT_NETWORK;
             }
+            accessToken = currentAccessToken();
+            refreshing = true;
+        }
 
+        // 网络请求在锁外执行，避免长时间持锁阻塞其他续期请求
+        try {
+            CallResult call = null;
+            boolean ioFailed = false;
             try {
-                CallResult call = execute(base, refreshToken, currentAccessToken());
-                if (call.status < 200 || call.status >= 300) {
-                    if (call.status >= 400 && call.status < 500) {
-                        markExpiredAndClear(errorCode(call.text));
-                        return RESULT_EXPIRED;
-                    }
-                    return RESULT_NETWORK;
-                }
-                JSONObject json = new JSONObject(call.text);
-                String accessToken = json.optString("accessToken", "");
-                if (accessToken.isEmpty()) {
-                    clearSession();
-                    return RESULT_EXPIRED;
-                }
-                // 恢复期间用户已手动登录/切号/退出时，丢弃旧结果，不能覆盖或复活旧会话
-                boolean stillWanted;
-                if (fromAccount) {
-                    AccountStore.Account now = AccountStore.getActive();
-                    stillWanted = now != null && refreshToken.equals(now.getRefreshToken());
-                } else {
-                    stillWanted = refreshToken.equals(PersistentSessionStore.getRefreshToken());
-                }
-                if (!stillWanted) {
-                    return RESULT_OK;
-                }
-                String accessExpiresAt = json.optString("accessExpiresAt", "");
-                String rotatedRefresh = extractRefreshToken(call.headers);
-                LoginResult current = SessionStore.get().getSession();
-                AccountStore.Account fallback = fromAccount ? active : null;
-                String accountId = current != null ? current.getAccountId()
-                        : fallback != null ? fallback.getAccountId()
-                        : PersistentSessionStore.getAccountId();
-                String phone = current != null ? current.getPhone()
-                        : fallback != null ? fallback.getPhone()
-                        : PersistentSessionStore.getPhone();
-                List<Integer> roles = current != null ? current.getRoles()
-                        : fallback != null ? fallback.getRoles()
-                        : PersistentSessionStore.getRoles();
-                SessionStore.get().save(new LoginResult(accountId, phone, roles,
-                        accessToken, accessExpiresAt));
-                AccountStore.updateTokens(accountId, accessToken, accessExpiresAt);
-                String latestRefresh = rotatedRefresh == null || rotatedRefresh.isEmpty()
-                        ? refreshToken : rotatedRefresh;
-                if (rotatedRefresh != null && !rotatedRefresh.isEmpty()) {
-                    // 轮换制：只更新当前账号，避免多账号串号
-                    AccountStore.updateRefreshToken(accountId, rotatedRefresh);
-                    if (accountId.equals(PersistentSessionStore.getAccountId())) {
-                        PersistentSessionStore.saveRefreshToken(rotatedRefresh);
-                    }
-                }
-                if (fromAccount) {
-                    // 从账号列表兜底恢复时补齐单账号镜像，下一次冷启动直接可用
-                    PersistentSessionStore.save(accountId, phone, roles, latestRefresh);
-                }
-                lastSuccessAt = System.currentTimeMillis();
-                return RESULT_OK;
+                call = execute(base, refreshToken, accessToken);
             } catch (IOException e) {
-                return RESULT_NETWORK;
-            } catch (JSONException e) {
-                clearSession();
-                return RESULT_EXPIRED;
+                ioFailed = true;
+            }
+            synchronized (LOCK) {
+                return publish(call, ioFailed, refreshToken, fromAccount);
+            }
+        } finally {
+            // 无论成功、失败还是意外异常，都要释放在途标记并唤醒等待者
+            synchronized (LOCK) {
+                refreshing = false;
+                LOCK.notifyAll();
             }
         }
     }
 
+    /** 拿到响应后重新加锁：用户已切号/退出则丢弃结果，不覆盖也不复活旧会话。 */
+    private static int publish(CallResult call, boolean ioFailed, String refreshToken,
+                               boolean fromAccount) {
+        if (ioFailed) {
+            return RESULT_NETWORK;
+        }
+        if (call.status < 200 || call.status >= 300) {
+            if (call.status >= 400 && call.status < 500) {
+                if (isStillWanted(refreshToken, fromAccount)) {
+                    markExpiredAndClear(errorCode(call.text));
+                }
+                return RESULT_EXPIRED;
+            }
+            return RESULT_NETWORK;
+        }
+        try {
+            JSONObject json = new JSONObject(call.text);
+            String accessToken = json.optString("accessToken", "");
+            if (accessToken.isEmpty()) {
+                if (isStillWanted(refreshToken, fromAccount)) {
+                    clearSession();
+                }
+                return RESULT_EXPIRED;
+            }
+            if (!isStillWanted(refreshToken, fromAccount)) {
+                return RESULT_OK;
+            }
+            String accessExpiresAt = json.optString("accessExpiresAt", "");
+            String rotatedRefresh = extractRefreshToken(call.headers);
+            LoginResult current = SessionStore.get().getSession();
+            AccountStore.Account fallback = fromAccount ? AccountStore.getActive() : null;
+            String accountId = current != null ? current.getAccountId()
+                    : fallback != null ? fallback.getAccountId()
+                    : PersistentSessionStore.getAccountId();
+            String phone = current != null ? current.getPhone()
+                    : fallback != null ? fallback.getPhone()
+                    : PersistentSessionStore.getPhone();
+            List<Integer> roles = current != null ? current.getRoles()
+                    : fallback != null ? fallback.getRoles()
+                    : PersistentSessionStore.getRoles();
+            SessionStore.get().save(new LoginResult(accountId, phone, roles,
+                    accessToken, accessExpiresAt));
+            AccountStore.updateTokens(accountId, accessToken, accessExpiresAt);
+            String latestRefresh = rotatedRefresh == null || rotatedRefresh.isEmpty()
+                    ? refreshToken : rotatedRefresh;
+            if (rotatedRefresh != null && !rotatedRefresh.isEmpty()) {
+                // 轮换制：只更新当前账号，避免多账号串号
+                AccountStore.updateRefreshToken(accountId, rotatedRefresh);
+                if (accountId.equals(PersistentSessionStore.getAccountId())) {
+                    PersistentSessionStore.saveRefreshToken(rotatedRefresh);
+                }
+            }
+            if (fromAccount) {
+                // 从账号列表兜底恢复时补齐单账号镜像，下一次冷启动直接可用
+                PersistentSessionStore.save(accountId, phone, roles, latestRefresh);
+            }
+            lastSuccessAt = System.currentTimeMillis();
+            return RESULT_OK;
+        } catch (JSONException e) {
+            if (isStillWanted(refreshToken, fromAccount)) {
+                clearSession();
+            }
+            return RESULT_EXPIRED;
+        }
+    }
+
+    private static boolean isStillWanted(String refreshToken, boolean fromAccount) {
+        if (fromAccount) {
+            AccountStore.Account now = AccountStore.getActive();
+            return now != null && refreshToken.equals(now.getRefreshToken());
+        }
+        return refreshToken.equals(PersistentSessionStore.getRefreshToken());
+    }
+
     /** 切换账号后清掉上一账号留下的续期成功复用窗口。 */
     public static void resetReuseWindow() {
-        synchronized (LOCK) {
-            lastSuccessAt = 0;
-        }
+        lastSuccessAt = 0;
     }
 
     /** 异步版本，回调在主线程。 */

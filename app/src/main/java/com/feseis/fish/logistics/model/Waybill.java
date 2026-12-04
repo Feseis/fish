@@ -1,5 +1,7 @@
 package com.feseis.fish.logistics.model;
 
+import java.math.BigDecimal;
+
 /**
  * 运单列表与详情共用模型，字段对应 WaybillDetailRespVO。
  */
@@ -19,10 +21,10 @@ public final class Waybill {
     private final String itemName;
     private final double itemWeight;
     private final String insuranceProductName;
-    private final double insuranceCoverageAmount;
-    private final double insurancePremiumAmount;
-    private final double freightAmount;
-    private final double totalAmount;
+    private final BigDecimal insuranceCoverageAmount;
+    private final BigDecimal insurancePremiumAmount;
+    private final BigDecimal freightAmount;
+    private final BigDecimal totalAmount;
     private final String remark;
     private final String createdAt;
     private final String pickupCode;
@@ -34,9 +36,9 @@ public final class Waybill {
                    int bizStatus, int exceptionStatus, int routeDirection,
                    int payMethod, int payStatus, WaybillAddress sender, WaybillAddress receiver,
                    String itemName, double itemWeight,
-                   String insuranceProductName, double insuranceCoverageAmount,
-                   double insurancePremiumAmount,
-                   double freightAmount, double totalAmount,
+                   String insuranceProductName, BigDecimal insuranceCoverageAmount,
+                   BigDecimal insurancePremiumAmount,
+                   BigDecimal freightAmount, BigDecimal totalAmount,
                    String remark, String createdAt, String pickupCode,
                    boolean cancelPending, boolean owner, boolean payable) {
         this.waybillId = waybillId;
@@ -126,19 +128,19 @@ public final class Waybill {
         return this.insuranceProductName;
     }
 
-    public double getInsuranceCoverageAmount() {
+    public BigDecimal getInsuranceCoverageAmount() {
         return this.insuranceCoverageAmount;
     }
 
-    public double getInsurancePremiumAmount() {
+    public BigDecimal getInsurancePremiumAmount() {
         return this.insurancePremiumAmount;
     }
 
-    public double getFreightAmount() {
+    public BigDecimal getFreightAmount() {
         return this.freightAmount;
     }
 
-    public double getTotalAmount() {
+    public BigDecimal getTotalAmount() {
         return this.totalAmount;
     }
 

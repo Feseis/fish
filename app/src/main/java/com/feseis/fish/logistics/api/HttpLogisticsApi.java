@@ -8,6 +8,7 @@ import com.feseis.fish.auth.api.TokenRefresher;
 import com.feseis.fish.auth.config.AuthEndpoint;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.core.api.ApiResult;
+import com.feseis.fish.core.api.Json;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
@@ -49,6 +50,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
+import static com.feseis.fish.core.api.Json.text;
 
 /**
  * 物流服务真实实现。基址取认证服务主机 + 8082，Bearer 取自会话。
@@ -121,11 +124,11 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 }
             }
             return new RegeoResult(
-                    json.optString("formattedAddress", ""),
-                    json.optString("province", ""),
-                    json.optString("city", ""),
-                    json.optString("district", ""),
-                    json.optString("adcode", ""),
+                    text(json, "formattedAddress"),
+                    text(json, "province"),
+                    text(json, "city"),
+                    text(json, "district"),
+                    text(json, "adcode"),
                     pois);
         }, callback);
     }
@@ -165,8 +168,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
         send("POST", "/logistics/price/quote", body, text -> {
             JSONObject json = new JSONObject(text);
             return new PriceQuote(
-                    json.optDouble("freightAmount", 0),
-                    json.optDouble("totalAmount", 0));
+                    Json.decimal(json, "freightAmount"),
+                    Json.decimal(json, "totalAmount"));
         }, callback);
     }
 
@@ -179,9 +182,9 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 JSONObject json = array.getJSONObject(i);
                 products.add(new InsuranceProduct(
                         json.optLong("insuranceProductId", 0),
-                        json.optString("productName", ""),
-                        json.optDouble("coverageAmount", 0),
-                        json.optDouble("premiumAmount", 0)));
+                        text(json, "productName"),
+                        Json.decimal(json, "coverageAmount"),
+                        Json.decimal(json, "premiumAmount")));
             }
             return products;
         }, callback);
@@ -215,10 +218,10 @@ public final class HttpLogisticsApi implements LogisticsApi {
         send("POST", "/logistics/waybill", body, text -> {
             JSONObject json = new JSONObject(text);
             return new WaybillCreated(
-                    json.optString("waybillId", ""),
-                    json.optString("waybillNo", ""),
+                    text(json, "waybillId"),
+                    text(json, "waybillNo"),
                     json.optInt("status", 0),
-                    json.optDouble("totalAmount", 0));
+                    Json.decimal(json, "totalAmount"));
         }, callback);
     }
 
@@ -231,7 +234,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 JSONObject json = array.getJSONObject(i);
                 categories.add(new ItemCategory(
                         json.optInt("itemCategoryId", 0),
-                        json.optString("categoryName", "")));
+                        text(json, "categoryName")));
             }
             return categories;
         }, callback);
@@ -274,7 +277,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                             AuthError.ENDPOINT_MISSING_MESSAGE))));
             return;
         }
-        String base = "http://" + host + ":" + LOGISTICS_PORT;
+        String base = AuthEndpoint.scheme(this.context) + "://" + host + ":" + LOGISTICS_PORT;
         this.executor.execute(() -> {
             try {
                 Response response = this.execute("GET", base + "/logistics/staff/me",
@@ -419,10 +422,10 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 JSONObject json = array.getJSONObject(i);
                 traces.add(new WaybillTrace(
                         json.optInt("actionId", 0),
-                        json.optString("actionName", ""),
+                        text(json, "actionName"),
                         json.optInt("statusAfter", 0),
-                        json.optString("operatorName", ""),
-                        json.optString("occurredAt", ""),
+                        text(json, "operatorName"),
+                        text(json, "occurredAt"),
                         text(json, "siteCode"),
                         text(json, "siteName")));
             }
@@ -458,15 +461,10 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 JSONObject json = array.getJSONObject(i);
                 reasons.add(new CancelReason(
                         json.optInt("cancelReasonId", 0),
-                        json.optString("reasonName", "")));
+                        text(json, "reasonName")));
             }
             return reasons;
         }, callback);
-    }
-
-    private static String text(JSONObject json, String key) {
-        String value = json.optString(key, "");
-        return "null".equals(value) ? "" : value;
     }
 
     private static StaffHandover toStaffHandover(JSONObject json) {
@@ -546,24 +544,24 @@ public final class HttpLogisticsApi implements LogisticsApi {
     private static Claim toClaim(JSONObject json) {
         return new Claim(
                 json.optString("claimId", ""),
-                json.optString("claimNo", ""),
+                text(json, "claimNo"),
                 json.optString("waybillId", ""),
-                json.optString("waybillNo", ""),
+                text(json, "waybillNo"),
                 json.optInt("claimType", 0),
-                json.optDouble("lossAmount", 0),
-                json.optDouble("approvedAmount", 0),
+                Json.decimal(json, "lossAmount"),
+                Json.decimal(json, "approvedAmount"),
                 json.optInt("status", 0),
-                json.optString("auditRemark", ""),
-                json.optString("createdAt", ""));
+                text(json, "auditRemark"),
+                text(json, "createdAt"));
     }
 
     private static Waybill toWaybill(JSONObject json) {
         JSONObject insurance = json.optJSONObject("insurance");
         return new Waybill(
                 json.optString("waybillId", ""),
-                json.optString("waybillNo", ""),
+                text(json, "waybillNo"),
                 json.optInt("status", 0),
-                json.optString("statusName", ""),
+                text(json, "statusName"),
                 json.optInt("bizStatus", 0),
                 json.optInt("exceptionStatus", 0),
                 json.optInt("routeDirection", 1),
@@ -571,16 +569,16 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 json.optInt("payStatus", 0),
                 toWaybillAddress(json.optJSONObject("sender")),
                 toWaybillAddress(json.optJSONObject("receiver")),
-                json.optString("itemName", ""),
+                text(json, "itemName"),
                 json.optDouble("itemWeight", 0),
-                insurance == null ? "" : insurance.optString("productName", ""),
-                insurance == null ? 0 : insurance.optDouble("coverageAmount", 0),
-                insurance == null ? 0 : insurance.optDouble("premiumAmount", 0),
-                json.optDouble("freightAmount", 0),
-                json.optDouble("totalAmount", 0),
-                json.optString("remark", ""),
-                json.optString("createdAt", ""),
-                json.optString("pickupCode", ""),
+                text(insurance, "productName"),
+                Json.decimal(insurance, "coverageAmount"),
+                Json.decimal(insurance, "premiumAmount"),
+                Json.decimal(json, "freightAmount"),
+                Json.decimal(json, "totalAmount"),
+                text(json, "remark"),
+                text(json, "createdAt"),
+                text(json, "pickupCode"),
                 json.optBoolean("cancelPending", false),
                 json.optBoolean("owner", false),
                 json.optBoolean("payable", false));
@@ -591,13 +589,13 @@ public final class HttpLogisticsApi implements LogisticsApi {
             return new WaybillAddress("", "", "", "", "", "", "");
         }
         return new WaybillAddress(
-                json.optString("name", ""),
-                json.optString("phone", ""),
-                json.optString("province", ""),
-                json.optString("city", ""),
-                json.optString("district", ""),
-                json.optString("detailAddr", ""),
-                json.optString("poiName", ""));
+                text(json, "name"),
+                text(json, "phone"),
+                text(json, "province"),
+                text(json, "city"),
+                text(json, "district"),
+                text(json, "detailAddr"),
+                text(json, "poiName"));
     }
 
     private static JSONObject toSnapshot(UserAddress address) {
@@ -630,7 +628,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                             AuthError.ENDPOINT_MISSING_MESSAGE))));
             return;
         }
-        String base = "http://" + host + ":" + LOGISTICS_PORT;
+        String base = AuthEndpoint.scheme(this.context) + "://" + host + ":" + LOGISTICS_PORT;
 
         this.executor.execute(() -> {
             try {
@@ -716,11 +714,11 @@ public final class HttpLogisticsApi implements LogisticsApi {
         return new StaffMe(
                 json.optString("staffId", ""),
                 json.optString("staffNo", ""),
-                json.optString("staffName", ""),
+                text(json, "staffName"),
                 json.optInt("staffRole", 0),
                 json.optString("siteId", ""),
-                json.optString("siteCode", ""),
-                json.optString("siteName", ""),
+                text(json, "siteCode"),
+                text(json, "siteName"),
                 json.optInt("siteType", 0));
     }
 
@@ -728,40 +726,40 @@ public final class HttpLogisticsApi implements LogisticsApi {
         return new StaffApplyResult(
                 json.optString("staffId", ""),
                 json.optString("staffNo", ""),
-                json.optString("staffName", ""),
+                text(json, "staffName"),
                 json.optInt("staffRole", 0),
-                json.optString("siteCode", ""),
-                json.optString("siteName", ""),
-                json.optString("appliedAt", ""));
+                text(json, "siteCode"),
+                text(json, "siteName"),
+                text(json, "appliedAt"));
     }
 
     private static UserAddress toAddress(JSONObject json) {
         return new UserAddress(
                 json.optString("userAddressId", ""),
                 json.optString("poiId", ""),
-                json.optString("poiName", ""),
-                json.optString("adcode", ""),
-                json.optString("province", ""),
-                json.optString("city", ""),
-                json.optString("district", ""),
+                text(json, "poiName"),
+                text(json, "adcode"),
+                text(json, "province"),
+                text(json, "city"),
+                text(json, "district"),
                 json.optDouble("lng", 0),
                 json.optDouble("lat", 0),
-                json.optString("contactName", ""),
-                json.optString("contactPhone", ""),
-                json.optString("detailAddr", ""),
-                json.optString("tag", ""),
-                json.optString("createdAt", ""));
+                text(json, "contactName"),
+                text(json, "contactPhone"),
+                text(json, "detailAddr"),
+                text(json, "tag"),
+                text(json, "createdAt"));
     }
 
     private static Poi toPoi(JSONObject json) {
         return new Poi(
                 json.optString("poiId", ""),
-                json.optString("poiName", ""),
-                json.optString("adcode", ""),
-                json.optString("province", ""),
-                json.optString("city", ""),
-                json.optString("district", ""),
-                json.optString("address", ""),
+                text(json, "poiName"),
+                text(json, "adcode"),
+                text(json, "province"),
+                text(json, "city"),
+                text(json, "district"),
+                text(json, "address"),
                 json.optDouble("lng", 0),
                 json.optDouble("lat", 0));
     }

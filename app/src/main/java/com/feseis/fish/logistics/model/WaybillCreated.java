@@ -1,5 +1,7 @@
 package com.feseis.fish.logistics.model;
 
+import java.math.BigDecimal;
+
 /**
  * 下单结果。金额以后端返回为准。
  */
@@ -8,9 +10,9 @@ public final class WaybillCreated {
     private final String waybillId;
     private final String waybillNo;
     private final int status;
-    private final double totalAmount;
+    private final BigDecimal totalAmount;
 
-    public WaybillCreated(String waybillId, String waybillNo, int status, double totalAmount) {
+    public WaybillCreated(String waybillId, String waybillNo, int status, BigDecimal totalAmount) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
         this.status = status;
@@ -29,7 +31,7 @@ public final class WaybillCreated {
         return this.status;
     }
 
-    public double getTotalAmount() {
+    public BigDecimal getTotalAmount() {
         return this.totalAmount;
     }
 }

@@ -23,7 +23,9 @@ public final class AccountStore {
     public static final String REASON_FROZEN = "FROZEN";
     public static final String REASON_CLOSED = "CLOSED";
 
-    private static final String PREFS_NAME = "fish_accounts";
+    /** 旧明文文件，只在首次升级时读取一次。 */
+    private static final String LEGACY_PREFS_NAME = "fish_accounts";
+    private static final String PREFS_NAME = "fish_accounts_secure";
     private static final String KEY_ACCOUNTS = "accounts";
     private static final String KEY_ACTIVE = "active_account_id";
 
@@ -33,9 +35,29 @@ public final class AccountStore {
     }
 
     public static void init(Context context) {
-        prefs = context.getApplicationContext()
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        Context app = context.getApplicationContext();
+        prefs = EncryptedPrefs.open(app, PREFS_NAME);
+        migrateLegacyPrefs(app.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE));
         migrateLegacySession();
+    }
+
+    /** 一次性迁移：旧明文账号列表写入加密存储，随后清空旧文件。 */
+    private static void migrateLegacyPrefs(SharedPreferences legacy) {
+        if (prefs == null) {
+            return;
+        }
+        if (prefs.getString(KEY_ACCOUNTS, "").isEmpty()) {
+            String accounts = legacy.getString(KEY_ACCOUNTS, "");
+            if (!accounts.isEmpty()) {
+                prefs.edit()
+                        .putString(KEY_ACCOUNTS, accounts)
+                        .putString(KEY_ACTIVE, legacy.getString(KEY_ACTIVE, ""))
+                        .commit();
+            }
+        }
+        if (!legacy.getAll().isEmpty()) {
+            legacy.edit().clear().commit();
+        }
     }
 
     /** 升级前只有单账号 refresh，首次启动时迁移成账号列表，避免切号页为空。 */

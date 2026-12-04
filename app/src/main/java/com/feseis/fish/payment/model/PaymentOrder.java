@@ -1,5 +1,7 @@
 package com.feseis.fish.payment.model;
 
+import java.math.BigDecimal;
+
 /**
  * 支付单。字段与 payment-server 的 PaymentRespVO 对应。
  */
@@ -7,14 +9,14 @@ public final class PaymentOrder {
 
     private final String paymentId;
     private final String paymentNo;
-    private final double amount;
+    private final BigDecimal amount;
     private final int payChannel;
     private final int status;
     private final String expireAt;
     private final String qrCode;
     private final boolean payable;
 
-    public PaymentOrder(String paymentId, String paymentNo, double amount, int payChannel,
+    public PaymentOrder(String paymentId, String paymentNo, BigDecimal amount, int payChannel,
                         int status, String expireAt, String qrCode, boolean payable) {
         this.paymentId = paymentId;
         this.paymentNo = paymentNo;
@@ -34,7 +36,7 @@ public final class PaymentOrder {
         return this.paymentNo;
     }
 
-    public double getAmount() {
+    public BigDecimal getAmount() {
         return this.amount;
     }
 

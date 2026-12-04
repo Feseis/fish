@@ -38,6 +38,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import static com.feseis.fish.core.api.Json.text;
+
 /**
  * 真实后端实现：HttpURLConnection + org.json，refresh 令牌由 CookieManager 托管。
  * 基址每次请求实时读取 {@link AuthEndpoint}，地址改完立即生效。
@@ -425,7 +427,7 @@ public final class HttpAuthApi implements AuthApi {
 
     private static LoginResult toLoginResult(JSONObject json) {
         return new LoginResult(json.optString("accountId", ""),
-                json.optString("phone", ""),
+                text(json, "phone"),
                 roles(json),
                 json.optString("accessToken", ""),
                 json.optString("accessExpiresAt", ""));
@@ -493,14 +495,14 @@ public final class HttpAuthApi implements AuthApi {
     private static UserProfile toUserProfile(JSONObject json) {
         return new UserProfile(
                 json.optString("accountId", ""),
-                json.optString("phone", ""),
-                json.optString("fullPhone", ""),
-                json.optString("realName", ""),
-                json.optString("nickname", ""),
-                json.optString("avatarUrl", ""),
+                text(json, "phone"),
+                text(json, "fullPhone"),
+                text(json, "realName"),
+                text(json, "nickname"),
+                text(json, "avatarUrl"),
                 json.optInt("gender", 0),
-                json.optString("birthday", ""),
-                json.optString("email", ""));
+                text(json, "birthday"),
+                text(json, "email"));
     }
 
     private static void put(JSONObject body, String key, String value) {

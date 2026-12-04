@@ -12,7 +12,9 @@ import java.util.List;
  */
 public final class PersistentSessionStore {
 
-    private static final String PREFS_NAME = "fish_session";
+    /** 旧明文文件，只在首次升级时读取一次。 */
+    private static final String LEGACY_PREFS_NAME = "fish_session";
+    private static final String PREFS_NAME = "fish_session_secure";
     private static final String KEY_REFRESH_TOKEN = "refresh_token";
     private static final String KEY_ACCOUNT_ID = "account_id";
     private static final String KEY_PHONE = "phone";
@@ -24,8 +26,30 @@ public final class PersistentSessionStore {
     }
 
     public static void init(Context context) {
-        prefs = context.getApplicationContext()
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        Context app = context.getApplicationContext();
+        prefs = EncryptedPrefs.open(app, PREFS_NAME);
+        migrateLegacy(app.getSharedPreferences(LEGACY_PREFS_NAME, Context.MODE_PRIVATE));
+    }
+
+    /** 一次性迁移：旧明文 prefs 有 refresh 时写入加密存储，随后清空旧文件。 */
+    private static void migrateLegacy(SharedPreferences legacy) {
+        if (prefs == null) {
+            return;
+        }
+        if (prefs.getString(KEY_REFRESH_TOKEN, "").isEmpty()) {
+            String refreshToken = legacy.getString(KEY_REFRESH_TOKEN, "");
+            if (!refreshToken.isEmpty()) {
+                prefs.edit()
+                        .putString(KEY_REFRESH_TOKEN, refreshToken)
+                        .putString(KEY_ACCOUNT_ID, legacy.getString(KEY_ACCOUNT_ID, ""))
+                        .putString(KEY_PHONE, legacy.getString(KEY_PHONE, ""))
+                        .putString(KEY_ROLES, legacy.getString(KEY_ROLES, ""))
+                        .commit();
+            }
+        }
+        if (!legacy.getAll().isEmpty()) {
+            legacy.edit().clear().commit();
+        }
     }
 
     public static void save(String accountId, String phone, List<Integer> roles,

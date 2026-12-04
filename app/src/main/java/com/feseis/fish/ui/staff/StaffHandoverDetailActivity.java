@@ -20,10 +20,14 @@ import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.model.HandoverItem;
 import com.feseis.fish.logistics.model.StaffHandover;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 司机交接单详情：查看清单、逐票装车、发车、到达。
@@ -36,6 +40,8 @@ public class StaffHandoverDetailActivity extends AppCompatActivity {
     private String handoverId;
     private StaffHandover handover;
     private boolean loading;
+    private boolean loadingAll;
+    private final List<String> loadAllFailures = new ArrayList<>();
 
     private TextView noView;
     private TextView statusView;
@@ -47,6 +53,7 @@ public class StaffHandoverDetailActivity extends AppCompatActivity {
     private View loadCard;
     private TextInputEditText waybillInput;
     private MaterialButton loadButton;
+    private MaterialButton loadAllButton;
     private MaterialButton manifestButton;
     private MaterialButton departButton;
     private MaterialButton arriveButton;
@@ -99,11 +106,13 @@ public class StaffHandoverDetailActivity extends AppCompatActivity {
         this.loadCard = this.findViewById(R.id.card_handover_load);
         this.waybillInput = this.findViewById(R.id.et_handover_waybill);
         this.loadButton = this.findViewById(R.id.btn_handover_load);
+        this.loadAllButton = this.findViewById(R.id.btn_handover_load_all);
         this.manifestButton = this.findViewById(R.id.btn_handover_manifest);
         this.departButton = this.findViewById(R.id.btn_handover_depart);
         this.arriveButton = this.findViewById(R.id.btn_handover_arrive);
 
         this.loadButton.setOnClickListener(v -> this.loadOne());
+        this.loadAllButton.setOnClickListener(v -> this.confirmLoadAll());
         this.manifestButton.setOnClickListener(v -> this.startActivity(
                 StaffHandoverManifestActivity.newIntent(this, this.handoverId)));
         this.departButton.setOnClickListener(v -> this.confirmDepart());
@@ -152,8 +161,24 @@ public class StaffHandoverDetailActivity extends AppCompatActivity {
 
         boolean pending = this.handover.getStatus() == 0;
         this.loadCard.setVisibility(pending ? View.VISIBLE : View.GONE);
-        this.waybillInput.setEnabled(pending);
-        this.loadButton.setEnabled(pending);
+        boolean editable = pending && !this.loadingAll;
+        this.waybillInput.setEnabled(editable);
+        this.loadButton.setEnabled(editable);
+        this.departButton.setEnabled(!this.loadingAll);
+        this.arriveButton.setEnabled(!this.loadingAll);
+        int unloaded = Math.max(0, this.handover.getTotalItems() - this.handover.getLoadedItems());
+        if (this.loadingAll) {
+            this.loadAllButton.setVisibility(View.VISIBLE);
+            this.loadAllButton.setEnabled(false);
+        } else {
+            boolean canLoadAll = pending && unloaded > 0;
+            this.loadAllButton.setVisibility(canLoadAll ? View.VISIBLE : View.GONE);
+            this.loadAllButton.setEnabled(canLoadAll);
+            if (canLoadAll) {
+                this.loadAllButton.setText(this.getString(
+                        R.string.staff_handover_load_all_format, unloaded));
+            }
+        }
         boolean allLoaded = this.handover.getTotalItems() > 0
                 && this.handover.getLoadedItems() >= this.handover.getTotalItems();
         this.departButton.setVisibility(pending && allLoaded ? View.VISIBLE : View.GONE);
@@ -161,6 +186,9 @@ public class StaffHandoverDetailActivity extends AppCompatActivity {
     }
 
     private void loadOne() {
+        if (this.loadingAll) {
+            return;
+        }
         String waybillNo = this.waybillInput.getText() == null
                 ? "" : this.waybillInput.getText().toString().trim();
         if (waybillNo.isEmpty()) {
@@ -183,6 +211,97 @@ public class StaffHandoverDetailActivity extends AppCompatActivity {
             this.waybillInput.setText("");
             this.load();
         });
+    }
+
+    private void confirmLoadAll() {
+        if (this.loadingAll || this.handover == null) {
+            return;
+        }
+        List<HandoverItem> items = this.pendingItems();
+        if (items.isEmpty()) {
+            Toast.makeText(this, R.string.staff_handover_load_all_none, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setMessage(this.getString(R.string.staff_handover_load_all_confirm, items.size()))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.staff_handover_load_all_action,
+                        (dialog, which) -> this.loadAll(items))
+                .show();
+    }
+
+    private List<HandoverItem> pendingItems() {
+        List<HandoverItem> items = new ArrayList<>();
+        if (this.handover == null) {
+            return items;
+        }
+        for (HandoverItem item : this.handover.getItems()) {
+            if (!item.isLoaded()) {
+                items.add(item);
+            }
+        }
+        return items;
+    }
+
+    private void loadAll(List<HandoverItem> items) {
+        this.loadingAll = true;
+        this.loadAllFailures.clear();
+        this.waybillInput.setEnabled(false);
+        this.loadButton.setEnabled(false);
+        this.loadAllButton.setEnabled(false);
+        this.departButton.setEnabled(false);
+        this.arriveButton.setEnabled(false);
+        this.loadNext(items, 0);
+    }
+
+    private void loadNext(List<HandoverItem> items, int index) {
+        if (this.isFinishing() || this.isDestroyed()) {
+            return;
+        }
+        if (index >= items.size()) {
+            this.finishLoadAll(items.size());
+            return;
+        }
+        HandoverItem item = items.get(index);
+        this.loadAllButton.setText(this.getString(R.string.staff_handover_load_all_progress,
+                index + 1, items.size()));
+        this.api.loadHandover(this.handoverId, item.getWaybillNo(), result -> {
+            if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            if (!result.isSuccess()) {
+                this.loadAllFailures.add(item.getWaybillNo() + "：" + describe(result.getError()));
+            }
+            this.loadNext(items, index + 1);
+        });
+    }
+
+    private void finishLoadAll(int total) {
+        this.loadingAll = false;
+        int success = total - this.loadAllFailures.size();
+        this.load();
+        if (this.loadAllFailures.isEmpty()) {
+            Toast.makeText(this, this.getString(R.string.staff_handover_load_all_success, success),
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.staff_handover_load_all_partial_title)
+                .setMessage(this.getString(R.string.staff_handover_load_all_partial_message,
+                        success, this.loadAllFailures.size(), this.formatFailures()))
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private String formatFailures() {
+        StringBuilder builder = new StringBuilder();
+        for (String failure : this.loadAllFailures) {
+            if (builder.length() > 0) {
+                builder.append('\n');
+            }
+            builder.append(failure);
+        }
+        return builder.toString();
     }
 
     private void confirmDepart() {

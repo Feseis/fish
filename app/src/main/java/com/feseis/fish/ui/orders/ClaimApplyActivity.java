@@ -21,6 +21,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.core.concurrent.AppExecutors;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.ui.auth.LoginGate;
@@ -191,29 +192,50 @@ public class ClaimApplyActivity extends AppCompatActivity {
         if (uri == null) {
             return;
         }
-        try (InputStream input = this.getContentResolver().openInputStream(uri)) {
-            if (input == null) {
-                throw new IOException("open failed");
-            }
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                output.write(buffer, 0, read);
-                if (output.size() > MAX_PHOTO_BYTES) {
-                    Toast.makeText(this, R.string.claim_photo_too_large, Toast.LENGTH_SHORT).show();
-                    return;
+        AppExecutors.io(() -> {
+            byte[] bytes;
+            try (InputStream input = this.getContentResolver().openInputStream(uri)) {
+                if (input == null) {
+                    throw new IOException("open failed");
                 }
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = input.read(buffer)) != -1) {
+                    output.write(buffer, 0, read);
+                    if (output.size() > MAX_PHOTO_BYTES) {
+                        AppExecutors.main(() -> {
+                            if (this.isFinishing() || this.isDestroyed()) {
+                                return;
+                            }
+                            Toast.makeText(this, R.string.claim_photo_too_large,
+                                    Toast.LENGTH_SHORT).show();
+                        });
+                        return;
+                    }
+                }
+                bytes = output.toByteArray();
+            } catch (IOException e) {
+                AppExecutors.main(() -> {
+                    if (this.isFinishing() || this.isDestroyed()) {
+                        return;
+                    }
+                    Toast.makeText(this, R.string.claim_photo_failed, Toast.LENGTH_SHORT).show();
+                });
+                return;
             }
-            byte[] bytes = output.toByteArray();
             if (bytes.length == 0) {
                 return;
             }
-            this.evidencePhotos.add(Base64.encodeToString(bytes, Base64.NO_WRAP));
-            this.renderPhotoHint();
-        } catch (IOException e) {
-            Toast.makeText(this, R.string.claim_photo_failed, Toast.LENGTH_SHORT).show();
-        }
+            String encoded = Base64.encodeToString(bytes, Base64.NO_WRAP);
+            AppExecutors.main(() -> {
+                if (this.isFinishing() || this.isDestroyed()) {
+                    return;
+                }
+                this.evidencePhotos.add(encoded);
+                this.renderPhotoHint();
+            });
+        });
     }
 
     private void renderPhotoHint() {

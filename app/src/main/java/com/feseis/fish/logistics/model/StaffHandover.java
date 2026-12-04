@@ -1,6 +1,7 @@
 package com.feseis.fish.logistics.model;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -43,7 +44,7 @@ public final class StaffHandover {
         this.loadedItems = loadedItems;
         this.departedAt = departedAt;
         this.arrivedAt = arrivedAt;
-        this.items = items == null ? new ArrayList<>() : items;
+        this.items = items == null ? new ArrayList<>() : new ArrayList<>(items);
     }
 
     public String getHandoverId() {
@@ -104,6 +105,6 @@ public final class StaffHandover {
     }
 
     public List<HandoverItem> getItems() {
-        return this.items;
+        return Collections.unmodifiableList(this.items);
     }
 }

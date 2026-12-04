@@ -7,6 +7,8 @@ import java.io.Serializable;
  */
 public final class WaybillDraft implements Serializable {
 
+    private static final long serialVersionUID = 1L;
+
     private final UserAddress sender;
     private final UserAddress receiver;
     private final String itemName;

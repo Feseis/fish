@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
 
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -35,12 +36,23 @@ public final class AuthEndpoint {
         return host == null ? "" : host;
     }
 
+    /** 当前协议的 scheme，业务服务拼接基址时沿用，避免 https 被降级为 http。 */
+    public static String scheme(Context context) {
+        String base = get(context);
+        if (base.isEmpty()) {
+            return "http";
+        }
+        String scheme = Uri.parse(base).getScheme();
+        return scheme == null ? "http" : scheme;
+    }
+
     public static void save(Context context, String raw) {
         prefs(context).edit().putString(KEY_BASE_URL, normalize(raw)).apply();
     }
 
     /**
-     * 归一化为 http://&lt;host&gt;:8081。输入可带 scheme 与端口，端口一律以默认值覆盖。
+     * 归一化为 &lt;scheme&gt;://&lt;host&gt;:8081。输入可带 scheme 与端口，端口一律以默认值覆盖；
+     * 未带 scheme 时补 http://，已带 https:// 时保留，不降级。
      */
     public static String normalize(String raw) {
         if (raw == null) {
@@ -50,14 +62,21 @@ public final class AuthEndpoint {
         if (value.isEmpty()) {
             return "";
         }
-        if (!value.startsWith("http://") && !value.startsWith("https://")) {
-            value = "http://" + value;
+        String lower = value.toLowerCase(Locale.ROOT);
+        String scheme;
+        if (lower.startsWith("https://")) {
+            scheme = "https";
+        } else if (lower.startsWith("http://")) {
+            scheme = "http";
+        } else {
+            scheme = "http";
+            value = scheme + "://" + value;
         }
         String host = Uri.parse(value).getHost();
         if (host == null || !HOST_PATTERN.matcher(host).matches()) {
             return "";
         }
-        return "http://" + host + ":" + DEFAULT_PORT;
+        return scheme + "://" + host + ":" + DEFAULT_PORT;
     }
 
     public static boolean isValid(String normalized) {

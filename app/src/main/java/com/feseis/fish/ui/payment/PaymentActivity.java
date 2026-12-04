@@ -19,6 +19,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 import com.feseis.fish.auth.store.SessionStore;
+import com.feseis.fish.core.concurrent.AppExecutors;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.payment.api.PaymentApi;
 import com.feseis.fish.payment.api.PaymentApiProvider;
@@ -29,8 +30,9 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.radiobutton.MaterialRadioButton;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -56,7 +58,7 @@ public class PaymentActivity extends AppCompatActivity {
     private String waybillId;
     private String waybillNo;
     private String paymentId;
-    private double amount;
+    private BigDecimal amount = BigDecimal.ZERO;
     private PaymentOrder pendingOrder;
     private boolean busy;
 
@@ -69,11 +71,11 @@ public class PaymentActivity extends AppCompatActivity {
     private ImageView qrImage;
 
     public static Intent newIntent(Context context, String waybillId, String waybillNo,
-                                   double amount) {
+                                   BigDecimal amount) {
         Intent intent = new Intent(context, PaymentActivity.class);
         intent.putExtra(EXTRA_WAYBILL_ID, waybillId);
         intent.putExtra(EXTRA_WAYBILL_NO, waybillNo);
-        intent.putExtra(EXTRA_AMOUNT, amount);
+        intent.putExtra(EXTRA_AMOUNT, amount == null ? "0" : amount.toPlainString());
         return intent;
     }
 
@@ -106,7 +108,7 @@ public class PaymentActivity extends AppCompatActivity {
         this.waybillId = this.getIntent().getStringExtra(EXTRA_WAYBILL_ID);
         this.waybillNo = this.getIntent().getStringExtra(EXTRA_WAYBILL_NO);
         this.paymentId = this.getIntent().getStringExtra(EXTRA_PAYMENT_ID);
-        this.amount = this.getIntent().getDoubleExtra(EXTRA_AMOUNT, 0);
+        this.amount = parseAmount(this.getIntent().getStringExtra(EXTRA_AMOUNT));
 
         this.amountView = this.findViewById(R.id.tv_payment_amount);
         this.payButton = this.findViewById(R.id.btn_payment_pay);
@@ -179,11 +181,16 @@ public class PaymentActivity extends AppCompatActivity {
                 return;
             }
             String orderStr = result.getData();
-            new Thread(() -> {
+            AppExecutors.io(() -> {
                 PayTask payTask = new PayTask(PaymentActivity.this);
                 Map<String, String> payResult = payTask.payV2(orderStr, true);
-                this.runOnUiThread(() -> this.handleAlipayResult(payResult));
-            }).start();
+                AppExecutors.main(() -> {
+                    if (this.isFinishing() || this.isDestroyed()) {
+                        return;
+                    }
+                    this.handleAlipayResult(payResult);
+                });
+            });
         });
     }
 
@@ -413,7 +420,19 @@ public class PaymentActivity extends AppCompatActivity {
         }
     }
 
-    private static String money(double amount) {
-        return String.format(Locale.CHINA, "¥%.2f", amount);
+    private static String money(BigDecimal amount) {
+        BigDecimal value = amount == null ? BigDecimal.ZERO : amount;
+        return "¥" + value.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    private static BigDecimal parseAmount(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        try {
+            return new BigDecimal(raw.trim());
+        } catch (NumberFormatException e) {
+            return BigDecimal.ZERO;
+        }
     }
 }

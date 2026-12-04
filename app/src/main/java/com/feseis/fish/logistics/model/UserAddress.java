@@ -7,6 +7,8 @@ import java.io.Serializable;
  */
 public final class UserAddress implements Serializable {
 
+    private static final long serialVersionUID = 1L;
+
     private final String userAddressId;
     private final String poiId;
     private final String poiName;

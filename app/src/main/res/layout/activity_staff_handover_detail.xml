@@ -178,6 +178,17 @@
                     android:text="@string/staff_handover_load_action"
                     android:textSize="15sp"
                     app:cornerRadius="@dimen/fish_radius_control" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_handover_load_all"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="@dimen/fish_space_8"
+                    android:text="@string/staff_handover_load_all_action"
+                    android:textSize="15sp"
+                    android:visibility="gone"
+                    app:cornerRadius="@dimen/fish_radius_control" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 

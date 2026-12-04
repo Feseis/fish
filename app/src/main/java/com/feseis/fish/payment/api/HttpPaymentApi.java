@@ -9,6 +9,7 @@ import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.core.api.ApiResult;
+import com.feseis.fish.core.api.Json;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.payment.model.PaymentOrder;
 import me.feseis.fish.contract.AuthHeaders;
@@ -105,7 +106,7 @@ public final class HttpPaymentApi implements PaymentApi {
                             AuthError.ENDPOINT_MISSING_MESSAGE))));
             return;
         }
-        String base = "http://" + host + ":" + PAYMENT_PORT;
+        String base = AuthEndpoint.scheme(this.context) + "://" + host + ":" + PAYMENT_PORT;
 
         this.executor.execute(() -> {
             HttpURLConnection connection = null;
@@ -179,11 +180,11 @@ public final class HttpPaymentApi implements PaymentApi {
         return new PaymentOrder(
                 json.optString("paymentId", ""),
                 json.optString("paymentNo", ""),
-                json.optDouble("amount", 0),
+                Json.decimal(json, "amount"),
                 json.optInt("payChannel", 1),
                 json.optInt("status", 0),
                 json.optString("expireAt", ""),
-                json.optString("qrCode", ""),
+                Json.text(json, "qrCode"),
                 json.optBoolean("payable", false));
     }
 

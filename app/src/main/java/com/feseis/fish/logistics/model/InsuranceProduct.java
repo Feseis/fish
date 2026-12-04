@@ -1,5 +1,7 @@
 package com.feseis.fish.logistics.model;
 
+import java.math.BigDecimal;
+
 /**
  * 可选运输保障套餐。
  */
@@ -7,11 +9,11 @@ public final class InsuranceProduct {
 
     private final long insuranceProductId;
     private final String productName;
-    private final double coverageAmount;
-    private final double premiumAmount;
+    private final BigDecimal coverageAmount;
+    private final BigDecimal premiumAmount;
 
     public InsuranceProduct(long insuranceProductId, String productName,
-                            double coverageAmount, double premiumAmount) {
+                            BigDecimal coverageAmount, BigDecimal premiumAmount) {
         this.insuranceProductId = insuranceProductId;
         this.productName = productName;
         this.coverageAmount = coverageAmount;
@@ -26,11 +28,11 @@ public final class InsuranceProduct {
         return this.productName;
     }
 
-    public double getCoverageAmount() {
+    public BigDecimal getCoverageAmount() {
         return this.coverageAmount;
     }
 
-    public double getPremiumAmount() {
+    public BigDecimal getPremiumAmount() {
         return this.premiumAmount;
     }
 }

@@ -29,6 +29,7 @@ import com.feseis.fish.auth.model.UserProfile;
 import com.feseis.fish.auth.store.AccountStore;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.auth.support.AvatarLoader;
+import com.feseis.fish.core.concurrent.AppExecutors;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.ui.auth.LoginGate;
 import com.google.android.material.button.MaterialButtonToggleGroup;
@@ -422,9 +423,9 @@ public class AccountProfileActivity extends AppCompatActivity {
     private void uploadAvatar(Uri uri) {
         this.uploadingAvatar = true;
         Toast.makeText(this, R.string.profile_avatar_uploading, Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
+        AppExecutors.io(() -> {
             File file = compressAvatar(uri);
-            this.runOnUiThread(() -> {
+            AppExecutors.main(() -> {
                 if (this.isFinishing() || this.isDestroyed()) {
                     this.uploadingAvatar = false;
                     if (file != null) {
@@ -458,7 +459,7 @@ public class AccountProfileActivity extends AppCompatActivity {
                     this.render(result.getData());
                 });
             });
-        }).start();
+        });
     }
 
     private File compressAvatar(Uri uri) {

@@ -264,6 +264,14 @@
     <string name="staff_handover_load_action">装车</string>
     <string name="staff_handover_load_success">装车成功</string>
     <string name="staff_handover_load_failed_action">装车失败：%1$s</string>
+    <string name="staff_handover_load_all_action">一键装车</string>
+    <string name="staff_handover_load_all_format">一键装车（剩余 %1$d 票）</string>
+    <string name="staff_handover_load_all_progress">装车中 %1$d/%2$d</string>
+    <string name="staff_handover_load_all_confirm">将剩余 %1$d 票全部装车，确认清单无误？</string>
+    <string name="staff_handover_load_all_success">已装车 %1$d 票</string>
+    <string name="staff_handover_load_all_none">清单已全部装车</string>
+    <string name="staff_handover_load_all_partial_title">部分装车失败</string>
+    <string name="staff_handover_load_all_partial_message">已装车 %1$d 票，失败 %2$d 票：\n%3$s</string>
     <string name="staff_handover_loaded">已装车</string>
     <string name="staff_handover_pending">待装车</string>
     <string name="staff_handover_progress">已装车 %1$d / %2$d</string>
