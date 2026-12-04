@@ -23,6 +23,7 @@ mybatis:
     map-underscore-to-camel-case: true
 
 sms:
+  internal-token: ${FISH_INTERNAL_TOKEN:fish-internal-dev}
   pbox:
     base-url: ${PBOX_BASE_URL}
     sender-phone: ${PBOX_SENDER_PHONE}

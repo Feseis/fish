@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 public enum ErrorCode {
 
     INVALID_PARAM(HttpStatus.BAD_REQUEST, "参数校验失败"),
+    INTERNAL_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "内部令牌无效"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
     TEMPLATE_NOT_FOUND(HttpStatus.BAD_REQUEST, "模板不存在"),
     SMS_SEND_FAILED(HttpStatus.BAD_GATEWAY, "短信发送失败"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),

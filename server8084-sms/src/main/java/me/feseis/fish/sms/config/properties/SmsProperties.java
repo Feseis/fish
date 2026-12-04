@@ -11,7 +11,7 @@ import org.springframework.validation.annotation.Validated;
  */
 @Validated
 @ConfigurationProperties(prefix = "sms")
-public record SmsProperties(@Valid @NotNull Pbox pbox) {
+public record SmsProperties(@NotBlank String internalToken, @Valid @NotNull Pbox pbox) {
 
     public record Pbox(
             @NotBlank String baseUrl,

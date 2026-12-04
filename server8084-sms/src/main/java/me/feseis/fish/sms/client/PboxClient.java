@@ -37,7 +37,7 @@ public class PboxClient {
                     .retrieve()
                     .toBodilessEntity();
         } catch (RestClientException e) {
-            log.warn("pbox 投递失败 phone={} reason={}", phone, e.getMessage());
+            log.warn("pbox 投递失败 phone={} reason={}", maskPhone(phone), e.getMessage());
             throw BizException.of(ErrorCode.SMS_SEND_FAILED, e.getMessage());
         }
     }
@@ -54,10 +54,17 @@ public class PboxClient {
                     .retrieve()
                     .body(PboxPhoneExistsResponse.class);
         } catch (RestClientException e) {
-            log.warn("pbox 手机号查询失败 phone={} reason={}", phone, e.getMessage());
+            log.warn("pbox 手机号查询失败 phone={} reason={}", maskPhone(phone), e.getMessage());
             throw BizException.of(ErrorCode.SMS_SEND_FAILED, e.getMessage());
         }
         return response != null && Boolean.TRUE.equals(response.registered());
+    }
+
+    private static String maskPhone(String phone) {
+        if (phone == null || phone.length() < 7) {
+            return "****";
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(phone.length() - 4);
     }
 
     public record PboxSendRequest(

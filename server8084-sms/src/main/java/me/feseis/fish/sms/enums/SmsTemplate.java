@@ -3,6 +3,8 @@ package me.feseis.fish.sms.enums;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import me.feseis.fish.sms.exp.BizException;
 import me.feseis.fish.sms.exp.ErrorCode;
@@ -25,6 +27,7 @@ public enum SmsTemplate {
 
     private static final String SIGN_PREFIX = "【飞鱼速递】";
     private static final String MASKED = "******";
+    private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d+)\\}");
 
     private final String messageType;
     private final String text;
@@ -80,11 +83,16 @@ public enum SmsTemplate {
     }
 
     private static String fill(String template, List<String> params) {
-        String result = template;
-        for (int i = 0; i < params.size(); i++) {
-            result = result.replace("{" + (i + 1) + "}", params.get(i));
+        Matcher matcher = PLACEHOLDER.matcher(template);
+        StringBuilder result = new StringBuilder();
+        while (matcher.find()) {
+            int index = Integer.parseInt(matcher.group(1));
+            String value = index >= 1 && index <= params.size()
+                    ? params.get(index - 1) : matcher.group();
+            matcher.appendReplacement(result, Matcher.quoteReplacement(value));
         }
-        return result;
+        matcher.appendTail(result);
+        return result.toString();
     }
 
     /** 支付链接只保留 scheme://host 与末段短码，避免完整 pay_token 进库、进日志。 */

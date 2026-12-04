@@ -42,11 +42,16 @@ public class SmsService {
 
         int result = RESULT_SUCCESS;
         String failReason = null;
+        RuntimeException unexpected = null;
         try {
             pboxClient.send(req.targetPhone(), template.render(req.params()), template.messageType());
         } catch (BizException e) {
             result = RESULT_FAILURE;
             failReason = e.getMessage();
+        } catch (RuntimeException e) {
+            result = RESULT_FAILURE;
+            failReason = e.getMessage();
+            unexpected = e;
         }
 
         SmsRecordRow row = new SmsRecordRow();
@@ -67,6 +72,9 @@ public class SmsService {
             return smsRecordMapper.findByRequestId(req.requestId())
                     .map(SmsService::toResponse)
                     .orElseThrow(() -> BizException.of(ErrorCode.INTERNAL));
+        }
+        if (unexpected != null) {
+            throw unexpected;
         }
         return toResponse(row);
     }
