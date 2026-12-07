@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.DeliveryTaskMapper;
 import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.StaffMapper;
@@ -47,6 +48,7 @@ public class SiteWorkbenchService {
     private final SiteMapper siteMapper;
     private final WaybillMapper waybillMapper;
     private final HandoverMapper handoverMapper;
+    private final DeliveryTaskMapper deliveryTaskMapper;
     private final StaffMapper staffMapper;
     private final VehicleMapper vehicleMapper;
     private final RouteResolver routeResolver;
@@ -106,12 +108,8 @@ public class SiteWorkbenchService {
             group.waybills.add(toWaybill(waybill, active));
         }
 
-        List<SiteStoredWaybillsRespVO.Waybill> deliveryWaybills = waybillMapper
-                .listDeliveryBySite(site.getSiteId()).stream()
-                .map(row -> toWaybill(row, null))
-                .toList();
-        List<SiteStoredWaybillsRespVO.Waybill> returnSignWaybills = waybillMapper
-                .listReturnSignBySite(site.getSiteId()).stream()
+        List<SiteStoredWaybillsRespVO.Waybill> deliveryWaybills = deliveryTaskMapper
+                .listCandidates(site.getSiteId()).stream()
                 .map(row -> toWaybill(row, null))
                 .toList();
 
@@ -120,7 +118,6 @@ public class SiteWorkbenchService {
                 site.getSiteName(),
                 groups.values().stream().map(GroupBuilder::build).toList(),
                 deliveryWaybills,
-                returnSignWaybills,
                 unrouted);
     }
 
@@ -143,6 +140,8 @@ public class SiteWorkbenchService {
                 waybill.getReceiverDistrict(),
                 waybill.getItemName(),
                 waybill.getItemWeight(),
+                waybill.getStatus(),
+                waybill.getBizStatus(),
                 waybill.getCreatedAt(),
                 active == null ? null : active.getHandoverId(),
                 active == null ? null : active.getHandoverNo(),

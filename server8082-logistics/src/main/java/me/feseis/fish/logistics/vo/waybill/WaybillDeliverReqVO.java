@@ -20,6 +20,9 @@ public record WaybillDeliverReqVO(
         String signName,
 
         @Pattern(regexp = "^$|^1[3-9]\\d{9}$", message = "签收人手机号格式不正确")
-        String signPhone
+        String signPhone,
+
+        @Pattern(regexp = "^$|^\\d{6}$", message = "收件码格式不正确")
+        String receiverCode
 ) {
 }

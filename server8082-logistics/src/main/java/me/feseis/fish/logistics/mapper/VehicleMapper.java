@@ -60,4 +60,12 @@ public interface VehicleMapper {
             + "AND NOT EXISTS (SELECT 1 FROM handover h "
             + " WHERE h.vehicle_id = v.vehicle_id AND h.status IN (0, 1))")
     int resetIdleCurrentSite();
+
+    /** 到达后定向复位本单车辆回归属网点；仍被其他未完成交接单占用时跳过。 */
+    @Update("UPDATE vehicle v SET v.current_site_id = v.logistics_site_id "
+            + "WHERE v.vehicle_id = #{vehicleId} "
+            + "AND (v.current_site_id IS NULL OR v.current_site_id <> v.logistics_site_id) "
+            + "AND NOT EXISTS (SELECT 1 FROM handover h "
+            + " WHERE h.vehicle_id = v.vehicle_id AND h.status IN (0, 1))")
+    int resetCurrentSiteIfIdle(@Param("vehicleId") String vehicleId);
 }

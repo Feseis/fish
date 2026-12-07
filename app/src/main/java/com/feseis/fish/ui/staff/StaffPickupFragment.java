@@ -11,11 +11,15 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.Base64;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,18 +34,20 @@ import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.concurrent.AppExecutors;
 import com.feseis.fish.core.model.AuthError;
+import com.feseis.fish.logistics.api.DeliveryTaskApi;
+import com.feseis.fish.logistics.api.DeliveryTaskApiProvider;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
+import com.feseis.fish.logistics.model.BatchPickupResult;
 import com.feseis.fish.logistics.model.Waybill;
 import com.feseis.fish.logistics.model.WaybillAddress;
-import com.feseis.fish.payment.api.PaymentApi;
-import com.feseis.fish.payment.api.PaymentApiProvider;
-import com.feseis.fish.payment.model.PaymentOrder;
+import com.feseis.fish.logistics.model.WorkSummary;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
@@ -58,23 +64,36 @@ import java.util.List;
 public class StaffPickupFragment extends Fragment {
 
     private static final int PAGE_SIZE = 20;
-    private static final int DELIVERY_PAGE_SIZE = 50;
+    private static final long SEARCH_DEBOUNCE_MS = 300L;
     private static final int PHOTO_MAX_EDGE = 1280;
     private static final int PHOTO_QUALITY = 75;
     /** 身份证信息核验 Mock 的固定耗时。 */
     private static final long PHOTO_CHECK_DELAY_MS = 1000L;
+    private static final int BATCH_TAP_COUNT = 5;
+    private static final long BATCH_TAP_WINDOW_MS = 2000L;
 
     private LogisticsApi api;
-    private PaymentApi paymentApi;
+    private DeliveryTaskApi deliveryTaskApi;
     private StaffPickupAdapter adapter;
-    private StaffDeliveryAdapter deliveryAdapter;
+    private StaffDeliveryTaskAdapter deliveryTaskAdapter;
     private RecyclerView recyclerView;
     private View emptyView;
+    private View loadingView;
+    private View errorView;
+    private TextView errorTextView;
+    private View errorBannerView;
+    private TextView errorBannerTextView;
+    private TextView searchScopeView;
+    private SwipeRefreshLayout swipeRefresh;
+    private EditText searchInput;
+    private String searchQuery = "";
+    /** -1 表示摘要尚未加载，模式按钮显示“—”，不展示假 0。 */
+    private int pickupCount = -1;
+    private int deliveryCount = -1;
     private int nextPage = 1;
     private boolean loading;
     private boolean hasMore = true;
     private boolean deliveryMode;
-    private boolean returnMode;
     private boolean deliveryLoading;
     private String accountId = "";
     private ImageView pickupPhotoView;
@@ -88,37 +107,23 @@ public class StaffPickupFragment extends Fragment {
     private boolean pickupPhotoVerified;
     private AlertDialog verifyDialog;
     private Runnable pickupPhotoCheckRunnable;
+    private int pickupTabTapCount;
+    private long pickupTabFirstTapAt;
+    private boolean batchPickupRunning;
+    private AlertDialog batchPickupDialog;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private final Runnable searchRunnable = this::applyServerSearch;
     private String pickupPhotoBase64 = "";
     private File pendingPhotoFile;
 
-    private final StaffPickupAdapter.Listener pickupListener = waybill -> {
-        if (this.returnMode) {
-            this.confirmReturnSign(waybill);
-            return;
-        }
-        this.showVerifyDialog(waybill);
-    };
+    private final StaffPickupAdapter.Listener pickupListener = this::showVerifyDialog;
 
     private final ActivityResultLauncher<Uri> takePictureLauncher =
             registerForActivityResult(new ActivityResultContracts.TakePicture(), this::onPhotoTaken);
 
-    private final StaffDeliveryAdapter.Listener deliveryListener = new StaffDeliveryAdapter.Listener() {
-        @Override
-        public void onStart(Waybill waybill) {
-            StaffPickupFragment.this.startDelivery(waybill);
-        }
-
-        @Override
-        public void onSign(Waybill waybill) {
-            StaffPickupFragment.this.showPayOrSign(waybill);
-        }
-
-        @Override
-        public void onFail(Waybill waybill) {
-            StaffPickupFragment.this.confirmDeliverFail(waybill);
-        }
-    };
+    private final StaffDeliveryTaskAdapter.Listener deliveryTaskListener = task ->
+            this.startActivity(StaffDeliveryTaskActivity.newIntent(
+                    requireContext(), task.getDeliveryTaskId()));
 
     @Nullable
     @Override
@@ -134,18 +139,43 @@ public class StaffPickupFragment extends Fragment {
         LoginResult session = SessionStore.get().getSession();
         this.accountId = session == null ? "" : session.getAccountId();
         this.api = LogisticsApiProvider.get(requireContext());
-        this.paymentApi = PaymentApiProvider.get(requireContext());
+        this.deliveryTaskApi = DeliveryTaskApiProvider.get(requireContext());
         this.recyclerView = view.findViewById(R.id.rv_staff_pickup);
         this.emptyView = view.findViewById(R.id.empty_staff_pickup);
+        this.loadingView = view.findViewById(R.id.layout_staff_loading);
+        this.errorView = view.findViewById(R.id.layout_staff_error);
+        this.errorTextView = view.findViewById(R.id.tv_staff_error);
+        this.errorBannerView = view.findViewById(R.id.layout_staff_error_banner);
+        this.errorBannerTextView = view.findViewById(R.id.tv_staff_error_banner);
+        this.searchScopeView = view.findViewById(R.id.tv_staff_search_scope);
+        view.findViewById(R.id.btn_staff_retry).setOnClickListener(v -> this.loadCurrentMode());
+        view.findViewById(R.id.btn_staff_error_banner_retry)
+                .setOnClickListener(v -> this.loadCurrentMode());
         this.adapter = new StaffPickupAdapter(this.pickupListener);
-        this.deliveryAdapter = new StaffDeliveryAdapter(this.deliveryListener);
+        this.deliveryTaskAdapter = new StaffDeliveryTaskAdapter(this.deliveryTaskListener);
+        this.swipeRefresh = view.findViewById(R.id.swipe_staff);
+        this.swipeRefresh.setOnRefreshListener(this::loadCurrentMode);
+        this.searchInput = view.findViewById(R.id.et_staff_search);
+        this.searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                StaffPickupFragment.this.onSearchChanged(s == null ? "" : s.toString());
+            }
+        });
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
         this.recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
-                if (StaffPickupFragment.this.deliveryMode
-                        || StaffPickupFragment.this.returnMode) {
+                if (StaffPickupFragment.this.deliveryMode) {
                     return;
                 }
                 LinearLayoutManager manager = (LinearLayoutManager) rv.getLayoutManager();
@@ -160,22 +190,26 @@ public class StaffPickupFragment extends Fragment {
             if (!isChecked) {
                 return;
             }
-            this.returnMode = checkedId == R.id.btn_mode_return;
             this.deliveryMode = checkedId == R.id.btn_mode_delivery;
             this.applyMode();
         });
+        View pickupTab = view.findViewById(R.id.btn_mode_pickup);
+        pickupTab.setOnClickListener(v -> this.onPickupTabTapped());
         this.applyMode(false);
     }
 
     @Override
     public void onResume() {
         super.onResume();
+        this.loadWorkSummary();
         this.loadCurrentMode();
     }
 
     @Override
     public void onDestroyView() {
+        this.mainHandler.removeCallbacks(this.searchRunnable);
         this.cancelPhotoCheckMock();
+        this.dismissBatchPickupDialog();
         super.onDestroyView();
     }
 
@@ -183,6 +217,7 @@ public class StaffPickupFragment extends Fragment {
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
         if (!hidden) {
+            this.loadWorkSummary();
             this.loadCurrentMode();
         }
     }
@@ -190,8 +225,6 @@ public class StaffPickupFragment extends Fragment {
     private void loadCurrentMode() {
         if (this.deliveryMode) {
             this.loadDelivery();
-        } else if (this.returnMode) {
-            this.loadReturnSign();
         } else {
             this.loadFirstPage();
         }
@@ -210,14 +243,32 @@ public class StaffPickupFragment extends Fragment {
             TextView emptyText = view.findViewById(R.id.tv_staff_empty);
             emptyText.setText(this.deliveryMode
                     ? R.string.staff_delivery_empty
-                    : this.returnMode
-                            ? R.string.staff_return_sign_empty
-                            : R.string.staff_pickup_empty);
+                    : R.string.staff_pickup_empty);
         }
-        this.recyclerView.setAdapter(this.deliveryMode ? this.deliveryAdapter : this.adapter);
-        this.renderEmpty();
         if (load) {
+            // 切换模式后旧列表不属于当前模式，清空后按四态重新加载。
+            if (this.deliveryMode) {
+                this.deliveryTaskAdapter.submit(null);
+            } else {
+                this.adapter.submit(null);
+            }
+        }
+        this.recyclerView.setAdapter(this.deliveryMode ? this.deliveryTaskAdapter : this.adapter);
+        if (this.deliveryMode) {
+            this.adapter.filter(this.searchQuery);
+            this.deliveryTaskAdapter.filter(this.searchQuery);
+        } else {
+            // 待揽收由服务端 keyword 过滤，本地不再二次过滤。
+            this.adapter.filter("");
+            this.deliveryTaskAdapter.filter("");
+        }
+        this.updateModeLabels();
+        if (load) {
+            this.showLoadingState();
+            this.loadWorkSummary();
             this.loadCurrentMode();
+        } else {
+            this.showLoadingState();
         }
     }
 
@@ -228,8 +279,89 @@ public class StaffPickupFragment extends Fragment {
                 && this.accountId.equals(session.getAccountId());
     }
 
+    /** 待揽收按钮 2 秒内 5 连击触发一键揽收。 */
+    private void onPickupTabTapped() {
+        long now = SystemClock.elapsedRealtime();
+        if (this.pickupTabTapCount == 0
+                || now - this.pickupTabFirstTapAt > BATCH_TAP_WINDOW_MS) {
+            this.pickupTabFirstTapAt = now;
+            this.pickupTabTapCount = 1;
+            return;
+        }
+        this.pickupTabTapCount++;
+        if (this.pickupTabTapCount < BATCH_TAP_COUNT) {
+            return;
+        }
+        this.pickupTabTapCount = 0;
+        this.confirmBatchPickup();
+    }
+
+    private void confirmBatchPickup() {
+        if (this.batchPickupRunning || !this.isAdded() || !this.isSameAccount()) {
+            return;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.staff_batch_pickup_title)
+                .setMessage(R.string.staff_batch_pickup_message)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.staff_batch_pickup_confirm,
+                        (dialog, which) -> this.batchPickupAll())
+                .show();
+    }
+
+    private void batchPickupAll() {
+        if (this.batchPickupRunning || this.api == null) {
+            return;
+        }
+        this.batchPickupRunning = true;
+        this.batchPickupDialog = new MaterialAlertDialogBuilder(requireContext())
+                .setMessage(R.string.staff_batch_pickup_running)
+                .setCancelable(false)
+                .show();
+        this.api.pickupAll(result -> {
+            this.dismissBatchPickupDialog();
+            this.batchPickupRunning = false;
+            if (!this.isAdded() || !this.isSameAccount()) {
+                return;
+            }
+            if (!result.isSuccess()) {
+                Toast.makeText(requireContext(),
+                        getString(R.string.staff_batch_pickup_failed,
+                                describe(result.getError())),
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            BatchPickupResult data = result.getData();
+            int picked = data == null ? 0 : data.getPickedCount();
+            int failed = data == null ? 0 : data.getFailedCount();
+            if (picked == 0 && failed == 0) {
+                Toast.makeText(requireContext(), R.string.staff_batch_pickup_empty,
+                        Toast.LENGTH_SHORT).show();
+            } else if (failed > 0) {
+                Toast.makeText(requireContext(),
+                        getString(R.string.staff_batch_pickup_partial, picked, failed),
+                        Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(requireContext(),
+                        getString(R.string.staff_batch_pickup_success, picked),
+                        Toast.LENGTH_SHORT).show();
+            }
+            this.loadFirstPage();
+            this.loadWorkSummary();
+        });
+    }
+
+    private void dismissBatchPickupDialog() {
+        if (this.batchPickupDialog != null && this.batchPickupDialog.isShowing()) {
+            this.batchPickupDialog.dismiss();
+        }
+        this.batchPickupDialog = null;
+    }
+
     private void showVerifyDialog(Waybill waybill) {
         View content = this.getLayoutInflater().inflate(R.layout.dialog_pickup_verify, null);
+        TextView waybillView = content.findViewById(R.id.tv_pickup_verify_waybill);
+        waybillView.setText(getString(R.string.staff_pickup_waybill_no, waybill.getWaybillNo()));
         TextView senderView = content.findViewById(R.id.tv_pickup_verify_sender);
         TextView addressView = content.findViewById(R.id.tv_pickup_verify_address);
         WaybillAddress sender = waybill.getSender();
@@ -297,6 +429,7 @@ public class StaffPickupFragment extends Fragment {
                 Toast.makeText(requireContext(), R.string.staff_pickup_success,
                         Toast.LENGTH_SHORT).show();
                 this.loadFirstPage();
+                this.loadWorkSummary();
                 return;
             }
             if (dialog.isShowing()) {
@@ -543,6 +676,7 @@ public class StaffPickupFragment extends Fragment {
 
     private void loadFirstPage() {
         if (this.loading || this.isHidden() || !this.isSameAccount()) {
+            this.stopRefreshing();
             return;
         }
         this.hasMore = true;
@@ -558,17 +692,17 @@ public class StaffPickupFragment extends Fragment {
 
     private void load(boolean refresh) {
         this.loading = true;
+        this.showLoadingState();
         int page = refresh ? 1 : this.nextPage;
-        this.api.listPickupWaybills(page, PAGE_SIZE, result -> {
+        this.api.listPickupWaybills(page, PAGE_SIZE, this.searchQuery, result -> {
             this.loading = false;
+            this.stopRefreshing();
             if (!this.isAdded() || !this.isSameAccount()) {
                 return;
             }
             if (!result.isSuccess()) {
-                Toast.makeText(requireContext(),
-                        getString(R.string.staff_pickup_load_failed, describe(result.getError())),
-                        Toast.LENGTH_SHORT).show();
-                this.renderEmpty();
+                this.showLoadFailure(getString(R.string.staff_pickup_load_failed,
+                        describe(result.getError())));
                 return;
             }
             List<Waybill> data = result.getData();
@@ -584,231 +718,176 @@ public class StaffPickupFragment extends Fragment {
     }
 
     private void renderEmpty() {
-        int size = this.deliveryMode ? this.deliveryAdapter.size() : this.adapter.size();
+        int size = this.currentSize();
         boolean empty = size == 0;
+        if (this.loadingView != null) {
+            this.loadingView.setVisibility(View.GONE);
+        }
+        if (this.errorView != null) {
+            this.errorView.setVisibility(View.GONE);
+        }
+        if (this.errorBannerView != null) {
+            this.errorBannerView.setVisibility(View.GONE);
+        }
         this.emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
-        this.recyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
+        this.recyclerView.setVisibility(View.VISIBLE);
+        View view = this.getView();
+        if (empty && view != null) {
+            TextView emptyText = view.findViewById(R.id.tv_staff_empty);
+            if (!this.searchQuery.isEmpty()) {
+                emptyText.setText(R.string.staff_search_empty);
+            } else if (this.deliveryMode) {
+                emptyText.setText(R.string.staff_delivery_empty);
+            } else {
+                emptyText.setText(R.string.staff_pickup_empty);
+            }
+        }
+        this.updateSearchScope();
+    }
+
+    private int currentSize() {
+        return this.deliveryMode ? this.deliveryTaskAdapter.size() : this.adapter.size();
+    }
+
+    private int currentTotalSize() {
+        return this.deliveryMode ? this.deliveryTaskAdapter.totalSize() : this.adapter.totalSize();
+    }
+
+    /** 首屏或切换模式时展示加载态；当前模式已有旧数据时保留列表。 */
+    private void showLoadingState() {
+        boolean hasContent = this.currentSize() > 0;
+        if (this.errorBannerView != null) {
+            this.errorBannerView.setVisibility(View.GONE);
+        }
+        if (this.errorView != null) {
+            this.errorView.setVisibility(View.GONE);
+        }
+        this.emptyView.setVisibility(View.GONE);
+        if (this.loadingView != null) {
+            this.loadingView.setVisibility(hasContent ? View.GONE : View.VISIBLE);
+        }
+        this.recyclerView.setVisibility(hasContent ? View.VISIBLE : View.INVISIBLE);
+        this.updateSearchScope();
+    }
+
+    /** 加载失败：有旧数据时保留并在顶部提示；无数据时才展示错误视图与重试。 */
+    private void showLoadFailure(String message) {
+        if (this.loadingView != null) {
+            this.loadingView.setVisibility(View.GONE);
+        }
+        boolean hasContent = this.currentTotalSize() > 0;
+        if (!hasContent) {
+            this.recyclerView.setVisibility(View.GONE);
+            this.emptyView.setVisibility(View.GONE);
+            this.errorBannerView.setVisibility(View.GONE);
+            this.errorView.setVisibility(View.VISIBLE);
+            this.errorTextView.setText(message);
+            this.updateSearchScope();
+            return;
+        }
+        this.renderEmpty();
+        this.errorBannerView.setVisibility(View.VISIBLE);
+        this.errorBannerTextView.setText(message);
+    }
+
+    private void updateSearchScope() {
+        if (this.searchScopeView == null) {
+            return;
+        }
+        boolean localSearch = this.deliveryMode && !this.searchQuery.isEmpty();
+        if (!localSearch) {
+            this.searchScopeView.setVisibility(View.GONE);
+            return;
+        }
+        this.searchScopeView.setText(getString(R.string.staff_search_local_scope,
+                this.currentTotalSize()));
+        this.searchScopeView.setVisibility(View.VISIBLE);
+    }
+
+    private void onSearchChanged(String query) {
+        this.searchQuery = query == null ? "" : query.trim();
+        this.mainHandler.removeCallbacks(this.searchRunnable);
+        this.updateSearchScope();
+        if (this.deliveryMode) {
+            // 派送任务后端没有 keyword，保留本地过滤。
+            this.adapter.filter(this.searchQuery);
+            this.deliveryTaskAdapter.filter(this.searchQuery);
+            this.renderEmpty();
+            return;
+        }
+        // 待揽收走后端 keyword，停止输入 300ms 后重新查询。
+        this.mainHandler.postDelayed(this.searchRunnable, SEARCH_DEBOUNCE_MS);
+    }
+
+    private void applyServerSearch() {
+        if (this.deliveryMode) {
+            return;
+        }
+        this.adapter.filter("");
+        this.loadFirstPage();
+    }
+
+    private void updateModeLabels() {
+        View view = this.getView();
+        if (view == null) {
+            return;
+        }
+        Button pickupButton = view.findViewById(R.id.btn_mode_pickup);
+        pickupButton.setText(this.modeLabel(R.string.staff_mode_pickup, this.pickupCount));
+        Button deliveryButton = view.findViewById(R.id.btn_mode_delivery);
+        deliveryButton.setText(this.modeLabel(R.string.staff_mode_delivery, this.deliveryCount));
+    }
+
+    private String modeLabel(int nameResId, int count) {
+        String name = getString(nameResId);
+        return count < 0
+                ? getString(R.string.staff_mode_with_count_unknown, name)
+                : getString(R.string.staff_mode_with_count, name, count);
+    }
+
+    /** 拉取两种模式的真实计数；失败时保留上一次值，未加载时按钮显示“—”。 */
+    private void loadWorkSummary() {
+        if (this.api == null || this.isHidden() || !this.isSameAccount()) {
+            return;
+        }
+        this.api.getWorkSummary(result -> {
+            if (!this.isAdded() || !this.isSameAccount()
+                    || !result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            WorkSummary summary = result.getData();
+            this.pickupCount = summary.getPickupCount();
+            this.deliveryCount = summary.getDeliveryTaskCount();
+            this.updateModeLabels();
+        });
+    }
+
+    private void stopRefreshing() {
+        if (this.swipeRefresh != null && this.swipeRefresh.isRefreshing()) {
+            this.swipeRefresh.setRefreshing(false);
+        }
     }
 
     private void loadDelivery() {
         if (!this.deliveryMode || this.deliveryLoading || this.isHidden() || !this.isSameAccount()) {
+            this.stopRefreshing();
             return;
         }
         this.deliveryLoading = true;
-        this.api.listDeliveryWaybills(1, DELIVERY_PAGE_SIZE, result -> {
+        this.showLoadingState();
+        this.deliveryTaskApi.listTasks(result -> {
             this.deliveryLoading = false;
+            this.stopRefreshing();
             if (!this.isAdded() || !this.isSameAccount() || !this.deliveryMode) {
                 return;
             }
             if (!result.isSuccess()) {
-                Toast.makeText(requireContext(),
-                        getString(R.string.staff_delivery_load_failed, describe(result.getError())),
-                        Toast.LENGTH_SHORT).show();
-                this.renderEmpty();
+                this.showLoadFailure(getString(R.string.staff_delivery_load_failed,
+                        describe(result.getError())));
                 return;
             }
-            this.deliveryAdapter.submit(result.getData());
+            this.deliveryTaskAdapter.submit(result.getData());
             this.renderEmpty();
-        });
-    }
-
-    private void loadReturnSign() {
-        if (!this.returnMode || this.isHidden() || !this.isSameAccount()) {
-            return;
-        }
-        this.api.listReturnSignWaybills(result -> {
-            if (!this.isAdded() || !this.isSameAccount() || !this.returnMode) {
-                return;
-            }
-            if (!result.isSuccess()) {
-                Toast.makeText(requireContext(),
-                        getString(R.string.staff_return_sign_load_failed,
-                                describe(result.getError())),
-                        Toast.LENGTH_SHORT).show();
-                this.renderEmpty();
-                return;
-            }
-            this.adapter.submit(result.getData());
-            this.renderEmpty();
-        });
-    }
-
-    private void confirmReturnSign(Waybill waybill) {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.staff_return_sign_title)
-                .setMessage(getString(R.string.staff_return_sign_message, waybill.getWaybillNo()))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.staff_return_sign_confirm,
-                        (dialog, which) -> this.returnSign(waybill))
-                .show();
-    }
-
-    private void returnSign(Waybill waybill) {
-        this.api.returnSign(waybill.getWaybillId(), result -> {
-            if (!this.isAdded() || !this.isSameAccount()) {
-                return;
-            }
-            if (result.isSuccess()) {
-                Toast.makeText(requireContext(), R.string.staff_return_sign_success,
-                        Toast.LENGTH_SHORT).show();
-                this.loadReturnSign();
-                return;
-            }
-            Toast.makeText(requireContext(),
-                    getString(R.string.staff_return_sign_failed, describe(result.getError())),
-                    Toast.LENGTH_SHORT).show();
-        });
-    }
-
-    private void startDelivery(Waybill waybill) {
-        this.api.startDelivery(waybill.getWaybillId(), result -> {
-            if (!this.isAdded() || !this.isSameAccount()) {
-                return;
-            }
-            if (result.isSuccess()) {
-                Toast.makeText(requireContext(), R.string.staff_delivery_start_success,
-                        Toast.LENGTH_SHORT).show();
-                this.loadDelivery();
-                return;
-            }
-            Toast.makeText(requireContext(),
-                    getString(R.string.staff_delivery_start_failed, describe(result.getError())),
-                    Toast.LENGTH_SHORT).show();
-        });
-    }
-
-    /** 到付运单先展示收款码，确认支付后再走签收；寄付直接签收。 */
-    private void showPayOrSign(Waybill waybill) {
-        if (waybill.getPayMethod() != 2) {
-            this.showSignDialog(waybill);
-            return;
-        }
-        this.paymentApi.findByBiz(1, waybill.getWaybillId(), result -> {
-            if (!this.isAdded() || !this.isSameAccount()) {
-                return;
-            }
-            PaymentOrder pending = null;
-            if (result.isSuccess() && result.getData() != null) {
-                for (PaymentOrder order : result.getData()) {
-                    if (order.getStatus() == 1) {
-                        pending = order;
-                        break;
-                    }
-                }
-            }
-            if (pending == null || pending.getQrCode() == null || pending.getQrCode().isBlank()) {
-                Toast.makeText(requireContext(), R.string.staff_collect_unavailable,
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            PaymentOrder order = pending;
-            new MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.staff_collect_title)
-                    .setMessage(getString(R.string.staff_collect_message, order.getQrCode()))
-                    .setPositiveButton(R.string.staff_collect_paid,
-                            (dialog, which) -> this.syncCollect(order, waybill))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
-        });
-    }
-
-    private void syncCollect(PaymentOrder order, Waybill waybill) {
-        this.paymentApi.sync(order.getPaymentId(), result -> {
-            if (!this.isAdded() || !this.isSameAccount()) {
-                return;
-            }
-            if (result.isSuccess() && result.getData() != null
-                    && result.getData().getStatus() == 2) {
-                Toast.makeText(requireContext(), R.string.staff_collect_success,
-                        Toast.LENGTH_SHORT).show();
-                this.showSignDialog(waybill);
-                return;
-            }
-            Toast.makeText(requireContext(), R.string.staff_collect_pending,
-                    Toast.LENGTH_SHORT).show();
-        });
-    }
-
-    private void showSignDialog(Waybill waybill) {
-        String[] options = {
-                getString(R.string.staff_delivery_sign_self),
-                getString(R.string.staff_delivery_sign_other)
-        };
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.staff_delivery_sign_title)
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) {
-                        this.deliver(waybill, 1, "", "");
-                    } else {
-                        this.showOtherSignDialog(waybill);
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void showOtherSignDialog(Waybill waybill) {
-        View content = this.getLayoutInflater().inflate(R.layout.dialog_deliver_sign, null);
-        TextInputEditText nameInput = content.findViewById(R.id.et_deliver_sign_name);
-        TextInputEditText phoneInput = content.findViewById(R.id.et_deliver_sign_phone);
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.staff_delivery_sign_other)
-                .setView(content)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.staff_delivery_sign_confirm, (dialog, which) -> {
-                    String name = nameInput.getText() == null
-                            ? "" : nameInput.getText().toString().trim();
-                    String phone = phoneInput.getText() == null
-                            ? "" : phoneInput.getText().toString().trim();
-                    if (name.isEmpty() || !phone.matches("^1[3-9]\\d{9}$")) {
-                        Toast.makeText(requireContext(), R.string.staff_delivery_sign_missing,
-                                Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    this.deliver(waybill, 2, name, phone);
-                })
-                .show();
-    }
-
-    private void deliver(Waybill waybill, int signType, String signName, String signPhone) {
-        this.api.deliver(waybill.getWaybillId(), signType, signName, signPhone, result -> {
-            if (!this.isAdded() || !this.isSameAccount()) {
-                return;
-            }
-            if (result.isSuccess()) {
-                Toast.makeText(requireContext(), R.string.staff_delivery_sign_success,
-                        Toast.LENGTH_SHORT).show();
-                this.loadDelivery();
-                return;
-            }
-            Toast.makeText(requireContext(),
-                    getString(R.string.staff_delivery_sign_failed, describe(result.getError())),
-                    Toast.LENGTH_SHORT).show();
-        });
-    }
-
-    private void confirmDeliverFail(Waybill waybill) {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setMessage(R.string.staff_delivery_fail_confirm)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(android.R.string.ok, (dialog, which) -> this.deliverFail(waybill))
-                .show();
-    }
-
-    private void deliverFail(Waybill waybill) {
-        this.api.deliverFail(waybill.getWaybillId(), result -> {
-            if (!this.isAdded() || !this.isSameAccount()) {
-                return;
-            }
-            if (result.isSuccess()) {
-                Toast.makeText(requireContext(), R.string.staff_delivery_fail_success,
-                        Toast.LENGTH_SHORT).show();
-                this.loadDelivery();
-                return;
-            }
-            Toast.makeText(requireContext(),
-                    getString(R.string.staff_delivery_fail_failed, describe(result.getError())),
-                    Toast.LENGTH_SHORT).show();
         });
     }
 

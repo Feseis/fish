@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 网点作业</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261207e">
 </head>
 <body data-page="operation" data-title="网点作业">
 
@@ -13,6 +13,7 @@
         <div class="page-head">
             <h1>网点作业</h1>
             <span class="muted">选择网点处理暂存、派送与退回</span>
+            <span id="mockBadge" class="badge warn hidden">Mock 演示</span>
             <span class="spacer"></span>
             <button id="btnReloadSites">刷新</button>
         </div>
@@ -22,7 +23,10 @@
         <div class="site-toolbar">
             <div class="field">
                 <label for="siteSearch">搜索网点</label>
-                <input id="siteSearch" type="text" placeholder="网点编码或名称">
+                <div class="input-wrap">
+                    <input id="siteSearch" type="text" placeholder="网点编码或名称">
+                    <button type="button" class="clear-input" data-clear="siteSearch" aria-label="清除搜索">×</button>
+                </div>
             </div>
         </div>
 
@@ -37,42 +41,164 @@
                 <div id="detailSub" class="muted"></div>
                 <div class="detail-meta">
                     <span id="lastUpdated" class="muted"></span>
+                    <span id="refreshIndicator" class="muted hidden">刷新中…</span>
                     <label class="auto-refresh"><input id="autoRefresh" type="checkbox" checked> 自动刷新</label>
                 </div>
             </div>
             <span class="spacer"></span>
+            <button id="btnSeal" class="primary">封单</button>
             <button id="btnReloadDetail">刷新</button>
         </div>
 
-        <div id="resultBanner" class="alert hidden"></div>
-        <div id="flowSteps" class="flow-steps"></div>
-        <div id="summaryStrip" class="summary-strip"></div>
-
-        <div class="action-bar">
-            <div id="actionHint" class="muted">正在加载…</div>
-            <span class="spacer"></span>
-            <button id="btnHandover" class="primary">立即交接</button>
+        <div class="detail-tabs">
+            <button id="tabStored" class="detail-tab active" type="button">
+                网点暂存<span id="storedTabBadge" class="tab-badge">0</span>
+            </button>
+            <button id="tabHandovers" class="detail-tab" type="button">
+                交接单<span id="handoverTabBadge" class="tab-badge">0</span>
+            </button>
+            <button id="tabDelivery" class="detail-tab" type="button">
+                派送任务<span id="deliveryTabBadge" class="tab-badge">0</span>
+            </button>
         </div>
 
-        <div id="deliveryBox" class="card hidden"></div>
-        <div id="returnSignBox" class="card hidden"></div>
-        <div id="groupList"></div>
-        <div id="unroutedBox" class="card danger-card hidden"></div>
+        <div id="summaryStrip" class="summary-strip"></div>
+
+        <section id="storedPanel">
+            <div class="card">
+                <div class="table-wrap">
+                    <table>
+                        <thead><tr>
+                            <th>运单号</th><th>寄件人</th><th>收件地</th>
+                            <th>物品</th><th>下一跳</th><th>入站时间</th>
+                        </tr></thead>
+                        <tbody id="storedRows"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="deliveryBox" class="card hidden"></div>
+            <div id="unroutedBox" class="card danger-card hidden"></div>
+        </section>
+
+        <section id="handoverPanel" class="hidden">
+            <div class="card">
+                <form id="handoverFilter" class="filters">
+                    <div class="field">
+                        <label for="handoverStatus">状态</label>
+                        <select id="handoverStatus">
+                            <option value="">全部</option>
+                            <option value="0">待发</option>
+                            <option value="1">在途</option>
+                            <option value="2">已到达</option>
+                            <option value="3">已作废</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="handoverKeyword">关键字</label>
+                        <div class="input-wrap">
+                            <input id="handoverKeyword" type="text" placeholder="单号 / 司机 / 车牌">
+                            <button type="button" class="clear-input" data-clear="handoverKeyword" aria-label="清除关键字">×</button>
+                        </div>
+                    </div>
+                    <button class="primary" type="submit">查询</button>
+                    <button id="btnReloadHandovers" type="button">刷新</button>
+                </form>
+            </div>
+            <div class="card">
+                <div class="table-wrap">
+                    <table>
+                        <thead id="siteHandoverHead"></thead>
+                        <tbody id="siteHandoverRows"></tbody>
+                    </table>
+                </div>
+                <div class="pager">
+                    <button id="btnHandoverPrev" type="button">上一页</button>
+                    <span id="handoverPageInfo"></span>
+                    <button id="btnHandoverNext" type="button">下一页</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="deliveryPanel" class="hidden">
+            <div class="group-card delivery-candidate">
+                <div class="group-head">
+                    <div>
+                        <div class="line">待派送候选</div>
+                        <div class="route">按收件区县汇总 · 首次 / 重派</div>
+                    </div>
+                    <span id="deliveryCandidateSummary" class="candidate-summary"></span>
+                    <span class="spacer"></span>
+                    <span id="deliveryCandidateTotal" class="badge ok">0 票</span>
+                    <button id="btnGenerateDelivery" class="primary" type="button">生成派送任务</button>
+                </div>
+                <div id="deliveryCandidateList" class="candidate-grid"></div>
+            </div>
+
+            <div class="card">
+                <form id="deliveryFilter" class="filters">
+                    <div class="field">
+                        <label for="deliveryStatus">状态</label>
+                        <select id="deliveryStatus">
+                            <option value="">全部</option>
+                            <option value="0">待派送</option>
+                            <option value="1">派送中</option>
+                            <option value="2">已完成</option>
+                            <option value="3">已作废</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="deliveryKeyword">关键字</label>
+                        <div class="input-wrap">
+                            <input id="deliveryKeyword" type="text" placeholder="任务号 / 快递员 / 区县">
+                            <button type="button" class="clear-input" data-clear="deliveryKeyword" aria-label="清除关键字">×</button>
+                        </div>
+                    </div>
+                    <button class="primary" type="submit">查询</button>
+                    <button id="btnReloadDelivery" type="button">刷新</button>
+                </form>
+            </div>
+
+            <div class="card">
+                <div class="table-wrap">
+                    <table>
+                        <thead id="deliveryTaskHead"></thead>
+                        <tbody id="deliveryTaskRows"></tbody>
+                    </table>
+                </div>
+                <div class="pager">
+                    <button id="btnDeliveryPrev" type="button">上一页</button>
+                    <span id="deliveryPageInfo"></span>
+                    <button id="btnDeliveryNext" type="button">下一页</button>
+                </div>
+            </div>
+        </section>
     </section>
 </main>
 <div id="toast" class="toast"></div>
 
 <script src="/workbench/assets/common.js?v=20261203d"></script>
 <script src="/workbench/assets/shell.js?v=20261203d"></script>
-<script src="/workbench/assets/crud.js?v=20261203d"></script>
+<script src="/workbench/assets/crud.js?v=20261207d"></script>
+<script src="/workbench/assets/handover-view.js?v=20261207e"></script>
+<script src="/workbench/assets/mock-delivery.js?v=20261207b"></script>
+<script src="/workbench/assets/delivery-task-view.js?v=20261207b"></script>
 <script>
 const API = {
     sites: '/logistics/workbench/sites',
     dashboard: '/logistics/workbench/dashboard',
     stored: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/stored-waybills`,
     resources: '/logistics/workbench/handover-resources',
-    handovers: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/handovers`
+    handovers: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/handovers`,
+    handoverList: '/logistics/workbench/handovers',
+    deliveryCouriers: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/delivery-couriers`,
+    deliveryPlan: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/delivery-plan`,
+    deliveryTasks: (code) => `/logistics/workbench/sites/${encodeURIComponent(code)}/delivery-tasks`,
+    deliveryTask: (id) => `/logistics/workbench/delivery-tasks/${encodeURIComponent(id)}`,
+    deliveryTaskVoid: (id) => `/logistics/workbench/delivery-tasks/${encodeURIComponent(id)}/void`
 };
+
+const MOCK = new URLSearchParams(location.search).get('mock') === '1';
 
 const state = {
     sites: [],
@@ -80,16 +206,32 @@ const state = {
     site: null,
     groups: [],
     delivery: [],
-    returnSign: [],
     unrouted: [],
     drivers: [],
     vehicles: [],
-    selections: {},
-    selectionWarned: new Set(),
     dashboard: null,
     loadingDetail: false,
     submitting: false,
-    autoRefresh: true
+    autoRefresh: true,
+    detailTab: 'stored',
+    handoverPage: 1,
+    handoverSize: 10,
+    handoverTotal: 0,
+    handoverStatus: '',
+    handoverKeyword: '',
+    loadingHandovers: false,
+    deliveryPage: 1,
+    deliverySize: 10,
+    deliveryTotal: 0,
+    deliveryStatus: '',
+    deliveryKeyword: '',
+    loadingTasks: false,
+    generatingDelivery: false,
+    deliveryPageCount: 0,
+    deliveryPlan: null,
+    deliveryPlanKey: '',
+    loadingPlan: false,
+    refreshingCount: 0
 };
 
 function $(id) { return document.getElementById(id); }
@@ -118,11 +260,77 @@ function toast(message) {
     el._timer = setTimeout(() => el.classList.remove('show'), 2200);
 }
 
+function debounce(fn, wait) {
+    let timer = null;
+    const wrapped = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            timer = null;
+            fn();
+        }, wait);
+    };
+    wrapped.cancel = () => {
+        clearTimeout(timer);
+        timer = null;
+    };
+    return wrapped;
+}
+
+function toggleClear(input) {
+    if (!input) return;
+    const wrap = input.closest('.input-wrap');
+    if (wrap) {
+        wrap.classList.toggle('has-value', !!input.value);
+    }
+}
+
+function loadingRow(colspan) {
+    return `<tr><td colspan="${colspan}" class="empty state-loading">加载中…</td></tr>`;
+}
+
+function errorRow(colspan, message, action) {
+    return `<tr><td colspan="${colspan}" class="empty state-error">加载失败：${escapeHtml(message)}`
+        + `<button type="button" class="retry-btn" data-retry="${action}">重试</button></td></tr>`;
+}
+
+function beginRefresh() {
+    state.refreshingCount += 1;
+    const el = $('refreshIndicator');
+    if (el) el.classList.remove('hidden');
+}
+
+function endRefresh() {
+    state.refreshingCount = Math.max(0, state.refreshingCount - 1);
+    const el = $('refreshIndicator');
+    if (el && state.refreshingCount === 0) el.classList.add('hidden');
+}
+
 async function api(path, options) {
+    if (MOCK && window.WBMockDelivery) {
+        return WBMockDelivery.request(path, options);
+    }
     return WB.api(path, options);
 }
 
+const DeliveryApi = {
+    couriers: (code) => api(API.deliveryCouriers(code)),
+    plan: (code) => api(API.deliveryPlan(code)),
+    create: (code) => api(API.deliveryTasks(code), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+    }),
+    list: (code, params) => api(`${API.deliveryTasks(code)}?${params.toString()}`),
+    detail: (id) => api(API.deliveryTask(id)),
+    voidTask: (id, reason) => api(API.deliveryTaskVoid(id), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason })
+    })
+};
+
 async function loadSites() {
+    $('siteList').innerHTML = '<div class="empty-state state-loading">加载中…</div>';
     try {
         const [sites, dashboard] = await Promise.all([
             api(API.sites),
@@ -133,7 +341,9 @@ async function loadSites() {
         renderSiteSummary();
         renderSites();
     } catch (e) {
-        $('siteList').innerHTML = `<div class="empty">加载失败：${escapeHtml(e.message)}</div>`;
+        $('siteList').innerHTML = `<div class="empty-state state-error">加载失败：${escapeHtml(e.message)}`
+            + '<div class="empty-actions"><button type="button" class="retry-btn" data-retry="sites">重试</button></div>'
+            + '</div>';
     }
 }
 
@@ -143,6 +353,8 @@ function siteStats(code) {
         : null;
     return {
         stored: site ? site.storedCount : null,
+        pending: site && site.pendingCount != null ? site.pendingCount : (site ? site.storedCount : null),
+        sealed: site && site.sealedCount != null ? site.sealedCount : 0,
         delivery: site ? site.deliveryCount : null,
         transit: site ? site.transitHandoverCount : null
     };
@@ -153,13 +365,17 @@ function renderSiteSummary() {
     const metrics = state.dashboard ? state.dashboard.metrics : null;
     const activeSites = sites.filter(site => {
         const stats = siteStats(site.siteCode);
-        return (stats.stored || 0) + (stats.delivery || 0) > 0;
+        return (stats.pending || 0) + (stats.delivery || 0) > 0;
     }).length;
+    const pendingValue = metrics
+        ? (metrics.pendingHandoverWaybills != null
+            ? metrics.pendingHandoverWaybills : metrics.storedWaybills)
+        : '—';
     const cards = [
         ['网点总数', sites.length],
         ['有货网点', activeSites],
-        ['待交接票', metrics ? metrics.storedWaybills : '—'],
-        ['待派送票', metrics ? metrics.deliveryWaybills : '—']
+        ['待交接', pendingValue],
+        ['待派送', metrics ? metrics.deliveryWaybills : '—']
     ];
     $('siteSummary').innerHTML = cards.map(([label, value]) => `
         <div class="kpi">
@@ -183,22 +399,18 @@ function renderSites() {
         });
     const list = $('siteList');
     if (!sites.length) {
-        list.innerHTML = '<div class="empty">没有匹配的网点</div>';
+        list.innerHTML = keyword
+            ? '<div class="empty">没有匹配的网点</div>'
+            : '<div class="empty">暂无网点</div>';
         return;
     }
-    const recommended = sites.find(site => {
-        const stats = siteStats(site.siteCode);
-        return (stats.stored || 0) > 0;
-    }) || sites[0];
     list.innerHTML = sites.map(site => {
         const stats = siteStats(site.siteCode);
         const hasStats = stats.stored !== null;
-        const isRecommended = recommended && site.siteCode === recommended.siteCode && hasStats;
         return `
-        <div class="site-card ${isRecommended ? 'recommended' : ''}" data-code="${escapeHtml(site.siteCode)}">
+        <div class="site-card" data-code="${escapeHtml(site.siteCode)}">
             <div class="site-card-top">
                 <div class="code">${escapeHtml(site.siteCode)}</div>
-                ${isRecommended ? '<span class="badge ok">推荐</span>' : ''}
             </div>
             <div class="name">${escapeHtml(site.siteName)}</div>
             <div class="meta">
@@ -206,9 +418,8 @@ function renderSites() {
                 <span class="badge ${site.enabled === 1 ? 'ok' : 'warn'}">${site.enabled === 1 ? '启用' : '停用'}</span>
             </div>
             ${hasStats ? `<div class="site-work">
-                <span class="badge ${stats.stored ? 'warn' : 'gray'}">待交接 ${stats.stored}</span>
-                <span class="badge ${stats.delivery ? 'ok' : 'gray'}">待派送 ${stats.delivery}</span>
-                <span class="badge ${stats.transit ? '' : 'gray'}">在途 ${stats.transit}</span>
+                <span class="badge ${stats.pending ? 'warn' : 'gray'}">待交接 ${stats.pending || 0}</span>
+                <span class="badge ${stats.delivery ? 'ok' : 'gray'}">待派送 ${stats.delivery == null ? '—' : stats.delivery}</span>
             </div>` : ''}
         </div>`;
     }).join('');
@@ -219,15 +430,37 @@ function renderSites() {
 
 async function openSite(code) {
     state.siteCode = code;
+    state.detailTab = 'stored';
+    state.groups = [];
+    state.delivery = [];
+    state.unrouted = [];
+    state.deliveryPlan = null;
+    state.deliveryPlanKey = '';
+    state.handoverPage = 1;
+    state.handoverTotal = 0;
+    state.handoverStatus = '';
+    state.handoverKeyword = '';
+    $('handoverStatus').value = '';
+    $('handoverKeyword').value = '';
+    toggleClear($('handoverKeyword'));
+    $('siteHandoverRows').innerHTML = '';
+    state.deliveryPage = 1;
+    state.deliveryTotal = 0;
+    state.deliveryPageCount = 0;
+    state.deliveryStatus = '';
+    state.deliveryKeyword = '';
+    $('deliveryStatus').value = '';
+    $('deliveryKeyword').value = '';
+    toggleClear($('deliveryKeyword'));
+    $('deliveryTaskRows').innerHTML = '';
     $('viewSites').classList.add('hidden');
     $('viewDetail').classList.remove('hidden');
-    $('resultBanner').classList.add('hidden');
     $('detailTitle').textContent = code;
     $('detailSub').textContent = '加载中…';
-    $('groupList').innerHTML = '';
+    $('storedRows').innerHTML = '';
     $('deliveryBox').classList.add('hidden');
-    $('returnSignBox').classList.add('hidden');
     $('unroutedBox').classList.add('hidden');
+    switchDetailTab('stored');
     await loadDetail();
 }
 
@@ -240,8 +473,11 @@ function showSites() {
 async function loadDetail(silent) {
     if (!state.siteCode || state.loadingDetail) return;
     state.loadingDetail = true;
+    beginRefresh();
+    const scrollY = window.scrollY;
     if (!silent) {
         $('btnReloadDetail').disabled = true;
+        $('storedRows').innerHTML = loadingRow(6);
     }
     try {
         const [stored, resources] = await Promise.all([
@@ -251,51 +487,75 @@ async function loadDetail(silent) {
         state.site = stored;
         state.groups = stored.groups || [];
         state.delivery = stored.deliveryWaybills || [];
-        state.returnSign = stored.returnSignWaybills || [];
         state.unrouted = stored.unrouted || [];
         state.drivers = resources.drivers || [];
         state.vehicles = resources.vehicles || [];
         renderDetail();
+        if (silent) {
+            window.requestAnimationFrame(() => window.scrollTo(0, scrollY));
+        }
         $('lastUpdated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN', { hour12: false });
     } catch (e) {
-        $('detailSub').textContent = '';
-        $('groupList').innerHTML = `<div class="card empty">加载失败：${escapeHtml(e.message)}</div>`;
+        $('detailSub').textContent = `加载失败：${e.message}`;
+        $('storedRows').innerHTML = errorRow(6, e.message, 'detail');
     } finally {
         state.loadingDetail = false;
         $('btnReloadDetail').disabled = false;
+        endRefresh();
     }
 }
 
-function groupKey(group) {
-    return (group.direction || 1) + ':' + group.transportLineId;
+function storedRows() {
+    const rows = [];
+    state.groups.forEach(group => {
+        (group.waybills || []).forEach(waybill => {
+            if (waybill.handoverNo) return;
+            rows.push({ waybill: waybill, group: group });
+        });
+    });
+    rows.sort((a, b) =>
+        String(a.waybill.createdAt || '').localeCompare(String(b.waybill.createdAt || '')));
+    return rows;
 }
 
-function optionList(items, valueKey, labelFn, group) {
-    const order = group.resourceSiteIds || [];
-    const sorted = items.slice().sort((a, b) => {
-        const ia = order.indexOf(a.currentSiteId);
-        const ib = order.indexOf(b.currentSiteId);
-        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    });
-    return sorted.map(item => {
-        const value = item[valueKey];
-        return `<option value="${escapeHtml(value)}">${escapeHtml(labelFn(item))}</option>`;
+function renderStoredRows() {
+    const rows = storedRows();
+    const body = $('storedRows');
+    if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="6" class="empty">本站暂无待封单货物</td></tr>';
+        return;
+    }
+    body.innerHTML = rows.map(({ waybill, group }) => {
+        const returning = (group.direction || 1) === 2;
+        return `
+            <tr>
+                <td class="mono">${escapeHtml(waybill.waybillNo)}</td>
+                <td>${escapeHtml(waybill.senderName)}
+                    <div class="muted">${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</div></td>
+                <td>${escapeHtml(waybill.receiverCity || '')}${escapeHtml(waybill.receiverDistrict || '')}</td>
+                <td>${escapeHtml(waybill.itemName)}
+                    <div class="muted">${escapeHtml(waybill.itemWeight)} kg</div></td>
+                <td><span class="mono">${escapeHtml(group.lineCode)}</span>
+                    <span class="badge ${returning ? 'warn' : 'ok'}">${returning ? '退回' : '正向'}</span>
+                    <div class="muted">→ ${escapeHtml(group.toSiteCode || '')} ${escapeHtml(group.toSiteName || '')}</div></td>
+                <td>${escapeHtml(shortTime(waybill.createdAt))}</td>
+            </tr>`;
     }).join('');
 }
 
-function driverLabel(driver) {
-    return `${driver.staffName}（${driver.currentSiteCode || driver.siteCode}）`;
-}
-
-function hasOption(select, value) {
-    return [...select.options].some(option => option.value === value);
-}
-
-function vehicleLabel(vehicle) {
-    const type = vehicle.vehicleType === 1 ? '面包车'
-        : vehicle.vehicleType === 2 ? '厢式货车'
-        : vehicle.vehicleType === 3 ? '卡车' : '车辆';
-    return `${vehicle.plateNo} · ${type} · ${vehicle.currentSiteCode || vehicle.siteCode}`;
+function storedCounts() {
+    let pending = 0;
+    let sealed = 0;
+    state.groups.forEach(group => {
+        (group.waybills || []).forEach(waybill => {
+            if (waybill.handoverNo) {
+                sealed += 1;
+            } else {
+                pending += 1;
+            }
+        });
+    });
+    return { pending, sealed };
 }
 
 function renderDetail() {
@@ -304,53 +564,55 @@ function renderDetail() {
     $('detailTitle').textContent = state.site.siteName || state.site.siteCode;
     $('detailSub').textContent = `${state.site.siteCode}${typeName ? ' · ' + typeName : ''}`;
 
-    const pending = state.groups.reduce((sum, group) =>
-        sum + group.waybills.filter(waybill => !waybill.handoverNo).length, 0);
-    const sealed = state.groups.reduce((sum, group) =>
-        sum + group.waybills.filter(waybill => waybill.handoverNo).length, 0);
-    const lineCount = state.groups.filter(group =>
-        group.waybills.some(waybill => !waybill.handoverNo)).length;
+    const pending = storedCounts().pending;
 
-    renderFlowSteps(pending, sealed);
-    renderSummaryStrip(pending, sealed);
-    $('actionHint').textContent = pending
-        ? `将生成 ${lineCount} 张交接单 · 待交接 ${pending} 票（已封单 ${sealed} 票）`
-        : '当前没有待交接运单';
-    $('btnHandover').disabled = pending === 0;
+    renderSummaryStrip();
+    $('storedTabBadge').textContent = pending;
+    $('handoverTabBadge').textContent = activeHandoverCount();
+    renderDeliveryCandidates();
+    $('btnSeal').textContent = pending > 0 ? `封单（${pending}）` : '封单';
+    $('btnSeal').disabled = pending === 0;
 
-    renderGroups();
+    renderStoredRows();
     renderDelivery();
-    renderReturnSign();
     renderUnrouted();
 }
 
-function renderFlowSteps(pending, sealed) {
-    const steps = [
-        { label: '到站', hint: '包裹已入站', state: 'done' },
-        { label: '分拣封单', hint: pending ? `待处理 ${pending} 票` : '本站已处理完',
-            state: pending ? 'active' : 'done' },
-        { label: '司机装车', hint: 'App 逐票装车', state: 'todo' },
-        { label: '发车', hint: '清单装完后发车', state: 'todo' },
-        { label: '到达', hint: '下一站入站', state: 'todo' }
-    ];
-    $('flowSteps').innerHTML = steps.map(step => `
-        <div class="flow-step ${step.state}">
-            <span class="dot"></span>
-            <div>
-                <div class="t">${step.label}</div>
-                <div class="s">${step.hint}</div>
-            </div>
-        </div>`).join('');
+function activeHandoverCount() {
+    const summary = state.dashboard && state.dashboard.sites
+        ? state.dashboard.sites.find(item => item.siteCode === state.siteCode)
+        : null;
+    return summary
+        ? (summary.pendingHandoverCount || 0) + (summary.transitHandoverCount || 0)
+        : 0;
 }
 
-function renderSummaryStrip(pending, sealed) {
-    const items = [
-        ['待交接', pending],
-        ['已封单', sealed],
-        ['待派送', state.delivery.length],
-        ['待退回签收', state.returnSign.length],
-        ['无法交接', state.unrouted.length]
-    ];
+function renderSummaryStrip() {
+    const { pending, sealed } = storedCounts();
+    const siteSummary = state.dashboard && state.dashboard.sites
+        ? state.dashboard.sites.find(item => item.siteCode === state.siteCode)
+        : null;
+    const transit = siteSummary ? (siteSummary.transitHandoverCount || 0) : 0;
+    let items;
+    if (state.detailTab === 'handovers') {
+        items = [
+            ['待交接', pending],
+            ['在途', transit],
+            ['交接单', state.handoverTotal]
+        ];
+    } else if (state.detailTab === 'delivery') {
+        items = [
+            ['待派送候选', deliveryCandidates().length],
+            ['派送任务', state.deliveryTotal],
+            ['本页任务', state.deliveryPageCount]
+        ];
+    } else {
+        items = [
+            ['待交接', pending],
+            ['已封单', sealed],
+            ['无法交接', state.unrouted.length]
+        ];
+    }
     $('summaryStrip').innerHTML = items.map(([label, value]) => `
         <div class="summary-item">
             <div class="k">${label}</div>
@@ -358,190 +620,39 @@ function renderSummaryStrip(pending, sealed) {
         </div>`).join('');
 }
 
-function renderGroups() {
-    const container = $('groupList');
-    // 重建前保存用户当前选择，避免刷新后把司机/车辆重置回候选第一个
-    container.querySelectorAll('.group-card').forEach(card => {
-        const key = card.dataset.key;
-        if (!key) return;
-        state.selections[key] = {
-            driver: card.dataset.driver || '',
-            vehicle: card.dataset.vehicle || ''
-        };
-    });
-    if (!state.groups.length) {
-        container.innerHTML = `
-            <div class="card empty-state">
-                <div class="empty-title">暂无待交接运单</div>
-                <div class="muted">本站暂存已清空。如果是演示环境数据未就绪，可以先去系统工具模拟入站。</div>
-                <div class="empty-actions">
-                    <button type="button" id="btnEmptyBack">返回网点</button>
-                    <a class="btn primary" href="/workbench/tools">打开系统工具</a>
-                </div>
-            </div>`;
-        const back = container.querySelector('#btnEmptyBack');
-        if (back) {
-            back.addEventListener('click', showSites);
-        }
-        return;
-    }
-    container.innerHTML = state.groups.map((group, index) => renderGroup(group, index)).join('');
-    container.querySelectorAll('.group-card').forEach(card => {
-        const group = state.groups[Number(card.dataset.index)];
-        const key = card.dataset.key;
-        const pending = group.waybills.filter(waybill => !waybill.handoverNo);
-        if (!pending.length) return;
-        const driverSelect = card.querySelector('.driver-select');
-        const vehicleSelect = card.querySelector('.vehicle-select');
-        const saved = state.selections[key] || {};
-        if (saved.driver && !hasOption(driverSelect, saved.driver)
-                && !state.selectionWarned.has(key)) {
-            state.selectionWarned.add(key);
-            toast('原选择司机已不可用，已回退到当前可用司机');
-        }
-        driverSelect.value = saved.driver && hasOption(driverSelect, saved.driver)
-            ? saved.driver
-            : (driverSelect.dataset.preferred || driverSelect.options[0]?.value || '');
-        vehicleSelect.value = saved.vehicle && hasOption(vehicleSelect, saved.vehicle)
-            ? saved.vehicle
-            : (vehicleSelect.dataset.preferred || vehicleSelect.options[0]?.value || '');
-        card.dataset.driver = driverSelect.value;
-        card.dataset.vehicle = vehicleSelect.value;
-        driverSelect.addEventListener('change', () => {
-            card.dataset.driver = driverSelect.value;
-            state.selections[key] = {
-                ...(state.selections[key] || {}),
-                driver: driverSelect.value
-            };
-        });
-        vehicleSelect.addEventListener('change', () => {
-            card.dataset.vehicle = vehicleSelect.value;
-            state.selections[key] = {
-                ...(state.selections[key] || {}),
-                vehicle: vehicleSelect.value
-            };
-        });
-    });
-}
-
-function renderReturnSign() {
-    const box = $('returnSignBox');
-    if (!state.returnSign.length) {
-        box.classList.add('hidden');
-        return;
-    }
-    box.classList.remove('hidden');
-    box.innerHTML = `
-        <div class="group-head">
-            <span class="line">待退回签收</span>
-            <span class="route">已到达寄件网点，等待快递员在 App 签收</span>
-            <span class="badge warn">${state.returnSign.length} 票</span>
-        </div>
-        <div class="table-wrap">
-        <table>
-            <thead><tr><th>运单号</th><th>寄件人</th><th>寄件地</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
-            <tbody>${state.returnSign.map(waybill => `
-                <tr>
-                    <td class="mono">${escapeHtml(waybill.waybillNo)}</td>
-                    <td>${escapeHtml(waybill.senderName)}<div class="muted">${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</div></td>
-                    <td>${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</td>
-                    <td>${escapeHtml(waybill.itemName)}<div class="muted">${escapeHtml(waybill.itemWeight)} kg</div></td>
-                    <td>${escapeHtml(shortTime(waybill.createdAt))}</td>
-                    <td><span class="badge warn">待退回签收</span></td>
-                </tr>`).join('')}
-            </tbody>
-        </table>
-        </div>`;
-}
-
 function renderDelivery() {
     const box = $('deliveryBox');
-    if (!state.delivery.length) {
-        box.classList.add('hidden');
-        return;
-    }
     box.classList.remove('hidden');
+    const rows = state.delivery.map(waybill => {
+        const returning = waybill.bizStatus === 2;
+        const typeLabel = returning ? '退回' : (waybill.status === 4 ? '重派' : '正向');
+        const typeClass = returning || waybill.status === 4 ? 'warn' : 'ok';
+        const destCity = returning ? waybill.senderCity : waybill.receiverCity;
+        const destDistrict = returning ? waybill.senderDistrict : waybill.receiverDistrict;
+        return `
+            <tr>
+                <td class="mono">${escapeHtml(waybill.waybillNo)}</td>
+                <td>${escapeHtml(waybill.senderName)}<div class="muted">${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</div></td>
+                <td>${escapeHtml(destCity || '')}${escapeHtml(destDistrict || '')}</td>
+                <td><span class="badge ${typeClass}">${typeLabel}</span></td>
+                <td>${escapeHtml(waybill.itemName)}<div class="muted">${escapeHtml(waybill.itemWeight)} kg</div></td>
+                <td>${escapeHtml(shortTime(waybill.createdAt))}</td>
+                <td><span class="badge ok">待派送</span></td>
+            </tr>`;
+    }).join('');
     box.innerHTML = `
         <div class="group-head">
             <span class="line">待派送</span>
-            <span class="route">收件地由本站覆盖，等待快递员派送</span>
+            <span class="route">按目的地汇总，含正向、重派与退回</span>
             <span class="badge ok">${state.delivery.length} 票</span>
         </div>
         <div class="table-wrap">
         <table>
-            <thead><tr><th>运单号</th><th>寄件人</th><th>收件地</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
-            <tbody>${state.delivery.map(waybill => `
-                <tr>
-                    <td class="mono">${escapeHtml(waybill.waybillNo)}</td>
-                    <td>${escapeHtml(waybill.senderName)}<div class="muted">${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</div></td>
-                    <td>${escapeHtml(waybill.receiverCity || '')}${escapeHtml(waybill.receiverDistrict || '')}</td>
-                    <td>${escapeHtml(waybill.itemName)}<div class="muted">${escapeHtml(waybill.itemWeight)} kg</div></td>
-                    <td>${escapeHtml(shortTime(waybill.createdAt))}</td>
-                    <td><span class="badge ok">待派送</span></td>
-                </tr>`).join('')}
-            </tbody>
+            <thead><tr><th>运单号</th><th>寄件人</th><th>目的地</th><th>类型</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
+            <tbody>${rows || '<tr><td colspan="7" class="empty">暂无待派送或退回货物</td></tr>'}</tbody>
         </table>
         </div>
         <div class="muted" style="padding:0 18px 14px;font-size:12px;">此区域不参与交接单，由快递员在 App「物流」页开始派送。</div>`;
-}
-
-function renderGroup(group, index) {
-    const pending = group.waybills.filter(waybill => !waybill.handoverNo).length;
-    const returning = (group.direction || 1) === 2;
-    const key = groupKey(group);
-    const rows = group.waybills.map(waybill => `
-        <tr class="${waybill.handoverNo ? 'row-sealed' : ''}">
-            <td class="mono">${escapeHtml(waybill.waybillNo)}</td>
-            <td>${escapeHtml(waybill.senderName)}<div class="muted">${escapeHtml(waybill.senderCity || '')}${escapeHtml(waybill.senderDistrict || '')}</div></td>
-            <td>${escapeHtml(waybill.receiverCity || '')}${escapeHtml(waybill.receiverDistrict || '')}</td>
-            <td>${escapeHtml(waybill.itemName)}<div class="muted">${escapeHtml(waybill.itemWeight)} kg</div></td>
-            <td>${escapeHtml(shortTime(waybill.createdAt))}</td>
-            <td>${waybill.handoverNo
-                ? `<span class="badge warn">已封单 ${escapeHtml(waybill.handoverNo)}</span>`
-                : '<span class="badge ok">待交接</span>'}</td>
-        </tr>`).join('');
-
-    const resourceSiteIds = group.resourceSiteIds || [];
-    const driverCandidates = state.drivers.filter(
-        driver => resourceSiteIds.includes(driver.currentSiteId));
-    const vehicleCandidates = state.vehicles.filter(
-        vehicle => resourceSiteIds.includes(vehicle.currentSiteId));
-    const drivers = optionList(driverCandidates, 'staffId', driverLabel, group);
-    const vehicles = optionList(vehicleCandidates, 'vehicleId', vehicleLabel, group);
-    const preferredDriver = driverCandidates[0];
-    const preferredVehicle = vehicleCandidates[0];
-    const missingResources = !driverCandidates.length || !vehicleCandidates.length;
-
-    return `
-    <div class="group-card ${returning ? 'group-return' : 'group-forward'}" data-index="${index}" data-key="${escapeHtml(key)}" data-line="${escapeHtml(group.transportLineId)}" data-direction="${group.direction || 1}" data-missing="${missingResources}">
-        <div class="group-head">
-            <span class="line">${escapeHtml(group.lineCode)}</span>
-            <span class="badge ${returning ? 'warn' : 'ok'}">${returning ? '退回' : '正向'}</span>
-            <span class="route">→ ${escapeHtml(group.toSiteCode || '')} ${escapeHtml(group.toSiteName || '')}</span>
-            <span class="badge ${pending ? '' : 'gray'}">${pending ? `待交接 ${pending} 票` : '已全部封单'}</span>
-            ${missingResources ? '<span class="badge warn">无可用司机/车辆</span>' : ''}
-        </div>
-        <div class="resource-row">
-            <div class="field">
-                <label>司机</label>
-                <select class="driver-select" data-preferred="${escapeHtml(preferredDriver ? preferredDriver.staffId : '')}" ${pending && !missingResources ? '' : 'disabled'}>
-                    ${drivers}
-                </select>
-            </div>
-            <div class="field">
-                <label>车辆</label>
-                <select class="vehicle-select" data-preferred="${escapeHtml(preferredVehicle ? preferredVehicle.vehicleId : '')}" ${pending && !missingResources ? '' : 'disabled'}>
-                    ${vehicles}
-                </select>
-            </div>
-        </div>
-        <div class="table-wrap">
-        <table>
-            <thead><tr><th>运单号</th><th>寄件人</th><th>收件地</th><th>物品</th><th>入站时间</th><th>状态</th></tr></thead>
-            <tbody>${rows}</tbody>
-        </table>
-        </div>
-    </div>`;
 }
 
 function renderUnrouted() {
@@ -566,136 +677,597 @@ function renderUnrouted() {
         </div>`;
 }
 
-async function submitHandovers() {
-    const cards = [...document.querySelectorAll('.group-card')];
-    const assignments = [];
-    for (const card of cards) {
-        const group = state.groups[Number(card.dataset.index)];
-        const pending = group.waybills.filter(waybill => !waybill.handoverNo);
-        if (!pending.length) continue;
-        if (card.dataset.missing === 'true') {
-            toast(`${group.lineCode} 没有可用的司机或车辆`);
-            return;
-        }
-        const driver = card.dataset.driver || card.querySelector('.driver-select').value;
-        const vehicle = card.dataset.vehicle || card.querySelector('.vehicle-select').value;
-        if (!driver || !vehicle) {
-            toast('请为每条线路选择司机和车辆');
-            return;
-        }
-        assignments.push({
-            transportLineId: group.transportLineId,
-            driverStaffId: driver,
-            vehicleId: vehicle,
-            direction: group.direction || 1
-        });
+function switchDetailTab(tab) {
+    state.detailTab = tab === 'handovers' || tab === 'delivery' ? tab : 'stored';
+    $('tabStored').classList.toggle('active', state.detailTab === 'stored');
+    $('tabHandovers').classList.toggle('active', state.detailTab === 'handovers');
+    $('tabDelivery').classList.toggle('active', state.detailTab === 'delivery');
+    $('storedPanel').classList.toggle('hidden', state.detailTab !== 'stored');
+    $('handoverPanel').classList.toggle('hidden', state.detailTab !== 'handovers');
+    $('deliveryPanel').classList.toggle('hidden', state.detailTab !== 'delivery');
+    renderSummaryStrip();
+    if (state.detailTab === 'handovers') {
+        loadSiteHandovers();
     }
-    if (!assignments.length) {
-        toast('没有可交接的运单');
+    if (state.detailTab === 'delivery') {
+        loadDeliveryTasks();
+    }
+}
+
+async function loadSiteHandovers(silent) {
+    if (!state.siteCode || state.loadingHandovers) return;
+    state.loadingHandovers = true;
+    beginRefresh();
+    if (!silent) {
+        $('btnReloadHandovers').disabled = true;
+        $('siteHandoverRows').innerHTML = loadingRow(13);
+    }
+    try {
+        const params = new URLSearchParams();
+        params.set('siteCode', state.siteCode);
+        if (state.handoverStatus) params.set('status', state.handoverStatus);
+        if (state.handoverKeyword) params.set('keyword', state.handoverKeyword);
+        params.set('page', state.handoverPage);
+        params.set('size', state.handoverSize);
+        const data = await api(`${API.handoverList}?${params.toString()}`);
+        state.handoverTotal = data.total || 0;
+        WBHandover.render($('siteHandoverRows'), data.items || [], {
+            emptyText: (state.handoverStatus || state.handoverKeyword)
+                ? '没有符合条件的交接单' : '本站暂无交接单',
+            notify: toast,
+            onDone: async () => {
+                await loadSiteHandovers(true);
+                await loadDetail(true);
+            }
+        });
+        renderHandoverPager();
+        renderSummaryStrip();
+    } catch (e) {
+        $('siteHandoverRows').innerHTML = errorRow(13, e.message, 'handovers');
+    } finally {
+        state.loadingHandovers = false;
+        $('btnReloadHandovers').disabled = false;
+        endRefresh();
+    }
+}
+
+function renderHandoverPager() {
+    const pages = Math.max(1, Math.ceil(state.handoverTotal / state.handoverSize));
+    $('handoverPageInfo').textContent =
+        `第 ${state.handoverPage} / ${pages} 页 · 共 ${state.handoverTotal} 条`;
+    $('btnHandoverPrev').disabled = state.handoverPage <= 1;
+    $('btnHandoverNext').disabled = state.handoverPage >= pages;
+}
+
+function isUserInteracting() {
+    const el = document.activeElement;
+    if (!el) return false;
+    if (el.isContentEditable) return true;
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) return true;
+    if (el.tagName === 'BUTTON' || el.tagName === 'DETAILS') {
+        return !!(el.closest('#siteList, #storedRows, #siteHandoverRows, #deliveryTaskRows, #deliveryCandidateList'));
+    }
+    return false;
+}
+
+function pendingGroups() {
+    return state.groups
+        .map(group => ({
+            group: group,
+            waybills: (group.waybills || []).filter(waybill => !waybill.handoverNo)
+        }))
+        .filter(item => item.waybills.length > 0);
+}
+
+function pickResource(items, siteIds, used, key, siteKey) {
+    const order = siteIds || [];
+    const sorted = items.slice().sort((a, b) => {
+        const ia = order.indexOf(a[siteKey]);
+        const ib = order.indexOf(b[siteKey]);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    return sorted.find(item => order.includes(item[siteKey]) && !used.has(item[key]))
+        || null;
+}
+
+function buildAssignments() {
+    const usedDrivers = new Set();
+    const usedVehicles = new Set();
+    const items = [];
+    for (const item of pendingGroups()) {
+        const group = item.group;
+        const driver = pickResource(state.drivers, group.resourceSiteIds,
+            usedDrivers, 'staffId', 'siteId');
+        const vehicle = pickResource(state.vehicles, group.resourceSiteIds,
+            usedVehicles, 'vehicleId', 'currentSiteId');
+        if (!driver) {
+            return { error: `${group.lineCode} 没有归属本网点的可用司机` };
+        }
+        if (!vehicle) {
+            return { error: `${group.lineCode} 没有当前位置在本网点的可用车辆` };
+        }
+        usedDrivers.add(driver.staffId);
+        usedVehicles.add(vehicle.vehicleId);
+        items.push({ group: group, waybills: item.waybills, driver: driver, vehicle: vehicle });
+    }
+    return { items: items };
+}
+
+async function submitHandovers() {
+    const plan = buildAssignments();
+    if (plan.error) {
+        toast(plan.error);
         return;
     }
-
-    const totalTickets = assignments.reduce((sum, assignment) => {
-        const group = state.groups.find(item =>
-            item.transportLineId === assignment.transportLineId
-            && (item.direction || 1) === assignment.direction);
-        return sum + (group
-            ? group.waybills.filter(waybill => !waybill.handoverNo).length
-            : 0);
-    }, 0);
+    if (!plan.items.length) {
+        toast('没有待封单货物');
+        return;
+    }
+    const total = plan.items.reduce((sum, item) => sum + item.waybills.length, 0);
+    const lines = plan.items.map(item =>
+        `${item.group.lineCode}（${item.waybills.length} 票）：`
+        + `${item.driver.staffName} / ${item.vehicle.plateNo}`);
     const confirmed = await WBCrud.confirm(
-        `将为 ${assignments.length} 条线路、${totalTickets} 票生成待发交接单。`
-        + '司机需要在 App 逐票装车后发车，确认继续？');
+        `将生成 ${plan.items.length} 张交接单、共 ${total} 票；${lines.join('；')}。`
+        + '司机需在 App 一键装车后发车，确认继续？');
     if (!confirmed) {
         return;
     }
 
     state.submitting = true;
-    $('btnHandover').disabled = true;
-    $('btnHandover').textContent = '提交中…';
+    $('btnSeal').disabled = true;
+    $('btnSeal').textContent = '提交中…';
     try {
         const result = await api(API.handovers(state.siteCode), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ assignments })
+            body: JSON.stringify({
+                assignments: plan.items.map(item => ({
+                    transportLineId: item.group.transportLineId,
+                    driverStaffId: item.driver.staffId,
+                    vehicleId: item.vehicle.vehicleId,
+                    direction: item.group.direction || 1
+                }))
+            })
         });
-        renderResults(result.results || []);
+        const results = result.results || [];
+        const failed = results.filter(item => !item.success);
         await loadDetail(true);
+        await loadSites();
+        switchDetailTab('handovers');
+        if (failed.length) {
+            toast(`部分线路封单失败：${failed.map(item =>
+                item.lineCode || item.transportLineId).join('、')}`);
+        } else {
+            toast(`已生成 ${results.length} 张交接单`);
+        }
     } catch (e) {
-        showBanner('error', escapeHtml(e.message));
+        toast(e.message);
     } finally {
         state.submitting = false;
-        $('btnHandover').disabled = false;
-        $('btnHandover').textContent = '立即交接';
+        renderDetail();
     }
 }
 
-function renderResults(results) {
-    const success = results.filter(result => result.success).length;
-    const cards = results.map(result => result.success ? `
-        <div class="result-card ok">
-            <div class="result-line">${escapeHtml(result.lineCode || result.transportLineId)}</div>
-            <div class="result-no mono">${escapeHtml(result.handoverNo)}</div>
-            <div class="result-meta">${result.waybillCount} 票 · 待发</div>
-        </div>` : `
-        <div class="result-card error">
-            <div class="result-line">${escapeHtml(result.lineCode || result.transportLineId)}</div>
-            <div class="result-no">建单失败</div>
-            <div class="result-meta">${escapeHtml(result.message || '未知错误')}</div>
+function deliveryCandidates() {
+    return state.delivery.filter(waybill => !waybill.handoverNo);
+}
+
+function candidateSignature() {
+    const candidates = deliveryCandidates();
+    const districts = new Set(candidates.map(waybill =>
+        (waybill.bizStatus === 2 ? waybill.senderDistrict : waybill.receiverDistrict) || '其他'));
+    const returns = candidates.filter(waybill => waybill.bizStatus === 2).length;
+    return `${state.siteCode}:${candidates.length}:${districts.size}:${returns}`;
+}
+
+function updateCandidateSummary(plan, loading, error) {
+    const el = $('deliveryCandidateSummary');
+    if (!el) return;
+    if (loading) {
+        el.textContent = '正在预排…';
+        el.title = '';
+        return;
+    }
+    const tasks = plan && Array.isArray(plan.tasks) ? plan.tasks : [];
+    if (error || !tasks.length) {
+        el.textContent = deliveryCandidates().length
+            ? '预计 — 张任务 / 可分配 — 名快递员' : '';
+        el.title = error || '';
+        return;
+    }
+    const byId = new Set(tasks.map(task => task.courierStaffId).filter(Boolean));
+    const names = new Set(tasks.map(task => task.courierName).filter(Boolean));
+    el.textContent = `预计 ${tasks.length} 张任务 / 可分配 ${byId.size || names.size} 名快递员`;
+    el.title = '';
+}
+
+async function refreshDeliveryPlanPreview(force) {
+    if (!state.siteCode || state.loadingPlan) return;
+    const candidates = deliveryCandidates();
+    if (!candidates.length) {
+        state.deliveryPlan = null;
+        state.deliveryPlanKey = '';
+        updateCandidateSummary(null);
+        return;
+    }
+    const key = candidateSignature();
+    if (!force && state.deliveryPlan && state.deliveryPlanKey === key) {
+        updateCandidateSummary(state.deliveryPlan);
+        return;
+    }
+    const siteCode = state.siteCode;
+    state.loadingPlan = true;
+    updateCandidateSummary(null, true);
+    try {
+        const plan = await DeliveryApi.plan(siteCode);
+        if (state.siteCode !== siteCode) return;
+        state.deliveryPlan = plan;
+        state.deliveryPlanKey = key;
+        updateCandidateSummary(plan);
+    } catch (e) {
+        if (state.siteCode !== siteCode) return;
+        state.deliveryPlan = null;
+        state.deliveryPlanKey = '';
+        updateCandidateSummary(null, false, e.message);
+    } finally {
+        state.loadingPlan = false;
+    }
+}
+
+function renderDeliveryCandidates() {
+    const candidates = deliveryCandidates();
+    const groups = new Map();
+    candidates.forEach(waybill => {
+        const district = (waybill.bizStatus === 2
+            ? waybill.senderDistrict : waybill.receiverDistrict) || '其他';
+        if (!groups.has(district)) {
+            groups.set(district, { first: 0, redelivery: 0, returns: 0 });
+        }
+        const item = groups.get(district);
+        if (waybill.bizStatus === 2) {
+            item.returns += 1;
+        } else if (waybill.status === 4) {
+            item.redelivery += 1;
+        } else {
+            item.first += 1;
+        }
+    });
+    $('deliveryCandidateTotal').textContent = `${candidates.length} 票`;
+    const button = $('btnGenerateDelivery');
+    button.textContent = candidates.length
+        ? `生成派送任务（${candidates.length}）`
+        : '生成派送任务';
+    button.disabled = candidates.length === 0;
+    const list = $('deliveryCandidateList');
+    if (!candidates.length) {
+        list.innerHTML = '<div class="candidate-empty">暂无待派送候选</div>';
+        refreshDeliveryPlanPreview();
+        return;
+    }
+    const entries = Array.from(groups.entries()).sort((a, b) => {
+        const totalA = a[1].first + a[1].redelivery + a[1].returns;
+        const totalB = b[1].first + b[1].redelivery + b[1].returns;
+        return totalB - totalA || a[0].localeCompare(b[0]);
+    });
+    list.innerHTML = entries.map(([district, item]) => `
+        <div class="candidate-chip">
+            <div class="area">${escapeHtml(district)}</div>
+            <div class="candidate-tags">
+                <span class="badge">首次 ${item.first}</span>
+                ${item.redelivery
+                    ? `<span class="badge warn">重派 ${item.redelivery}</span>`
+                    : ''}
+                ${item.returns
+                    ? `<span class="badge warn">退回 ${item.returns}</span>`
+                    : ''}
+            </div>
+            <div class="muted candidate-total">共 ${item.first + item.redelivery + item.returns} 票</div>
         </div>`).join('');
-    const type = success === 0 ? 'error' : (success === results.length ? 'ok' : 'warn');
-    showBanner(type, `
-        <div class="result-head">
-            <strong>交接结果</strong>
-            <span>成功 ${success} / ${results.length} 条线路</span>
-        </div>
-        <div class="result-cards">${cards}</div>
-        <div class="result-actions">
-            <a class="btn" href="/workbench/handovers">查看交接单</a>
-            <button type="button" id="btnDismissResult">继续处理</button>
-        </div>`);
-    const dismiss = $('btnDismissResult');
-    if (dismiss) {
-        dismiss.addEventListener('click', () => $('resultBanner').classList.add('hidden'));
-    }
-    $('resultBanner').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    toast(success ? '交接单已生成，等待司机装车' : '交接失败，请查看结果');
+    refreshDeliveryPlanPreview();
 }
 
-function showBanner(type, html) {
-    const banner = $('resultBanner');
-    banner.className = `alert ${type}`;
-    banner.innerHTML = html;
-    banner.classList.remove('hidden');
+async function loadDeliveryTasks(silent) {
+    if (!state.siteCode || state.loadingTasks) return;
+    state.loadingTasks = true;
+    beginRefresh();
+    if (!silent) {
+        $('btnReloadDelivery').disabled = true;
+        $('deliveryTaskRows').innerHTML = loadingRow(6);
+    }
+    try {
+        const params = new URLSearchParams();
+        params.set('status', state.deliveryStatus);
+        params.set('keyword', state.deliveryKeyword);
+        params.set('page', state.deliveryPage);
+        params.set('size', state.deliverySize);
+        const data = await DeliveryApi.list(state.siteCode, params);
+        state.deliveryTotal = data.total || 0;
+        state.deliveryPage = data.page || state.deliveryPage;
+        state.deliveryPageCount = (data.items || []).length;
+        WBDeliveryView.render($('deliveryTaskRows'), data.items || [], {
+            emptyText: (state.deliveryStatus || state.deliveryKeyword)
+                ? '没有符合条件的派送任务' : '本站暂无派送任务',
+            onDetail: openDeliveryTask,
+            onVoid: voidDeliveryTask
+        });
+        renderDeliveryPager();
+        $('deliveryTabBadge').textContent = state.deliveryTotal;
+        renderSummaryStrip();
+    } catch (e) {
+        $('deliveryTaskRows').innerHTML = errorRow(6, e.message, 'delivery');
+    } finally {
+        state.loadingTasks = false;
+        $('btnReloadDelivery').disabled = false;
+        endRefresh();
+    }
 }
+
+function renderDeliveryPager() {
+    const pages = Math.max(1, Math.ceil(state.deliveryTotal / state.deliverySize));
+    $('deliveryPageInfo').textContent =
+        `第 ${state.deliveryPage} / ${pages} 页 · 共 ${state.deliveryTotal} 条`;
+    $('btnDeliveryPrev').disabled = state.deliveryPage <= 1;
+    $('btnDeliveryNext').disabled = state.deliveryPage >= pages;
+}
+
+async function generateDeliveryTasks() {
+    if (state.generatingDelivery || !state.siteCode) return;
+    if (!deliveryCandidates().length) {
+        toast('暂无待派送候选');
+        return;
+    }
+    state.generatingDelivery = true;
+    $('btnGenerateDelivery').disabled = true;
+    try {
+        const plan = await DeliveryApi.plan(state.siteCode);
+        const tasks = (plan && plan.tasks) || [];
+        if (!tasks.length) {
+            toast('没有可规划的派送任务');
+            return;
+        }
+        const redeliveryIds = new Set(deliveryCandidates()
+            .filter(waybill => waybill.status === 4)
+            .map(waybill => String(waybill.waybillId)));
+        if (!await WBDeliveryView.confirmPlan(plan, { redeliveryIds })) {
+            return;
+        }
+        const result = await DeliveryApi.create(state.siteCode);
+        const results = (result && result.results) || [];
+        const failed = results.filter(item => !item.success);
+        state.deliveryPlan = null;
+        state.deliveryPlanKey = '';
+        await loadDeliveryTasks(true);
+        await loadDetail(true);
+        if (failed.length) {
+            toast(`部分任务生成失败：${failed.map(item =>
+                item.message || item.courierName || '未知').join('、')}`);
+        } else {
+            toast(`已生成 ${results.length} 张派送任务`);
+        }
+    } catch (e) {
+        toast(e.message);
+    } finally {
+        state.generatingDelivery = false;
+        renderDeliveryCandidates();
+    }
+}
+
+async function openDeliveryTask(id) {
+    try {
+        const data = await DeliveryApi.detail(id);
+        WBDeliveryView.openDetail(data);
+    } catch (e) {
+        toast(e.message);
+    }
+}
+
+async function voidDeliveryTask(id) {
+    const reason = await WBCrud.prompt('作废原因（1–100 字）', '');
+    if (reason === null) {
+        return;
+    }
+    const text = String(reason).trim();
+    if (!text || text.length > 100) {
+        toast('作废原因需 1–100 字');
+        return;
+    }
+    if (!await WBCrud.confirm('确认作废该派送任务？仅待派送任务可作废，作废后货物将回到派送候选。')) {
+        return;
+    }
+    try {
+        await DeliveryApi.voidTask(id, text);
+        toast('派送任务已作废');
+        await loadDeliveryTasks(true);
+        await loadDetail(true);
+    } catch (e) {
+        toast(e.message);
+    }
+}
+
+function applyHandoverFilter() {
+    state.handoverStatus = $('handoverStatus').value;
+    state.handoverKeyword = $('handoverKeyword').value.trim();
+    state.handoverPage = 1;
+    loadSiteHandovers();
+}
+
+function applyDeliveryFilter() {
+    state.deliveryStatus = $('deliveryStatus').value;
+    state.deliveryKeyword = $('deliveryKeyword').value.trim();
+    state.deliveryPage = 1;
+    loadDeliveryTasks();
+}
+
+const debouncedSiteFilter = debounce(renderSites, 250);
+const debouncedHandoverFilter = debounce(applyHandoverFilter, 250);
+const debouncedDeliveryFilter = debounce(applyDeliveryFilter, 250);
 
 $('btnReloadSites').addEventListener('click', loadSites);
 $('btnReloadDetail').addEventListener('click', () => loadDetail());
 $('btnBack').addEventListener('click', showSites);
-$('btnHandover').addEventListener('click', submitHandovers);
-$('siteSearch').addEventListener('input', renderSites);
+$('btnSeal').addEventListener('click', submitHandovers);
+$('tabStored').addEventListener('click', () => switchDetailTab('stored'));
+$('tabHandovers').addEventListener('click', () => switchDetailTab('handovers'));
+$('tabDelivery').addEventListener('click', () => switchDetailTab('delivery'));
+$('siteSearch').addEventListener('input', event => {
+    toggleClear(event.target);
+    debouncedSiteFilter();
+});
+$('siteSearch').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        debouncedSiteFilter.cancel();
+        renderSites();
+    }
+});
 $('autoRefresh').addEventListener('change', event => {
     state.autoRefresh = event.target.checked;
+});
+$('handoverStatus').addEventListener('change', applyHandoverFilter);
+$('handoverKeyword').addEventListener('input', event => {
+    toggleClear(event.target);
+    debouncedHandoverFilter();
+});
+$('handoverKeyword').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        debouncedHandoverFilter.cancel();
+        applyHandoverFilter();
+    }
+});
+$('handoverFilter').addEventListener('submit', event => {
+    event.preventDefault();
+    debouncedHandoverFilter.cancel();
+    applyHandoverFilter();
+});
+$('btnReloadHandovers').addEventListener('click', () => loadSiteHandovers());
+$('btnHandoverPrev').addEventListener('click', () => {
+    if (state.handoverPage > 1) {
+        state.handoverPage -= 1;
+        loadSiteHandovers();
+    }
+});
+$('btnHandoverNext').addEventListener('click', () => {
+    const pages = Math.max(1, Math.ceil(state.handoverTotal / state.handoverSize));
+    if (state.handoverPage < pages) {
+        state.handoverPage += 1;
+        loadSiteHandovers();
+    }
+});
+$('siteHandoverHead').innerHTML = WBHandover.thead();
+$('deliveryTaskHead').innerHTML = WBDeliveryView.thead();
+
+$('deliveryStatus').addEventListener('change', applyDeliveryFilter);
+$('deliveryKeyword').addEventListener('input', event => {
+    toggleClear(event.target);
+    debouncedDeliveryFilter();
+});
+$('deliveryKeyword').addEventListener('keydown', event => {
+    if (event.key === 'Enter') {
+        event.preventDefault();
+        debouncedDeliveryFilter.cancel();
+        applyDeliveryFilter();
+    }
+});
+$('deliveryFilter').addEventListener('submit', event => {
+    event.preventDefault();
+    debouncedDeliveryFilter.cancel();
+    applyDeliveryFilter();
+});
+$('btnReloadDelivery').addEventListener('click', () => loadDeliveryTasks());
+$('btnDeliveryPrev').addEventListener('click', () => {
+    if (state.deliveryPage > 1) {
+        state.deliveryPage -= 1;
+        loadDeliveryTasks();
+    }
+});
+$('btnDeliveryNext').addEventListener('click', () => {
+    const pages = Math.max(1, Math.ceil(state.deliveryTotal / state.deliverySize));
+    if (state.deliveryPage < pages) {
+        state.deliveryPage += 1;
+        loadDeliveryTasks();
+    }
+});
+$('btnGenerateDelivery').addEventListener('click', generateDeliveryTasks);
+
+document.querySelectorAll('.clear-input').forEach(button => {
+    button.addEventListener('click', () => {
+        const input = $(button.dataset.clear);
+        if (!input) return;
+        input.value = '';
+        toggleClear(input);
+        input.focus();
+        if (input.id === 'siteSearch') {
+            debouncedSiteFilter.cancel();
+            renderSites();
+        } else if (input.id === 'handoverKeyword') {
+            debouncedHandoverFilter.cancel();
+            applyHandoverFilter();
+        } else if (input.id === 'deliveryKeyword') {
+            debouncedDeliveryFilter.cancel();
+            applyDeliveryFilter();
+        }
+    });
+});
+
+$('siteList').addEventListener('click', event => {
+    const button = event.target.closest ? event.target.closest('[data-retry="sites"]') : null;
+    if (button) loadSites();
+});
+$('storedRows').addEventListener('click', event => {
+    const button = event.target.closest ? event.target.closest('[data-retry="detail"]') : null;
+    if (button) loadDetail();
+});
+$('siteHandoverRows').addEventListener('click', event => {
+    const button = event.target.closest ? event.target.closest('[data-retry="handovers"]') : null;
+    if (button) loadSiteHandovers();
+});
+$('deliveryTaskRows').addEventListener('click', event => {
+    const button = event.target.closest ? event.target.closest('[data-retry="delivery"]') : null;
+    if (button) loadDeliveryTasks();
 });
 
 setInterval(() => {
     if (!state.autoRefresh || !state.siteCode || document.hidden) {
         return;
     }
-    if (state.loadingDetail || state.submitting) {
+    if (state.submitting || isUserInteracting()) {
         return;
     }
     if (document.querySelector('.crud-confirm-mask')) {
         return;
     }
-    loadDetail(true);
-}, 5000);
-
-WB.boot().then(ok => {
-    if (ok) {
-        loadSites();
+    if (state.detailTab === 'handovers') {
+        if (!state.loadingHandovers) {
+            loadSiteHandovers(true);
+        }
+        return;
     }
-});
+    if (state.detailTab === 'delivery') {
+        if (!state.loadingTasks) {
+            loadDeliveryTasks(true);
+        }
+        return;
+    }
+    if (!state.loadingDetail) {
+        loadDetail(true);
+    }
+}, 10000);
+
+if (MOCK) {
+    const badge = $('mockBadge');
+    if (badge) {
+        badge.classList.remove('hidden');
+    }
+    loadSites();
+} else {
+    WB.boot().then(ok => {
+        if (ok) {
+            loadSites();
+        }
+    });
+}
 </script>
 </body>
 </html>

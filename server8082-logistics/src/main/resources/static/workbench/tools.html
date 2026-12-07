@@ -36,6 +36,29 @@
             </div>
         </div>
 
+        <div class="card tool-card full">
+            <div class="group-head">
+                <span class="line">批量下单并模拟支付</span>
+                <span class="route">参考 FF261207000001 连续下单，逐单模拟支付</span>
+            </div>
+            <div>
+                <p class="tool-risk">风险：会以当前管理员账号真实创建运单并立即模拟支付，产生演示数据；仅限演示环境。</p>
+                <div class="tool-row">
+                    <label for="batchOrderRoute" class="muted">路线</label>
+                    <select id="batchOrderRoute" class="tool-input">
+                        <option value="LINPING">临平线（HZ-GS · 临平区）</option>
+                        <option value="GONGSHU">拱墅线（HZ-GS · 拱墅区）</option>
+                        <option value="XIHU">西湖线（HZ-XH · 西湖区）</option>
+                    </select>
+                    <label for="batchOrderCount" class="muted">单数</label>
+                    <input id="batchOrderCount" class="tool-input" type="number" min="1" max="30" value="30">
+                    <button id="btnBatchOrders" class="primary">执行</button>
+                    <span class="badge" id="batchOrderSummary">未执行</span>
+                </div>
+                <div id="batchOrderResult" class="tool-result muted">执行后显示成功/失败汇总与运单号</div>
+            </div>
+        </div>
+
         <div class="card tool-card">
             <div class="group-head">
                 <span class="line">生成员工培训证明</span>
@@ -94,10 +117,17 @@ const API = {
     inbound: '/logistics/workbench/tools/inbound',
     training: '/logistics/workbench/tools/training-voucher',
     resetLocations: (dryRun) => `/logistics/workbench/tools/reset-locations?dryRun=${dryRun}`,
+    batchOrders: '/logistics/workbench/tools/batch-orders',
     sites: '/logistics/workbench/sites'
 };
 
 const state = { sites: [] };
+
+const BATCH_ROUTE_LABELS = {
+    LINPING: '临平线（HZ-GS）',
+    GONGSHU: '拱墅线（HZ-GS）',
+    XIHU: '西湖线（HZ-XH）'
+};
 
 function $(id) { return document.getElementById(id); }
 
@@ -203,6 +233,72 @@ async function submitInbound() {
     } finally {
         button.disabled = false;
     }
+}
+
+async function submitBatchOrders() {
+    const route = $('batchOrderRoute').value;
+    const routeLabel = BATCH_ROUTE_LABELS[route] || BATCH_ROUTE_LABELS.LINPING;
+    const count = Number($('batchOrderCount').value);
+    if (!Number.isInteger(count) || count < 1 || count > 30) {
+        setToolResult('batchOrderResult', 'warn', '请输入 1–30 之间的整数');
+        return;
+    }
+    if (!confirm(`确认按${routeLabel}创建 ${count} 单并立即模拟支付？`)) {
+        return;
+    }
+    const button = $('btnBatchOrders');
+    button.disabled = true;
+    button.textContent = '执行中…';
+    $('batchOrderSummary').textContent = '执行中';
+    setToolResult('batchOrderResult', 'warn',
+        `正在按${routeLabel}创建 ${count} 单，请勿关闭页面…`);
+    try {
+        const data = await api(API.batchOrders, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ count, route })
+        });
+        renderBatchOrders(data);
+        const failed = (data.failures || []).length;
+        $('batchOrderSummary').textContent =
+            `${routeLabel} · 成功 ${data.successCount} · 失败 ${failed}`;
+        toast(`批量下单完成：${routeLabel} 成功 ${data.successCount} 单`);
+    } catch (e) {
+        setToolResult('batchOrderResult', 'error', escapeHtml(e.message));
+        $('batchOrderSummary').textContent = '失败';
+    } finally {
+        button.disabled = false;
+        button.textContent = '执行';
+    }
+}
+
+function renderBatchOrders(data) {
+    const items = data.items || [];
+    const failures = data.failures || [];
+    const rows = items.length ? items.map(item => `
+        <tr>
+            <td>${item.index}</td>
+            <td class="mono">${escapeHtml(item.waybillNo)}</td>
+            <td class="mono">${escapeHtml(item.paymentNo)}</td>
+            <td>${escapeHtml(item.amount)}</td>
+            <td><span class="badge ok">已支付</span></td>
+        </tr>`).join('') : '<tr><td colspan="5" class="empty">没有成功的运单</td></tr>';
+    const failureRows = failures.length ? failures.map(item => `
+        <tr>
+            <td>${item.index}</td>
+            <td class="mono">${escapeHtml(item.waybillNo || '—')}</td>
+            <td>${escapeHtml(item.stage)}</td>
+            <td>${escapeHtml(item.message)}</td>
+        </tr>`).join('') : '';
+
+    setToolResult('batchOrderResult', failures.length ? 'warn' : 'ok', `
+        <div>成功 <strong>${data.successCount}</strong> / ${data.requested} 单</div>
+        <div class="table-wrap" style="margin-top:8px"><table>
+            <thead><tr><th>#</th><th>运单号</th><th>支付单号</th><th>金额</th><th>状态</th></tr></thead>
+            <tbody>${rows}</tbody></table></div>
+        ${failureRows ? `<div class="table-wrap" style="margin-top:8px"><table>
+            <thead><tr><th>#</th><th>运单号</th><th>失败阶段</th><th>原因</th></tr></thead>
+            <tbody>${failureRows}</tbody></table></div>` : ''}`);
 }
 
 async function submitTraining() {
@@ -346,6 +442,7 @@ $('inboundWaybillNo').addEventListener('keydown', event => {
     }
 });
 $('btnIssueTraining').addEventListener('click', submitTraining);
+$('btnBatchOrders').addEventListener('click', submitBatchOrders);
 $('btnPreviewReset').addEventListener('click', previewReset);
 $('btnExecuteReset').addEventListener('click', executeReset);
 

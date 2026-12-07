@@ -24,20 +24,44 @@
         app:tabSelectedTextColor="@color/fish_primary"
         app:tabTextColor="@color/fish_text_secondary" />
 
+    <com.google.android.material.textfield.TextInputLayout
+        android:id="@+id/layout_orders_search"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/fish_space_16"
+        android:layout_marginTop="@dimen/fish_space_12"
+        android:layout_marginEnd="@dimen/fish_space_16"
+        android:hint="@string/orders_search_hint"
+        app:boxBackgroundMode="outline">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/et_orders_search"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:inputType="text"
+            android:maxLines="1" />
+    </com.google.android.material.textfield.TextInputLayout>
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rv_orders"
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/swipe_orders"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingStart="@dimen/fish_space_16"
-            android:paddingTop="@dimen/fish_space_16"
-            android:paddingEnd="@dimen/fish_space_16"
-            android:paddingBottom="@dimen/fish_space_8" />
+            android:layout_height="match_parent">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_orders"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingStart="@dimen/fish_space_16"
+                android:paddingTop="@dimen/fish_space_16"
+                android:paddingEnd="@dimen/fish_space_16"
+                android:paddingBottom="@dimen/fish_space_8" />
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
         <LinearLayout
             android:id="@+id/empty_orders"

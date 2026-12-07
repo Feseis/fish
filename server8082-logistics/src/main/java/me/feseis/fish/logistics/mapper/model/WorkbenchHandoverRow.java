@@ -20,6 +20,13 @@ public class WorkbenchHandoverRow {
     private String toSiteCode;
     private String toSiteName;
     private String driverName;
+    private String driverStaffId;
+    private String driverStaffNo;
+    private String driverPhone;
+    private String driverSiteCode;
+    private String driverSiteName;
+    private String driverCurrentSiteCode;
+    private String driverCurrentSiteName;
     private String vehiclePlate;
     private Integer status;
     private Integer transitHours;

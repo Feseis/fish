@@ -8,10 +8,13 @@ import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.StaffMapper;
 import me.feseis.fish.logistics.mapper.StaffTrainingMapper;
+import me.feseis.fish.logistics.mapper.DeliveryTaskMapper;
+import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.vo.staff.StaffMeRespVO;
+import me.feseis.fish.logistics.vo.staff.WorkSummaryRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillDetailRespVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,6 +34,8 @@ public class StaffService {
     private final StaffTrainingMapper staffTrainingMapper;
     private final SiteMapper siteMapper;
     private final WaybillMapper waybillMapper;
+    private final DeliveryTaskMapper deliveryTaskMapper;
+    private final HandoverMapper handoverMapper;
 
     /** 姓名变更同步：员工表与培训记录都按账号更新，无记录视为成功。 */
     @Transactional
@@ -57,7 +62,8 @@ public class StaffService {
                 site.getSiteType());
     }
 
-    public List<WaybillDetailRespVO> pickupList(String accountId, int page, int size) {
+    public List<WaybillDetailRespVO> pickupList(String accountId, int page, int size,
+                                                String keyword) {
         StaffRow staff = this.requireStaff(accountId);
         SiteOptionRow site = this.requireSite(staff.getLogisticsSiteId());
         if (!Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
@@ -66,11 +72,27 @@ public class StaffService {
         }
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
-        return waybillMapper.listPickupBySite(staff.getLogisticsSiteId(),
+        String filterKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        return waybillMapper.listPickupBySite(staff.getLogisticsSiteId(), filterKeyword,
                         (safePage - 1) * safeSize, safeSize)
                 .stream()
                 .map(row -> WaybillService.toDetail(row, null, false))
                 .toList();
+    }
+
+    /** 员工工作摘要：与本网点/本司机的待办口径一致。 */
+    public WorkSummaryRespVO workSummary(String accountId) {
+        StaffRow staff = this.requireStaff(accountId);
+        SiteOptionRow site = this.requireSite(staff.getLogisticsSiteId());
+        boolean courier = Integer.valueOf(STAFF_ROLE_COURIER).equals(staff.getStaffRole())
+                && Integer.valueOf(SITE_TYPE_BUSINESS).equals(site.getSiteType());
+        int pickupCount = courier ? waybillMapper.countPickupBySite(site.getSiteId()) : 0;
+        int returnSignCount = courier
+                ? waybillMapper.countReturnSignBySite(site.getSiteId()) : 0;
+        int deliveryTaskCount = deliveryTaskMapper.countActiveByCourier(staff.getLogisticsStaffId());
+        int activeHandoverCount = handoverMapper.countActiveByDriver(staff.getLogisticsStaffId());
+        return new WorkSummaryRespVO(pickupCount, deliveryTaskCount, returnSignCount,
+                activeHandoverCount);
     }
 
     public List<WaybillDetailRespVO> deliveryList(String accountId, int page, int size) {

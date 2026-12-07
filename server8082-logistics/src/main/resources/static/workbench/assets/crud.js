@@ -84,6 +84,44 @@ window.WBCrud = (function () {
         });
     }
 
+    function promptDialog(message, defaultValue) {
+        return new Promise(resolve => {
+            const mask = document.createElement('div');
+            mask.className = 'crud-confirm-mask';
+            mask.innerHTML = `
+                <div class="crud-confirm">
+                    <p></p>
+                    <input class="crud-prompt-input" type="text" maxlength="100">
+                    <div class="crud-actions">
+                        <button type="button" class="crud-no">取消</button>
+                        <button type="button" class="primary crud-yes">确认</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(mask);
+            mask.querySelector('.crud-confirm p').textContent = message;
+            const input = mask.querySelector('.crud-prompt-input');
+            input.value = defaultValue || '';
+            const finish = value => {
+                mask.remove();
+                resolve(value);
+            };
+            mask.querySelector('.crud-no').addEventListener('click', () => finish(null));
+            mask.querySelector('.crud-yes').addEventListener('click', () => finish(input.value));
+            input.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    finish(input.value);
+                }
+            });
+            mask.addEventListener('click', event => {
+                if (event.target === mask) {
+                    finish(null);
+                }
+            });
+            input.focus();
+        });
+    }
+
     function field(name, label, inputHtml) {
         return `<div class="crud-field"><label for="crud-${name}">${label}</label>${inputHtml}</div>`;
     }
@@ -92,6 +130,7 @@ window.WBCrud = (function () {
         openDrawer: openDrawer,
         closeDrawer: closeDrawer,
         confirm: confirmDialog,
+        prompt: promptDialog,
         field: field
     };
 })();

@@ -78,6 +78,7 @@ public class WaybillCancelService {
     private final StaffGuard staffGuard;
     private final AuthClient authClient;
     private final ClaimService claimService;
+    private final DeliveryTaskGuard deliveryTaskGuard;
     private final TransactionTemplate transactionTemplate;
 
     public WaybillCancelRespVO cancel(String accountId, String waybillId, WaybillCancelReqVO req) {
@@ -271,6 +272,7 @@ public class WaybillCancelService {
     }
 
     private void requireCancellable(WaybillRow waybill) {
+        deliveryTaskGuard.rejectIfPendingOccupied(waybill.getWaybillId());
         if (claimService.hasBlockingClaim(waybill.getWaybillId())) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "理赔处理中，暂不支持取消");
         }

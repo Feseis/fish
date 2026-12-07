@@ -3,9 +3,14 @@ package com.feseis.fish.ui.orders;
 import com.feseis.fish.R;
 
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -13,6 +18,7 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
@@ -36,6 +42,7 @@ import java.util.List;
 public class OrdersFragment extends Fragment {
 
     private static final int PAGE_SIZE = 20;
+    private static final long SEARCH_DEBOUNCE_MS = 300L;
     private static final String TAB_ALL = "all";
     private static final String TAB_UNPAID = "unpaid";
     private static final String TAB_PICKUP = "pickup";
@@ -49,9 +56,15 @@ public class OrdersFragment extends Fragment {
     private WaybillAdapter adapter;
     private RecyclerView recyclerView;
     private TabLayout tabLayout;
+    private SwipeRefreshLayout swipeRefresh;
+    private View searchLayout;
+    private EditText searchInput;
     private View emptyView;
     private View guestView;
     private String tab = TAB_ALL;
+    private String keyword = "";
+    private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private final Runnable searchRunnable = this::applySearch;
     private int requestSeq;
     private int nextPage = 1;
     private boolean loading;
@@ -74,6 +87,24 @@ public class OrdersFragment extends Fragment {
         this.tabLayout = view.findViewById(R.id.tab_orders);
         this.emptyView = view.findViewById(R.id.empty_orders);
         this.guestView = view.findViewById(R.id.layout_orders_guest);
+        this.searchLayout = view.findViewById(R.id.layout_orders_search);
+        this.searchInput = view.findViewById(R.id.et_orders_search);
+        this.swipeRefresh = view.findViewById(R.id.swipe_orders);
+        this.swipeRefresh.setOnRefreshListener(this::loadFirstPage);
+        this.searchInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                OrdersFragment.this.scheduleSearch();
+            }
+        });
         view.findViewById(R.id.btn_orders_login).setOnClickListener(v -> LoginGate.start(this));
         this.adapter = new WaybillAdapter(this::openDetail);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
@@ -156,22 +187,18 @@ public class OrdersFragment extends Fragment {
             return;
         }
         this.tab = newTab;
-        this.loading = false;
-        this.hasMore = true;
-        this.nextPage = 1;
-        this.adapter.submit(null);
-        this.emptyView.setVisibility(View.GONE);
-        this.recyclerView.setVisibility(View.GONE);
-        this.loadFirstPage();
+        this.resetAndLoad();
     }
 
     private void renderSessionState() {
         boolean guest = !SessionStore.get().isLoggedIn();
         this.tabLayout.setVisibility(guest ? View.GONE : View.VISIBLE);
+        this.searchLayout.setVisibility(guest ? View.GONE : View.VISIBLE);
         this.guestView.setVisibility(guest ? View.VISIBLE : View.GONE);
         if (guest) {
             this.recyclerView.setVisibility(View.GONE);
             this.emptyView.setVisibility(View.GONE);
+            this.swipeRefresh.setVisibility(View.GONE);
             return;
         }
         this.loadFirstPage();
@@ -184,10 +211,44 @@ public class OrdersFragment extends Fragment {
 
     private void loadFirstPage() {
         if (this.loading || !SessionStore.get().isLoggedIn()) {
+            this.stopRefreshing();
             return;
         }
         this.hasMore = true;
         this.load(true);
+    }
+
+    /** 输入停止 300ms 后再发起搜索，避免逐字请求。 */
+    private void scheduleSearch() {
+        this.searchHandler.removeCallbacks(this.searchRunnable);
+        this.searchHandler.postDelayed(this.searchRunnable, SEARCH_DEBOUNCE_MS);
+    }
+
+    private void applySearch() {
+        String query = this.searchInput == null || this.searchInput.getText() == null
+                ? "" : this.searchInput.getText().toString().trim();
+        if (query.equals(this.keyword)) {
+            return;
+        }
+        this.keyword = query;
+        this.resetAndLoad();
+    }
+
+    /** 清空列表并从第一页重新加载，tab 切换、搜索与刷新共用。 */
+    private void resetAndLoad() {
+        this.loading = false;
+        this.hasMore = true;
+        this.nextPage = 1;
+        this.adapter.submit(null);
+        this.emptyView.setVisibility(View.GONE);
+        this.recyclerView.setVisibility(View.GONE);
+        this.loadFirstPage();
+    }
+
+    private void stopRefreshing() {
+        if (this.swipeRefresh != null && this.swipeRefresh.isRefreshing()) {
+            this.swipeRefresh.setRefreshing(false);
+        }
     }
 
     private void loadNextPage() {
@@ -201,11 +262,12 @@ public class OrdersFragment extends Fragment {
         this.loading = true;
         int page = refresh ? 1 : this.nextPage;
         int seq = ++this.requestSeq;
-        this.api.listWaybills(page, PAGE_SIZE, this.tab, result -> {
+        this.api.listWaybills(page, PAGE_SIZE, this.tab, this.keyword, result -> {
             if (seq != this.requestSeq) {
                 return;
             }
             this.loading = false;
+            this.stopRefreshing();
             if (!this.isAdded()) {
                 return;
             }
@@ -235,6 +297,13 @@ public class OrdersFragment extends Fragment {
         boolean empty = this.adapter.size() == 0;
         this.emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         this.recyclerView.setVisibility(empty ? View.GONE : View.VISIBLE);
+        this.swipeRefresh.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    @Override
+    public void onDestroyView() {
+        this.searchHandler.removeCallbacks(this.searchRunnable);
+        super.onDestroyView();
     }
 
     private static String describe(AuthError error) {

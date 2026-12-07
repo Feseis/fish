@@ -65,6 +65,7 @@ public class WaybillService {
 
     private static final int PICKUP_CODE_BOUND = 1_000_000;
     private static final int PICKUP_CODE_MAX_ATTEMPTS = 5;
+    private static final int RECEIVER_CODE_MAX_ATTEMPTS = 5;
     private static final SecureRandom PICKUP_CODE_RANDOM = new SecureRandom();
 
     private final RoutingMapper routingMapper;
@@ -230,22 +231,42 @@ public class WaybillService {
     private record LocalWaybill(WaybillInsuranceVO insurance, LocalDateTime createdAt) {
     }
 
-    /** 支付成功回写：来源为 payment 的 outbox 投递，条件更新保证幂等；首次成功时生成发货码。 */
+    /** 支付成功回写：来源为 payment 的 outbox 投递，条件更新保证幂等；首次成功时生成发货码与收件码。 */
     @Transactional
     public void markPaid(String waybillId) {
         if (waybillMapper.markPaid(waybillId) != 1) {
             return;
         }
+        boolean pickupGenerated = false;
         for (int attempt = 0; attempt < PICKUP_CODE_MAX_ATTEMPTS; attempt++) {
             String code = String.format(Locale.ROOT, "%06d", PICKUP_CODE_RANDOM.nextInt(PICKUP_CODE_BOUND));
             try {
                 waybillMapper.updatePickupCode(waybillId, code);
-                return;
+                pickupGenerated = true;
+                break;
             } catch (DuplicateKeyException ignored) {
                 // 6 位码撞车，重新生成
             }
         }
-        throw BizException.of(ErrorCode.INTERNAL, "发货码生成失败，请重试");
+        if (!pickupGenerated) {
+            throw BizException.of(ErrorCode.INTERNAL, "发货码生成失败，请重试");
+        }
+        // 收件码只随寄付支付成功生成一次，到付 pay_status=2 不会进入本方法
+        for (int attempt = 0; attempt < RECEIVER_CODE_MAX_ATTEMPTS; attempt++) {
+            String code = String.format(Locale.ROOT, "%06d", PICKUP_CODE_RANDOM.nextInt(PICKUP_CODE_BOUND));
+            try {
+                if (waybillMapper.updateReceiverCode(waybillId, code) == 1) {
+                    return;
+                }
+            } catch (DuplicateKeyException ignored) {
+                // 与已有收件码撞车，重新生成
+            }
+            WaybillRow current = waybillMapper.findById(waybillId).orElse(null);
+            if (current != null && current.getReceiverCode() != null) {
+                return;
+            }
+        }
+        throw BizException.of(ErrorCode.INTERNAL, "收件码生成失败，请重试");
     }
 
     public WaybillDetailRespVO detail(String accountId, String accountPhone, String waybillId) {
@@ -254,24 +275,30 @@ public class WaybillService {
         boolean owner = accountId.equals(row.getAuthAccountId());
         boolean receiver = accountPhone != null && !accountPhone.isBlank()
                 && accountPhone.equals(row.getReceiverPhone());
-        if (!owner && !receiver && !staffGuard.isOnDuty(accountId)) {
+        boolean staff = staffGuard.isOnDuty(accountId);
+        if (!owner && !receiver && !staff) {
             throw BizException.of(ErrorCode.WAYBILL_NOT_FOUND);
         }
+        boolean receiverVisible = receiver
+                && (Integer.valueOf(10).equals(row.getStatus())
+                || Integer.valueOf(4).equals(row.getStatus()));
+        String receiverCode = owner || receiverVisible ? row.getReceiverCode() : null;
         WaybillInsuranceVO insurance = insuranceService.findByWaybillId(waybillId).orElse(null);
-        return toDetail(row, insurance, owner ? row.getPickupCode() : null, owner,
+        return toDetail(row, insurance, owner ? row.getPickupCode() : null, receiverCode, owner,
                 waybillCancelMapper.countPending(waybillId) > 0);
     }
 
     public List<WaybillDetailRespVO> list(String accountId, String accountPhone,
-                                          int page, int size, String tab) {
+                                          int page, int size, String tab, String keyword) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
         WaybillListTab filter = WaybillListTab.from(tab);
         java.time.LocalDateTime unpaidDeadline = java.time.LocalDateTime.now()
                 .minusMinutes(USER_PAY_MINUTES);
+        String filterKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
         List<WaybillRow> rows = waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
                 filter.statuses(), filter.payStatuses(), filter.mode(), filter.ownerOnly(),
-                unpaidDeadline, (safePage - 1) * safeSize, safeSize);
+                filterKeyword, unpaidDeadline, (safePage - 1) * safeSize, safeSize);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -320,6 +347,12 @@ public class WaybillService {
     static WaybillDetailRespVO toDetail(WaybillRow row, WaybillInsuranceVO insurance,
                                         String pickupCode, boolean owner,
                                         boolean cancelPending) {
+        return toDetail(row, insurance, pickupCode, null, owner, cancelPending);
+    }
+
+    static WaybillDetailRespVO toDetail(WaybillRow row, WaybillInsuranceVO insurance,
+                                        String pickupCode, String receiverCode, boolean owner,
+                                        boolean cancelPending) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
                 row.getWaybillNo(),
@@ -353,6 +386,7 @@ public class WaybillService {
                 row.getDeliveredAt(),
                 row.getCreatedAt(),
                 pickupCode,
+                receiverCode,
                 cancelPending,
                 owner,
                 payable(row));

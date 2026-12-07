@@ -33,6 +33,7 @@ public record WaybillDetailRespVO(
         LocalDateTime deliveredAt,
         LocalDateTime createdAt,
         String pickupCode,
+        String receiverCode,
         boolean cancelPending,
         boolean owner,
         boolean payable

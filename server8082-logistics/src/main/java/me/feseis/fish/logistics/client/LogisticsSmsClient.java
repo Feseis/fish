@@ -25,6 +25,7 @@ public class LogisticsSmsClient {
 
     private static final String TEMPLATE_SIGN_NOTICE = "SIGN_NOTICE";
     private static final String TEMPLATE_PROXY_SIGN_NOTICE = "PROXY_SIGN_NOTICE";
+    private static final String TEMPLATE_RECEIVER_CODE = "RECEIVER_CODE";
     private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int RESULT_SUCCESS = 1;
 
@@ -37,6 +38,12 @@ public class LogisticsSmsClient {
     public void sendProxySignNotice(String phone, String waybillNo, String signName,
                                     String waybillId) {
         send(phone, TEMPLATE_PROXY_SIGN_NOTICE, List.of(waybillNo, signName), waybillId);
+    }
+
+    /** 派送任务开始时把收件码发给收件人，避免快递员自证。 */
+    public void sendReceiverCode(String phone, String waybillNo, String receiverCode,
+                                 String waybillId) {
+        send(phone, TEMPLATE_RECEIVER_CODE, List.of(waybillNo, receiverCode), waybillId);
     }
 
     private void send(String phone, String templateCode, List<String> params, String waybillId) {

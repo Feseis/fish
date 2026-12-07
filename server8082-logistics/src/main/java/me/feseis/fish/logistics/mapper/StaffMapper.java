@@ -88,4 +88,12 @@ public interface StaffMapper {
             + "AND NOT EXISTS (SELECT 1 FROM handover h "
             + " WHERE h.driver_staff_id = st.logistics_staff_id AND h.status IN (0, 1))")
     int resetIdleDriverCurrentSite();
+
+    /** 到达后定向复位本单司机回归属网点；仍被其他未完成交接单占用时跳过。 */
+    @Update("UPDATE logistics_staff st SET st.current_site_id = st.logistics_site_id "
+            + "WHERE st.logistics_staff_id = #{staffId} AND st.staff_role = 3 "
+            + "AND (st.current_site_id IS NULL OR st.current_site_id <> st.logistics_site_id) "
+            + "AND NOT EXISTS (SELECT 1 FROM handover h "
+            + " WHERE h.driver_staff_id = st.logistics_staff_id AND h.status IN (0, 1))")
+    int resetCurrentSiteIfIdle(@Param("staffId") String staffId);
 }

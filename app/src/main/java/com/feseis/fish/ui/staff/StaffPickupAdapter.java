@@ -15,9 +15,11 @@ import com.feseis.fish.ui.orders.WaybillUi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
- * 待揽收列表适配器。只展示上门地址，不展示运单号；点击卡片进入核验。
+ * 待揽收/退回签收列表适配器。展示运单号与上门地址；点击卡片进入核验。
+ * 支持本地关键字过滤，只过滤已加载数据。
  */
 public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.Holder> {
 
@@ -25,32 +27,74 @@ public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.
         void onPickup(Waybill waybill);
     }
 
+    private final List<Waybill> allItems = new ArrayList<>();
     private final List<Waybill> items = new ArrayList<>();
     private final Listener listener;
+    private String query = "";
 
     public StaffPickupAdapter(Listener listener) {
         this.listener = listener;
     }
 
     public void submit(List<Waybill> waybills) {
-        this.items.clear();
+        this.allItems.clear();
         if (waybills != null) {
-            this.items.addAll(waybills);
+            this.allItems.addAll(waybills);
         }
-        this.notifyDataSetChanged();
+        this.applyFilter();
     }
 
     public void append(List<Waybill> waybills) {
         if (waybills == null || waybills.isEmpty()) {
             return;
         }
-        int start = this.items.size();
-        this.items.addAll(waybills);
-        this.notifyItemRangeInserted(start, waybills.size());
+        this.allItems.addAll(waybills);
+        this.applyFilter();
+    }
+
+    public void filter(String query) {
+        this.query = query == null ? "" : query.trim();
+        this.applyFilter();
     }
 
     public int size() {
         return this.items.size();
+    }
+
+    public int totalSize() {
+        return this.allItems.size();
+    }
+
+    private void applyFilter() {
+        this.items.clear();
+        if (this.query.isEmpty()) {
+            this.items.addAll(this.allItems);
+        } else {
+            String keyword = this.query.toLowerCase(Locale.CHINA);
+            for (Waybill waybill : this.allItems) {
+                if (matches(waybill, keyword)) {
+                    this.items.add(waybill);
+                }
+            }
+        }
+        this.notifyDataSetChanged();
+    }
+
+    private static boolean matches(Waybill waybill, String keyword) {
+        return contains(waybill.getWaybillNo(), keyword)
+                || contains(waybill.getItemName(), keyword)
+                || contains(waybill.getSender(), keyword)
+                || contains(waybill.getReceiver(), keyword);
+    }
+
+    private static boolean contains(String value, String keyword) {
+        return value != null && value.toLowerCase(Locale.CHINA).contains(keyword);
+    }
+
+    private static boolean contains(com.feseis.fish.logistics.model.WaybillAddress address,
+                                    String keyword) {
+        return address != null
+                && (contains(address.getName(), keyword) || contains(address.getPhone(), keyword));
     }
 
     @NonNull
@@ -65,6 +109,8 @@ public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         Waybill waybill = this.items.get(position);
         holder.statusView.setText(waybill.getStatusName());
+        holder.waybillView.setText(holder.itemView.getContext().getString(
+                R.string.staff_pickup_waybill_no, waybill.getWaybillNo()));
         if (waybill.getSender() != null) {
             holder.senderView.setText(waybill.getSender().getName()
                     + "  " + waybill.getSender().getPhone());
@@ -86,6 +132,7 @@ public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.
 
     static class Holder extends RecyclerView.ViewHolder {
         private final TextView statusView;
+        private final TextView waybillView;
         private final TextView senderView;
         private final TextView addressView;
         private final TextView routeView;
@@ -96,6 +143,7 @@ public class StaffPickupAdapter extends RecyclerView.Adapter<StaffPickupAdapter.
         Holder(View itemView) {
             super(itemView);
             this.statusView = itemView.findViewById(R.id.tv_pickup_status);
+            this.waybillView = itemView.findViewById(R.id.tv_pickup_waybill);
             this.senderView = itemView.findViewById(R.id.tv_pickup_sender);
             this.addressView = itemView.findViewById(R.id.tv_pickup_address);
             this.routeView = itemView.findViewById(R.id.tv_pickup_route);

@@ -20,6 +20,7 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.LogisticsApi;
 import com.feseis.fish.logistics.api.LogisticsApiProvider;
 import com.feseis.fish.logistics.model.StaffHandover;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 
 import java.util.List;
 
@@ -28,11 +29,16 @@ import java.util.List;
  */
 public class StaffHandoverFragment extends Fragment {
 
+    private static final String SCOPE_ACTIVE = "active";
+    private static final String SCOPE_HISTORY = "history";
+
     private LogisticsApi api;
     private StaffHandoverAdapter adapter;
     private RecyclerView recyclerView;
     private View emptyView;
     private boolean loading;
+    private int requestSeq;
+    private String scope = SCOPE_ACTIVE;
     private String accountId = "";
 
     @Nullable
@@ -54,6 +60,18 @@ public class StaffHandoverFragment extends Fragment {
         this.adapter = new StaffHandoverAdapter(this::openDetail);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
+        MaterialButtonToggleGroup scopeToggle = view.findViewById(R.id.toggle_handover_scope);
+        scopeToggle.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) {
+                return;
+            }
+            this.scope = checkedId == R.id.btn_handover_history
+                    ? SCOPE_HISTORY : SCOPE_ACTIVE;
+            this.loading = false;
+            this.adapter.submit(null);
+            this.emptyView.setVisibility(View.GONE);
+            this.load();
+        });
     }
 
     @Override
@@ -81,7 +99,11 @@ public class StaffHandoverFragment extends Fragment {
             return;
         }
         this.loading = true;
-        this.api.listStaffHandovers(result -> {
+        int seq = ++this.requestSeq;
+        this.api.listStaffHandovers(this.scope, result -> {
+            if (seq != this.requestSeq) {
+                return;
+            }
             this.loading = false;
             if (!this.isAdded() || !this.isSameAccount()) {
                 return;

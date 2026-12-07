@@ -18,6 +18,7 @@ import me.feseis.fish.logistics.config.interceptor.AuthInterceptor;
 import me.feseis.fish.logistics.service.WaybillCancelService;
 import me.feseis.fish.logistics.service.WaybillExceptionService;
 import me.feseis.fish.logistics.service.WaybillLifecycleService;
+import me.feseis.fish.logistics.service.PickupArrivalService;
 import me.feseis.fish.logistics.service.WaybillService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +43,7 @@ public class WaybillController {
     private final WaybillCancelService waybillCancelService;
     private final WaybillExceptionService waybillExceptionService;
     private final WaybillLifecycleService waybillLifecycleService;
+    private final PickupArrivalService pickupArrivalService;
 
     @PostMapping
     public ResponseEntity<WaybillCreateRespVO> create(
@@ -74,8 +76,9 @@ public class WaybillController {
                     String accountPhone,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "all") String tab) {
-        return waybillService.list(accountId, accountPhone, page, size, tab);
+            @RequestParam(defaultValue = "all") String tab,
+            @RequestParam(defaultValue = "") String keyword) {
+        return waybillService.list(accountId, accountPhone, page, size, tab, keyword);
     }
 
     @PostMapping("/{waybillId}/cancel")
@@ -115,7 +118,7 @@ public class WaybillController {
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
             @PathVariable String waybillId,
             @Valid @RequestBody WaybillPickupVerifyReqVO req) {
-        return waybillLifecycleService.verifyPickup(accountId, waybillId, req);
+        return pickupArrivalService.verifyPickup(accountId, waybillId, req);
     }
 
     @PostMapping("/{waybillId}/deliver/start")

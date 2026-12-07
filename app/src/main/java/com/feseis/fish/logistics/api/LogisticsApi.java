@@ -4,6 +4,7 @@ import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.logistics.model.AddressDraft;
 import com.feseis.fish.logistics.model.CancelReason;
 import com.feseis.fish.logistics.model.Claim;
+import com.feseis.fish.logistics.model.DeliveryTask;
 import com.feseis.fish.logistics.model.InsuranceProduct;
 import com.feseis.fish.logistics.model.ItemCategory;
 import com.feseis.fish.logistics.model.Poi;
@@ -18,6 +19,7 @@ import com.feseis.fish.logistics.model.WaybillCancelResult;
 import com.feseis.fish.logistics.model.WaybillCreated;
 import com.feseis.fish.logistics.model.WaybillDraft;
 import com.feseis.fish.logistics.model.WaybillTrace;
+import com.feseis.fish.logistics.model.WorkSummary;
 
 import java.util.List;
 
@@ -59,7 +61,8 @@ public interface LogisticsApi {
     void listItemCategories(ApiCallback<List<ItemCategory>> callback);
 
     /** 当前账号运单列表，按创建时间倒序；tab 见服务端 all/unpaid/pickup/shipping/completed/other。 */
-    void listWaybills(int page, int size, String tab, ApiCallback<List<Waybill>> callback);
+    void listWaybills(int page, int size, String tab, String keyword,
+                      ApiCallback<List<Waybill>> callback);
 
     void getWaybill(String waybillId, ApiCallback<Waybill> callback);
 
@@ -74,12 +77,19 @@ public interface LogisticsApi {
     /** 按指定账号的 access 查询员工信息，不依赖当前会话。 */
     void getStaffMe(String accessToken, ApiCallback<StaffMe> callback);
 
-    /** 本网点待揽收列表，按创建时间升序。 */
-    void listPickupWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
+    /** 员工工作摘要：待揽收、派送任务、待退回签收、进行中交接单的轻量计数。 */
+    void getWorkSummary(ApiCallback<WorkSummary> callback);
+
+    /** 本网点待揽收列表，按创建时间升序；keyword 匹配运单号/收件人姓名/手机号。 */
+    void listPickupWaybills(int page, int size, String keyword,
+                            ApiCallback<List<Waybill>> callback);
 
     /** 核验揽收：按运单 ID 与用户发货码，附带身份证照片 Base64。 */
     void verifyPickup(String waybillId, String pickupCode, String photoBase64,
                       ApiCallback<Void> callback);
+
+    /** 演示隐藏入口：一键揽收本网点全部待揽收。 */
+    void pickupAll(ApiCallback<com.feseis.fish.logistics.model.BatchPickupResult> callback);
 
     /** 本网点派送任务：待派送与派送中。 */
     void listDeliveryWaybills(int page, int size, ApiCallback<List<Waybill>> callback);
@@ -93,15 +103,31 @@ public interface LogisticsApi {
     /** 开始派送：10 → 4。 */
     void startDelivery(String waybillId, ApiCallback<Void> callback);
 
-    /** 签收：4 → 5。signType 1 本人，2 他人代收。 */
+    /** 签收：4 → 5。signType 1 本人，2 他人代收。receiverCode 为 6 位收件码。 */
+    void deliver(String waybillId, int signType, String signName, String signPhone,
+                 String receiverCode, ApiCallback<Void> callback);
+
+    /** 兼容旧调用：不带收件码。 */
     void deliver(String waybillId, int signType, String signName, String signPhone,
                  ApiCallback<Void> callback);
 
     /** 投递失败：状态保持 4，只写轨迹。 */
     void deliverFail(String waybillId, ApiCallback<Void> callback);
 
-    /** 司机：分配给我的待发/在途交接单。 */
-    void listStaffHandovers(ApiCallback<List<StaffHandover>> callback);
+    /** 派送任务列表：分配给我的待派送/派送中任务。 */
+    void listDeliveryTasks(ApiCallback<List<DeliveryTask>> callback);
+
+    /** 派送任务详情与清单。 */
+    void getDeliveryTask(String deliveryTaskId, ApiCallback<DeliveryTask> callback);
+
+    /** 开始派送：任务 0 → 1。 */
+    void startDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback);
+
+    /** 结束派送：任务 1 → 2。 */
+    void finishDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback);
+
+    /** 司机：分配给我的交接单；scope=active 默认待发/在途，history 看已到达/已作废。 */
+    void listStaffHandovers(String scope, ApiCallback<List<StaffHandover>> callback);
 
     /** 司机：交接单详情与清单。 */
     void getStaffHandover(String handoverId, ApiCallback<StaffHandover> callback);

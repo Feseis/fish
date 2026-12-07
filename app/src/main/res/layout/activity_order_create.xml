@@ -159,14 +159,12 @@
                         android:textColor="@color/fish_text_secondary"
                         android:textSize="12sp" />
 
-                    <com.google.android.material.chip.ChipGroup
-                        android:id="@+id/cg_order_category"
+                    <RadioGroup
+                        android:id="@+id/rg_order_category"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/fish_space_8"
-                        app:chipSpacing="@dimen/fish_space_8"
-                        app:selectionRequired="false"
-                        app:singleSelection="true" />
+                        android:layout_marginTop="@dimen/fish_space_4"
+                        android:orientation="vertical" />
 
                     <com.google.android.material.textfield.TextInputLayout
                         android:id="@+id/til_order_weight"
@@ -306,7 +304,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/fish_space_12"
-                android:visibility="gone"
                 app:cardBackgroundColor="@color/white"
                 app:cardCornerRadius="@dimen/fish_radius_card"
                 app:cardElevation="0dp"
@@ -363,6 +360,15 @@
                             android:textColor="@color/fish_text_primary"
                             android:textSize="14sp" />
                     </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tv_order_quote_error"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/fish_space_8"
+                        android:textColor="@color/fish_error_text"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
@@ -411,13 +417,13 @@
                 android:layout_height="wrap_content">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_order_quote"
+                    android:id="@+id/btn_order_submit"
                     android:layout_width="wrap_content"
                     android:layout_height="@dimen/fish_button_height"
                     android:minWidth="120dp"
                     android:paddingStart="@dimen/fish_space_16"
                     android:paddingEnd="@dimen/fish_space_16"
-                    android:text="@string/order_create_quote"
+                    android:text="@string/order_create_submit"
                     android:textSize="16sp"
                     app:cornerRadius="@dimen/fish_radius_control" />
 

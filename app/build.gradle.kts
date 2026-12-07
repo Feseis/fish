@@ -64,6 +64,8 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("com.google.android.material:material:1.10.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
+    // 员工工作台下拉刷新
+    implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     // 令牌与账号快照加密存储
     implementation("androidx.security:security-crypto:1.1.0")
     // 仅用编码把支付宝 qr_code 渲染成图片，不引入相机与扫描

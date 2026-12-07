@@ -106,7 +106,7 @@ public interface HandoverMapper {
             + "ORDER BY hi.handover_item_id LIMIT 1 FOR UPDATE")
     Optional<HandoverItemRow> findActiveItemForUpdate(@Param("waybillId") String waybillId);
 
-    @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
+    @Select("<script>SELECT h.handover_id, h.handover_no, l.line_code, "
             + "h.from_site_id, fs.site_name AS from_site_name, "
             + "h.to_site_id, ts.site_name AS to_site_name, h.status, h.direction, "
             + "COALESCE(h.vehicle_plate, v.plate_no) AS vehicle_plate, "
@@ -119,9 +119,24 @@ public interface HandoverMapper {
             + "JOIN logistics_site fs ON fs.logistics_site_id = h.from_site_id "
             + "JOIN logistics_site ts ON ts.logistics_site_id = h.to_site_id "
             + "LEFT JOIN vehicle v ON v.vehicle_id = h.vehicle_id "
-            + "WHERE h.driver_staff_id = #{staffId} AND h.status IN (0, 1) "
-            + "ORDER BY h.created_at DESC")
-    List<StaffHandoverRow> listActiveByDriver(@Param("staffId") String staffId);
+            + "WHERE h.driver_staff_id = #{staffId} "
+            + "<if test=\"scope == 'history'\"> AND h.status IN (2, 3) </if>"
+            + "<if test=\"scope != 'history'\"> AND h.status IN (0, 1) </if>"
+            + "<if test=\"keyword != null and keyword != ''\">"
+            + " AND (h.handover_no LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR l.line_code LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR fs.site_name LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR ts.site_name LIKE CONCAT('%', #{keyword}, '%'))"
+            + "</if>"
+            + "<if test=\"scope == 'history'\"> ORDER BY COALESCE(h.arrived_at, h.created_at) DESC </if>"
+            + "<if test=\"scope != 'history'\"> ORDER BY h.created_at DESC </if>"
+            + " LIMIT #{limit} OFFSET #{offset}"
+            + "</script>")
+    List<StaffHandoverRow> listByDriver(@Param("staffId") String staffId,
+                                        @Param("scope") String scope,
+                                        @Param("keyword") String keyword,
+                                        @Param("offset") int offset,
+                                        @Param("limit") int limit);
 
     @Select("SELECT h.handover_id, h.handover_no, l.line_code, "
             + "h.from_site_id, fs.site_name AS from_site_name, "
@@ -137,8 +152,8 @@ public interface HandoverMapper {
             + "JOIN logistics_site ts ON ts.logistics_site_id = h.to_site_id "
             + "LEFT JOIN vehicle v ON v.vehicle_id = h.vehicle_id "
             + "WHERE h.handover_id = #{handoverId} AND h.driver_staff_id = #{staffId}")
-    Optional<StaffHandoverRow> findActiveByDriver(@Param("handoverId") String handoverId,
-                                                  @Param("staffId") String staffId);
+    Optional<StaffHandoverRow> findByDriver(@Param("handoverId") String handoverId,
+                                            @Param("staffId") String staffId);
 
     /**
      * 运单当前负责司机的手机号：优先进行中交接单，其次最近一张已到达交接单。

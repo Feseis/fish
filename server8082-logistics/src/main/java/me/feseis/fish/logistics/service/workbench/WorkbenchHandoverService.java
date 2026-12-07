@@ -63,7 +63,10 @@ public class WorkbenchHandoverService {
                 row.getHandoverId(), row.getHandoverNo(), row.getLineCode(), row.getDirection(),
                 row.getFromSiteCode(), row.getFromSiteName(),
                 row.getToSiteCode(), row.getToSiteName(),
-                row.getDriverName(), row.getVehiclePlate(), row.getStatus(), row.getTransitHours(),
+                row.getDriverName(), row.getDriverStaffId(), row.getDriverStaffNo(),
+                row.getDriverPhone(), row.getDriverSiteCode(), row.getDriverSiteName(),
+                row.getDriverCurrentSiteCode(), row.getDriverCurrentSiteName(),
+                row.getVehiclePlate(), row.getStatus(), row.getTransitHours(),
                 intValue(row.getTotalItems()), intValue(row.getLoadedItems()),
                 row.getCreatedAt(), row.getDepartedAt(), row.getArrivedAt(),
                 overdue.overdue(), overdue.minutes(), items);
@@ -75,7 +78,10 @@ public class WorkbenchHandoverService {
                 row.getHandoverId(), row.getHandoverNo(), row.getLineCode(), row.getDirection(),
                 row.getFromSiteCode(), row.getFromSiteName(),
                 row.getToSiteCode(), row.getToSiteName(),
-                row.getDriverName(), row.getVehiclePlate(), row.getStatus(), row.getTransitHours(),
+                row.getDriverName(), row.getDriverStaffId(), row.getDriverStaffNo(),
+                row.getDriverPhone(), row.getDriverSiteCode(), row.getDriverSiteName(),
+                row.getDriverCurrentSiteCode(), row.getDriverCurrentSiteName(),
+                row.getVehiclePlate(), row.getStatus(), row.getTransitHours(),
                 intValue(row.getTotalItems()), intValue(row.getLoadedItems()),
                 row.getCreatedAt(), row.getDepartedAt(), row.getArrivedAt(),
                 overdue.overdue(), overdue.minutes());

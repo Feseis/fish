@@ -287,13 +287,6 @@ public final class HttpAuthApi implements AuthApi {
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
             connection.setReadTimeout(READ_TIMEOUT_MS);
             connection.setRequestProperty("Accept", "application/json");
-            if (payload != null) {
-                connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-                try (OutputStream out = connection.getOutputStream()) {
-                    out.write(payload.toString().getBytes(StandardCharsets.UTF_8));
-                }
-            }
             if (authorized) {
                 LoginResult session = SessionStore.get().getSession();
                 if (session != null && session.getAccessToken() != null) {
@@ -305,6 +298,13 @@ public final class HttpAuthApi implements AuthApi {
                 String refreshToken = PersistentSessionStore.getRefreshToken();
                 if (needRefresh && !refreshToken.isEmpty()) {
                     connection.setRequestProperty("Cookie", "refresh_token=" + refreshToken);
+                }
+            }
+            if (payload != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                try (OutputStream out = connection.getOutputStream()) {
+                    out.write(payload.toString().getBytes(StandardCharsets.UTF_8));
                 }
             }
             int status = connection.getResponseCode();

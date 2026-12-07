@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="20dp"
+    android:paddingTop="20dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="24dp">
+
+    <TextView
+        android:id="@+id/tv_delivery_action_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/fish_text_primary"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_delivery_action_sign"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/fish_button_height"
+        android:layout_marginTop="@dimen/fish_space_16"
+        android:text="@string/delivery_task_action_sign"
+        android:textSize="15sp"
+        app:cornerRadius="@dimen/fish_radius_control" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_delivery_action_fail"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/fish_button_height"
+        android:layout_marginTop="@dimen/fish_space_8"
+        android:text="@string/delivery_task_action_fail"
+        android:textSize="15sp"
+        app:cornerRadius="@dimen/fish_radius_control" />
+</LinearLayout>

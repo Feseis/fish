@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 物流管理台</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261207a">
 </head>
 <body data-page="overview" data-title="概览">
 
@@ -13,25 +13,23 @@
         <h1>运营概览</h1>
         <span id="today" class="muted"></span>
         <span class="spacer"></span>
+        <div class="filters">
+            <div class="field">
+                <label for="siteFilter">网点</label>
+                <select id="siteFilter">
+                    <option value="">全网汇总</option>
+                </select>
+            </div>
+        </div>
         <button id="btnReload">刷新</button>
     </div>
 
     <section id="kpis" class="kpi-grid bento"></section>
 
     <section class="card">
-        <div class="card-head"><h2>快捷入口</h2></div>
-        <div class="filters quick-links">
-            <a class="btn primary" href="/workbench/claims">理赔管理</a>
-            <a class="btn" href="/workbench/waybills">运单监管</a>
-            <a class="btn" href="/workbench/insurance">运输保障</a>
-            <a class="btn" href="/workbench/operation">网点作业</a>
-        </div>
-    </section>
-
-    <section class="card">
         <div class="card-head">
             <h2>网点作业</h2>
-            <span class="muted">仅展示启用网点</span>
+            <span id="siteHint" class="muted">仅展示启用网点</span>
         </div>
         <div class="table-wrap">
             <table>
@@ -40,7 +38,6 @@
                     <th>网点</th>
                     <th>暂存</th>
                     <th>待派送</th>
-                    <th>待退回签收</th>
                     <th>待发交接</th>
                     <th>在途交接</th>
                 </tr>
@@ -80,6 +77,7 @@
 <script>
     const esc = WB.escapeHtml;
     const time = WB.formatTime;
+    let currentSite = '';
 
     function statusBadge(status) {
         if (status === 0) return '<span class="badge warn">待发</span>';
@@ -101,7 +99,6 @@
             ['在途交接单', metrics.transitHandovers, false],
             ['暂存运单', metrics.storedWaybills, false],
             ['待派送', metrics.deliveryWaybills, false],
-            ['待退回签收', metrics.returnSignWaybills, false],
             ['异常运单', metrics.exceptionWaybills, metrics.exceptionWaybills > 0],
             ['待审核理赔', metrics.claimPending, metrics.claimPending > 0],
             ['待赔付理赔', metrics.claimWaitPayout, metrics.claimWaitPayout > 0],
@@ -115,18 +112,29 @@
             </div>`).join('');
     }
 
+    function renderSiteOptions(sites) {
+        const select = document.getElementById('siteFilter');
+        select.innerHTML = '<option value="">全网汇总</option>' + sites.map(site =>
+            `<option value="${esc(site.siteCode)}">${esc(site.siteName)}（${esc(site.siteCode)}）</option>`
+        ).join('');
+        select.value = currentSite;
+    }
+
     function renderSites(sites) {
         const body = document.getElementById('siteRows');
-        if (!sites || !sites.length) {
-            body.innerHTML = '<tr><td colspan="6" class="empty">暂无启用网点</td></tr>';
+        document.getElementById('siteHint').textContent = currentSite ? '当前网点' : '仅展示启用网点';
+        const visible = currentSite
+            ? sites.filter(site => site.siteCode === currentSite)
+            : sites;
+        if (!visible.length) {
+            body.innerHTML = `<tr><td colspan="5" class="empty">${currentSite ? '当前网点暂无数据' : '暂无启用网点'}</td></tr>`;
             return;
         }
-        body.innerHTML = sites.map(site => `
+        body.innerHTML = visible.map(site => `
             <tr>
                 <td><strong>${esc(site.siteName)}</strong><div class="muted mono">${esc(site.siteCode)}</div></td>
                 <td>${site.storedCount}</td>
                 <td>${site.deliveryCount}</td>
-                <td>${site.returnSignCount}</td>
                 <td>${site.pendingHandoverCount}</td>
                 <td>${site.transitHandoverCount}</td>
             </tr>`).join('');
@@ -155,10 +163,16 @@
 
     async function load() {
         try {
-            const data = await WB.api('/logistics/workbench/dashboard');
+            const query = currentSite ? `?siteCode=${encodeURIComponent(currentSite)}` : '';
+            const data = await WB.api('/logistics/workbench/dashboard' + query);
+            const sites = data.sites || [];
+            if (currentSite && !sites.some(site => site.siteCode === currentSite)) {
+                currentSite = '';
+            }
             document.getElementById('today').textContent = data.date ? `统计日期 ${data.date}` : '';
+            renderSiteOptions(sites);
             renderMetrics(data.metrics || {});
-            renderSites(data.sites || []);
+            renderSites(sites);
             renderHandovers(data.recentHandovers || []);
         } catch (e) {
             document.getElementById('kpis').innerHTML =
@@ -166,6 +180,10 @@
         }
     }
 
+    document.getElementById('siteFilter').addEventListener('change', event => {
+        currentSite = event.target.value;
+        load();
+    });
     document.getElementById('btnReload').addEventListener('click', load);
 
     WB.boot().then(ok => {

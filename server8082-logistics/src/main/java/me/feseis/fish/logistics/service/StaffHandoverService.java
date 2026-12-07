@@ -20,13 +20,21 @@ import org.springframework.stereotype.Service;
 public class StaffHandoverService {
 
     private static final int STAFF_ROLE_DRIVER = 3;
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final HandoverMapper handoverMapper;
     private final StaffGuard staffGuard;
 
-    public List<StaffHandoverRespVO> list(String accountId) {
+    /** scope=active 默认看待发/在途；history 看已到达/已作废，按到达或创建时间倒序。 */
+    public List<StaffHandoverRespVO> list(String accountId, String scope, String keyword,
+                                          int page, int size) {
         StaffRow staff = requireDriver(accountId);
-        return handoverMapper.listActiveByDriver(staff.getLogisticsStaffId()).stream()
+        String safeScope = "history".equalsIgnoreCase(scope) ? "history" : "active";
+        String filterKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        int safePage = Math.max(page, 1);
+        return handoverMapper.listByDriver(staff.getLogisticsStaffId(), safeScope,
+                        filterKeyword, (safePage - 1) * safeSize, safeSize).stream()
                 .map(row -> toResponse(row, List.of()))
                 .toList();
     }
@@ -34,7 +42,7 @@ public class StaffHandoverService {
     public StaffHandoverRespVO detail(String accountId, String handoverId) {
         StaffRow staff = requireDriver(accountId);
         StaffHandoverRow row = handoverMapper
-                .findActiveByDriver(handoverId, staff.getLogisticsStaffId())
+                .findByDriver(handoverId, staff.getLogisticsStaffId())
                 .orElseThrow(() -> BizException.of(ErrorCode.HANDOVER_NOT_FOUND));
         List<StaffHandoverRespVO.Item> items = handoverMapper.listItems(handoverId).stream()
                 .map(item -> new StaffHandoverRespVO.Item(
@@ -81,6 +89,7 @@ public class StaffHandoverService {
             case 0 -> "待发车";
             case 1 -> "运输中";
             case 2 -> "已到达";
+            case 3 -> "已作废";
             default -> "未知";
         };
     }

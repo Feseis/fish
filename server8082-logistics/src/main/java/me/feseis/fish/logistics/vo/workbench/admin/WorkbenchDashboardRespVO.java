@@ -25,7 +25,9 @@ public record WorkbenchDashboardRespVO(
             long claimPending,
             long claimWaitPayout,
             BigDecimal claimPaidAmount,
-            long activeInsurance
+            long activeInsurance,
+            long pendingHandoverWaybills,
+            long sealedHandoverWaybills
     ) {
     }
 
@@ -36,7 +38,9 @@ public record WorkbenchDashboardRespVO(
             int deliveryCount,
             int returnSignCount,
             int pendingHandoverCount,
-            int transitHandoverCount
+            int transitHandoverCount,
+            int pendingCount,
+            int sealedCount
     ) {
     }
 }

@@ -11,6 +11,8 @@ public class WorkbenchSiteSummaryRow {
     private String siteCode;
     private String siteName;
     private Integer storedCount;
+    private Integer pendingCount;
+    private Integer sealedCount;
     private Integer deliveryCount;
     private Integer returnSignCount;
     private Integer pendingHandoverCount;

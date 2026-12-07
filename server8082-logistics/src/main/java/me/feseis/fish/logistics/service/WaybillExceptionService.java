@@ -42,6 +42,7 @@ public class WaybillExceptionService {
     private final WaybillTraceService traceService;
     private final WaybillStateMachine stateMachine;
     private final StaffGuard staffGuard;
+    private final DeliveryTaskGuard deliveryTaskGuard;
     private final TransactionTemplate transactionTemplate;
 
     public WaybillOperationRespVO mark(String accountId, String waybillId, WaybillExceptionReqVO req) {
@@ -49,6 +50,7 @@ public class WaybillExceptionService {
         return transactionTemplate.execute(tx -> {
             WaybillRow locked = waybillMapper.findByIdForUpdate(waybillId)
                     .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+            deliveryTaskGuard.rejectIfPendingOccupied(waybillId);
             if (handoverMapper.countActiveItem(waybillId) > 0) {
                 throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
                         "运单已进入交接单，不能标记异常");

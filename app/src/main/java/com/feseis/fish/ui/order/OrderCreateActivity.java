@@ -4,9 +4,13 @@ import com.feseis.fish.R;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,6 +38,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
+import com.google.android.material.radiobutton.MaterialRadioButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
@@ -61,7 +66,7 @@ public class OrderCreateActivity extends AppCompatActivity {
 
     private TextInputLayout itemNameLayout;
     private TextInputEditText itemNameInput;
-    private ChipGroup categoryGroup;
+    private RadioGroup categoryGroup;
     private TextInputEditText weightInput;
     private TextInputLayout weightLayout;
     private ChipGroup insuranceGroup;
@@ -71,7 +76,8 @@ public class OrderCreateActivity extends AppCompatActivity {
     private TextView freightView;
     private TextView insuredFeeView;
     private TextView totalView;
-    private MaterialButton quoteButton;
+    private TextView quoteErrorView;
+    private MaterialButton submitButton;
     private CircularProgressIndicator progress;
 
     private PriceQuote lastQuote;
@@ -79,7 +85,11 @@ public class OrderCreateActivity extends AppCompatActivity {
     private Integer selectedCategoryId;
     private InsuranceProduct selectedInsurance;
     private final List<InsuranceProduct> insuranceProducts = new ArrayList<>();
-    private boolean busy;
+    private boolean quoteInFlight;
+    private boolean submitting;
+    private int quoteRequestSeq;
+    private final Handler quoteHandler = new Handler(Looper.getMainLooper());
+    private Runnable quoteRunnable;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -105,6 +115,7 @@ public class OrderCreateActivity extends AppCompatActivity {
         this.receiver = draft.getReceiver();
 
         this.bindViews();
+        this.showQuotePlaceholder();
         if (!this.isAddressUsable(this.sender) || !this.isAddressUsable(this.receiver)) {
             Toast.makeText(this, R.string.order_create_error_address, Toast.LENGTH_LONG).show();
             this.finish();
@@ -121,16 +132,11 @@ public class OrderCreateActivity extends AppCompatActivity {
 
         this.itemNameInput = this.findViewById(R.id.et_order_item_name);
         this.itemNameLayout = this.findViewById(R.id.til_order_item_name);
-        this.categoryGroup = this.findViewById(R.id.cg_order_category);
-        this.categoryGroup.setOnCheckedStateChangeListener((group, checkedIds) -> {
-            if (checkedIds.isEmpty()) {
-                this.selectedCategoryId = null;
-                return;
-            }
-            View chip = group.findViewById(checkedIds.get(0));
-            if (chip != null && chip.getTag() instanceof Integer) {
-                this.selectedCategoryId = (Integer) chip.getTag();
-            }
+        this.categoryGroup = this.findViewById(R.id.rg_order_category);
+        this.categoryGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            View radio = group.findViewById(checkedId);
+            this.selectedCategoryId = radio != null && radio.getTag() instanceof Integer
+                    ? (Integer) radio.getTag() : null;
         });
         this.weightInput = this.findViewById(R.id.et_order_weight);
         this.weightLayout = this.findViewById(R.id.til_order_weight);
@@ -145,27 +151,41 @@ public class OrderCreateActivity extends AppCompatActivity {
                 }
             }
             this.renderInsuranceHint();
-            this.invalidateQuote();
+            if (this.lastQuote != null && this.lastWeight != null) {
+                BigDecimal current = this.readWeightOrNull();
+                if (current != null && current.compareTo(this.lastWeight) == 0) {
+                    this.renderQuote(this.lastQuote);
+                }
+            }
         });
         this.remarkInput = this.findViewById(R.id.et_order_remark);
         this.quoteCard = this.findViewById(R.id.card_order_quote);
         this.freightView = this.findViewById(R.id.tv_order_freight);
         this.insuredFeeView = this.findViewById(R.id.tv_order_insured_fee);
         this.totalView = this.findViewById(R.id.tv_order_total);
-        this.quoteButton = this.findViewById(R.id.btn_order_quote);
+        this.quoteErrorView = this.findViewById(R.id.tv_order_quote_error);
+        this.submitButton = this.findViewById(R.id.btn_order_submit);
         this.progress = this.findViewById(R.id.progress_order_quote);
 
-        this.quoteButton.setOnClickListener(v -> {
-            if (this.lastQuote == null) {
-                this.quote();
-            } else {
-                this.submitOrder();
-            }
-        });
+        this.submitButton.setText(R.string.order_create_submit);
+        this.submitButton.setOnClickListener(v -> this.submitOrder());
         this.findViewById(R.id.row_order_pay_collect).setOnClickListener(v ->
                 Toast.makeText(this, R.string.order_create_pay_collect_unavailable,
                         Toast.LENGTH_SHORT).show());
-        this.resetQuoteOnEdit(this.weightInput);
+        this.weightInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                OrderCreateActivity.this.onWeightChanged();
+            }
+        });
     }
 
     private void renderSummary() {
@@ -225,18 +245,24 @@ public class OrderCreateActivity extends AppCompatActivity {
 
     private void renderCategories(List<ItemCategory> categories) {
         this.categoryGroup.removeAllViews();
+        MaterialRadioButton first = null;
         for (ItemCategory category : categories) {
-            Chip chip = new Chip(this);
-            chip.setId(View.generateViewId());
-            chip.setText(category.getCategoryName());
-            chip.setCheckable(true);
-            chip.setTag(category.getItemCategoryId());
-            this.categoryGroup.addView(chip);
+            MaterialRadioButton radio = new MaterialRadioButton(this);
+            radio.setId(View.generateViewId());
+            radio.setText(category.getCategoryName());
+            radio.setTag(category.getItemCategoryId());
+            radio.setMinHeight(this.dp(48));
+            radio.setPadding(this.dp(4), this.dp(8), this.dp(4), this.dp(8));
+            this.categoryGroup.addView(radio, new RadioGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            if (first == null) {
+                first = radio;
+            }
         }
-        if (!categories.isEmpty()) {
-            Chip first = (Chip) this.categoryGroup.getChildAt(0);
+        if (first != null) {
             first.setChecked(true);
-            this.selectedCategoryId = categories.get(0).getItemCategoryId();
+            this.selectedCategoryId = (Integer) first.getTag();
         }
     }
 
@@ -284,36 +310,78 @@ public class OrderCreateActivity extends AppCompatActivity {
                 money(this.selectedInsurance.getPremiumAmount())));
     }
 
-    private void quote() {
+    private void onWeightChanged() {
         this.weightLayout.setError(null);
-
-        BigDecimal weight = this.readWeight();
+        if (this.quoteRunnable != null) {
+            this.quoteHandler.removeCallbacks(this.quoteRunnable);
+            this.quoteRunnable = null;
+        }
+        this.quoteRequestSeq++;
+        this.quoteInFlight = false;
+        this.lastQuote = null;
+        this.lastWeight = null;
+        BigDecimal weight = this.readWeightOrNull();
         if (weight == null) {
+            this.showQuotePlaceholder();
             return;
         }
+        this.showQuoteLoading();
+        this.quoteRunnable = () -> {
+            this.quoteRunnable = null;
+            this.requestQuote(weight);
+        };
+        this.quoteHandler.postDelayed(this.quoteRunnable, 400L);
+    }
 
-        this.setBusyWithText(R.string.order_create_quoting);
+    private void requestQuote(BigDecimal weight) {
+        if (this.quoteRunnable != null) {
+            this.quoteHandler.removeCallbacks(this.quoteRunnable);
+            this.quoteRunnable = null;
+        }
+        int seq = ++this.quoteRequestSeq;
+        this.quoteInFlight = true;
+        this.showQuoteLoading();
         this.api.quote(this.sender.getAdcode(), this.receiver.getAdcode(),
                 weight.doubleValue(), result -> {
-                    this.setBusy(false);
+                    if (this.isFinishing() || seq != this.quoteRequestSeq) {
+                        return;
+                    }
+                    this.quoteInFlight = false;
                     if (result.isSuccess()) {
                         this.lastQuote = result.getData();
                         this.lastWeight = weight;
                         this.renderQuote(result.getData());
                         return;
                     }
-                    Toast.makeText(this, this.describeQuoteError(result.getError()),
-                            Toast.LENGTH_LONG).show();
+                    this.lastQuote = null;
+                    this.lastWeight = null;
+                    this.showQuoteError(result.getError());
                 });
     }
 
     private void submitOrder() {
+        if (this.submitting) {
+            return;
+        }
         String itemName = text(this.itemNameInput);
         if (itemName.isEmpty()) {
             this.itemNameLayout.setError(this.getString(R.string.order_create_error_item_name));
             return;
         }
         this.itemNameLayout.setError(null);
+
+        BigDecimal weight = this.readWeightStrict();
+        if (weight == null) {
+            return;
+        }
+        if (this.quoteInFlight || this.lastQuote == null || this.lastWeight == null
+                || this.lastWeight.compareTo(weight) != 0) {
+            Toast.makeText(this, R.string.order_create_quoting, Toast.LENGTH_SHORT).show();
+            if (!this.quoteInFlight) {
+                this.requestQuote(weight);
+            }
+            return;
+        }
 
         Long insuranceProductId = this.selectedInsurance == null
                 ? null : this.selectedInsurance.getInsuranceProductId();
@@ -322,10 +390,14 @@ public class OrderCreateActivity extends AppCompatActivity {
                 insuranceProductId, PAY_METHOD_PREPAID, PAY_CHANNEL_MOCK,
                 text(this.remarkInput));
 
-        this.setBusyWithText(R.string.order_create_submitting);
+        this.submitting = true;
+        this.progress.setVisibility(View.VISIBLE);
+        this.refreshSubmitState();
         this.api.createWaybill(draft, result -> {
             if (!result.isSuccess()) {
-                this.setBusy(false);
+                this.submitting = false;
+                this.progress.setVisibility(View.GONE);
+                this.refreshSubmitState();
                 Toast.makeText(this, this.describeWaybillError(result.getError()),
                         Toast.LENGTH_LONG).show();
                 return;
@@ -340,13 +412,22 @@ public class OrderCreateActivity extends AppCompatActivity {
         });
     }
 
-    private BigDecimal readWeight() {
+    private BigDecimal readWeightOrNull() {
         String raw = text(this.weightInput);
         if (!WEIGHT_PATTERN.matcher(raw).matches() || new BigDecimal(raw).signum() <= 0) {
-            this.weightLayout.setError(this.getString(R.string.order_create_error_weight));
             return null;
         }
         return new BigDecimal(raw);
+    }
+
+    private BigDecimal readWeightStrict() {
+        BigDecimal weight = this.readWeightOrNull();
+        if (weight == null) {
+            this.weightLayout.setError(this.getString(R.string.order_create_error_weight));
+            return null;
+        }
+        this.weightLayout.setError(null);
+        return weight;
     }
 
     private void renderQuote(PriceQuote quote) {
@@ -356,30 +437,52 @@ public class OrderCreateActivity extends AppCompatActivity {
         this.insuredFeeView.setText(money(premium));
         this.totalView.setText(money(quote.getTotalAmount().add(premium)));
         this.quoteCard.setVisibility(View.VISIBLE);
-        this.quoteButton.setText(R.string.order_create_submit);
+        this.quoteErrorView.setVisibility(View.GONE);
+        this.progress.setVisibility(View.GONE);
+        this.refreshSubmitState();
     }
 
-    private void invalidateQuote() {
-        this.lastQuote = null;
-        this.quoteCard.setVisibility(View.GONE);
-        if (!this.busy) {
-            this.quoteButton.setText(R.string.order_create_quote);
-        }
+    private void showQuotePlaceholder() {
+        this.freightView.setText("—");
+        this.insuredFeeView.setText("—");
+        this.totalView.setText("—");
+        this.progress.setVisibility(View.GONE);
+        this.quoteErrorView.setVisibility(View.GONE);
+        this.refreshSubmitState();
     }
 
-    private void setBusy(boolean busy) {
-        this.busy = busy;
-        this.quoteButton.setEnabled(!busy);
-        this.quoteButton.setText(this.lastQuote == null
-                ? R.string.order_create_quote : R.string.order_create_submit);
-        this.progress.setVisibility(busy ? View.VISIBLE : View.GONE);
-    }
-
-    private void setBusyWithText(int textRes) {
-        this.busy = true;
-        this.quoteButton.setEnabled(false);
-        this.quoteButton.setText(textRes);
+    private void showQuoteLoading() {
+        this.freightView.setText("—");
+        this.insuredFeeView.setText("—");
+        this.totalView.setText(R.string.order_create_quoting);
+        this.quoteErrorView.setVisibility(View.GONE);
         this.progress.setVisibility(View.VISIBLE);
+        this.refreshSubmitState();
+    }
+
+    private void showQuoteError(AuthError error) {
+        this.freightView.setText("—");
+        this.insuredFeeView.setText("—");
+        this.totalView.setText("—");
+        this.progress.setVisibility(View.GONE);
+        String message = this.describeQuoteError(error);
+        this.quoteErrorView.setText(this.getString(
+                R.string.order_create_quote_failed_retry, message));
+        this.quoteErrorView.setOnClickListener(v -> {
+            BigDecimal weight = this.readWeightOrNull();
+            if (weight != null) {
+                this.requestQuote(weight);
+            }
+        });
+        this.quoteErrorView.setVisibility(View.VISIBLE);
+        this.refreshSubmitState();
+    }
+
+    private void refreshSubmitState() {
+        boolean ready = !this.quoteInFlight && !this.submitting && this.lastQuote != null;
+        this.submitButton.setEnabled(ready);
+        this.submitButton.setText(this.submitting
+                ? R.string.order_create_submitting : R.string.order_create_submit);
     }
 
     private String describeQuoteError(AuthError error) {
@@ -431,21 +534,15 @@ public class OrderCreateActivity extends AppCompatActivity {
                 && !address.getPoiId().isEmpty();
     }
 
-    private void resetQuoteOnEdit(TextInputEditText input) {
-        input.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+    @Override
+    protected void onDestroy() {
+        this.quoteHandler.removeCallbacksAndMessages(null);
+        this.quoteRequestSeq++;
+        super.onDestroy();
+    }
 
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {
-                OrderCreateActivity.this.invalidateQuote();
-            }
-        });
+    private int dp(int value) {
+        return Math.round(value * this.getResources().getDisplayMetrics().density);
     }
 
     private String contactOf(UserAddress address) {

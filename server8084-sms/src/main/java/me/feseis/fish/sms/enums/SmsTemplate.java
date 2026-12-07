@@ -23,6 +23,7 @@ public enum SmsTemplate {
     ARRIVAL_NOTICE("NOTICE", "您的快件 {1} 已到达 {2}，请及时领取", 2, -1, -1),
     SIGN_NOTICE("NOTICE", "您的快件 {1} 已签收，感谢使用飞鱼速递", 1, -1, -1),
     PROXY_SIGN_NOTICE("NOTICE", "您的快件 {1} 已由 {2} 代收，如有疑问请联系快递员", 2, -1, -1),
+    RECEIVER_CODE("NOTICE", "您的快件 {1} 收件码为 {2}，请当面出示给快递员", 2, 1, -1),
     ALERT_NOTICE("NOTICE", "系统告警：{1}", 1, -1, -1);
 
     private static final String SIGN_PREFIX = "【飞鱼速递】";

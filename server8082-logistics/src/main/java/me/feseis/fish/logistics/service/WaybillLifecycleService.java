@@ -20,6 +20,7 @@ import me.feseis.fish.logistics.mapper.WaybillPickupEvidenceMapper;
 import me.feseis.fish.logistics.mapper.WaybillReturnMapper;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
+import me.feseis.fish.logistics.mapper.model.DeliveryTaskActiveItemRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import me.feseis.fish.logistics.state.WaybillEvent;
 import me.feseis.fish.logistics.state.WaybillState;
@@ -42,6 +43,8 @@ public class WaybillLifecycleService {
 
     private static final int PAY_STATUS_PAID = 1;
     private static final int PAY_STATUS_COLLECT = 2;
+    private static final int PAY_METHOD_PREPAID = 1;
+    private static final int PAY_METHOD_COLLECT = 2;
 
     private static final int STAFF_ROLE_COURIER = 1;
     private static final int SITE_TYPE_BUSINESS = 1;
@@ -57,7 +60,6 @@ public class WaybillLifecycleService {
     private static final int BIZ_TYPE_RETURN_FEE = 5;
     private static final int PAY_CHANNEL_MOCK = 1;
     private static final int PAY_CHANNEL_ALIPAY = 2;
-    private static final int PAY_METHOD_COLLECT = 2;
 
     private final WaybillMapper waybillMapper;
     private final WaybillPickupEvidenceMapper pickupEvidenceMapper;
@@ -71,6 +73,8 @@ public class WaybillLifecycleService {
     private final LogisticsSmsClient smsClient;
     private final WaybillStateMachine stateMachine;
     private final PaymentClient paymentClient;
+    private final DeliveryTaskGuard deliveryTaskGuard;
+    private final ReceiverCodeGuard receiverCodeGuard;
 
     @Transactional
     public WaybillOperationRespVO verifyPickup(String accountId, String waybillId,
@@ -146,12 +150,22 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
         }
 
-        WaybillState to = stateMachine.fire(waybill, WaybillEvent.START_DELIVERY);
-        traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
-                TRACE_DELIVERING, to.status(), staff.getLogisticsSiteId(), LocalDateTime.now());
-        createCollectPayment(waybill);
-
+        WaybillState to = startForDeliveryTask(waybill, staff);
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), to.status());
+    }
+
+    /** 派送任务开始时逐票调用；调用方已完成网点与覆盖校验。退回票不迁移运输阶段。 */
+    public WaybillState startForDeliveryTask(WaybillRow waybill, StaffRow staff) {
+        int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
+        if (bizStatus != 0) {
+            return WaybillState.of(waybill);
+        }
+        WaybillState to = stateMachine.fire(waybill, WaybillEvent.START_DELIVERY);
+        traceService.write(waybill.getWaybillId(), OP_STAFF, staff.getLogisticsStaffId(),
+                staff.getStaffName(), TRACE_DELIVERING, to, staff.getLogisticsSiteId(),
+                LocalDateTime.now());
+        createCollectPayment(waybill);
+        return to;
     }
 
     @Transactional
@@ -164,9 +178,16 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持签收");
         }
 
+        DeliveryTaskActiveItemRow taskItem = deliveryTaskGuard.requireDeliveringItem(
+                waybillId, staff.getLogisticsStaffId());
+
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_DELIVERING);
+        int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
+        if (bizStatus != 0) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "该运单不是正向派送");
+        }
         if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
         }
@@ -176,6 +197,8 @@ public class WaybillLifecycleService {
         if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
         }
+        requireReceiverCodeNotLocked(waybill);
+        verifyReceiverCode(waybill, req);
 
         int signType = req.signType();
         if (signType == 2 && (isBlank(req.signName()) || isBlank(req.signPhone()))) {
@@ -187,10 +210,14 @@ public class WaybillLifecycleService {
                 req.signName(), req.signPhone(), LocalDateTime.now()) != 1) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单状态已变更，请刷新后重试");
         }
+        if (Integer.valueOf(PAY_METHOD_PREPAID).equals(waybill.getPayMethod())) {
+            waybillMapper.resetReceiverCodeFail(waybillId);
+        }
 
         int action = signType == 2 ? TRACE_SIGN_OTHER : TRACE_SIGN_SELF;
         traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
                 action, to.status());
+        deliveryTaskGuard.markSigned(taskItem);
 
         String senderPhone = waybill.getSenderPhone();
         String receiverPhone = waybill.getReceiverPhone();
@@ -223,8 +250,16 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持退回签收");
         }
 
+        DeliveryTaskActiveItemRow taskItem = deliveryTaskGuard.requireDeliveringItem(
+                waybillId, staff.getLogisticsStaffId());
+
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+        if (!Integer.valueOf(2).equals(waybill.getBizStatus())) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
+                    "该运单不是退回中，不能退回签收");
+        }
+        statusGuard.require(waybill.getStatus(), STATUS_INBOUND);
         if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
         }
@@ -240,6 +275,7 @@ public class WaybillLifecycleService {
         traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
                 TRACE_RETURN_SIGN, to, staff.getLogisticsSiteId(), LocalDateTime.now());
         createReturnFeePayment(waybill);
+        deliveryTaskGuard.markSigned(taskItem);
 
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), to.status());
     }
@@ -277,23 +313,74 @@ public class WaybillLifecycleService {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "当前岗位不支持投递失败");
         }
 
+        DeliveryTaskActiveItemRow taskItem = deliveryTaskGuard.requireDeliveringItem(
+                waybillId, staff.getLogisticsStaffId());
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
-        statusGuard.require(waybill.getStatus(), STATUS_DELIVERING);
+        int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
+        if (bizStatus == 0) {
+            statusGuard.require(waybill.getStatus(), STATUS_DELIVERING);
+        } else if (bizStatus == 2) {
+            statusGuard.require(waybill.getStatus(), STATUS_INBOUND);
+        } else {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,
+                    "该运单当前业务状态不能派送");
+        }
         if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
         }
-        String coveringSiteId = routingMapper.findCoveringSiteId(waybill.getReceiverAdcode())
-                .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
-                        "收件地址暂无网点覆盖"));
-        if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
-            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
+        if (bizStatus == 2) {
+            String coveringSiteId = routingMapper.findCoveringSiteId(waybill.getSenderAdcode())
+                    .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
+                            "寄件地址暂无网点覆盖"));
+            if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
+                throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "退回目的地不是你的网点");
+            }
+        } else {
+            String coveringSiteId = routingMapper.findCoveringSiteId(waybill.getReceiverAdcode())
+                    .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_AREA_UNCOVERED,
+                            "收件地址暂无网点覆盖"));
+            if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
+                throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
+            }
         }
 
+        int statusAfter = waybill.getStatus();
         traceService.write(waybillId, OP_STAFF, staff.getLogisticsStaffId(), staff.getStaffName(),
-                TRACE_DELIVER_FAIL, STATUS_DELIVERING);
+                TRACE_DELIVER_FAIL, statusAfter);
+        deliveryTaskGuard.markFailed(taskItem);
 
-        return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), STATUS_DELIVERING);
+        return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), statusAfter);
+    }
+
+    /** 寄付签收必须匹配收件码；连续错误 5 次锁定 30 分钟。 */
+    private void verifyReceiverCode(WaybillRow waybill, WaybillDeliverReqVO req) {
+        int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
+        if (bizStatus != 0
+                || !Integer.valueOf(PAY_METHOD_PREPAID).equals(waybill.getPayMethod())
+                || waybill.getReceiverCode() == null) {
+            return;
+        }
+        requireReceiverCodeNotLocked(waybill);
+        String input = req.receiverCode() == null ? "" : req.receiverCode().trim();
+        if (waybill.getReceiverCode().equals(input)) {
+            return;
+        }
+        int failCount = waybill.getReceiverCodeFailCount() == null
+                ? 0 : waybill.getReceiverCodeFailCount();
+        boolean locked = receiverCodeGuard.recordFailure(waybill.getWaybillId(), failCount);
+        throw BizException.of(locked ? ErrorCode.RECEIVER_CODE_LOCKED
+                : ErrorCode.RECEIVER_CODE_INVALID);
+    }
+
+    private void requireReceiverCodeNotLocked(WaybillRow waybill) {
+        if (!Integer.valueOf(PAY_METHOD_PREPAID).equals(waybill.getPayMethod())) {
+            return;
+        }
+        if (waybill.getReceiverCodeLockedUntil() != null
+                && waybill.getReceiverCodeLockedUntil().isAfter(LocalDateTime.now())) {
+            throw BizException.of(ErrorCode.RECEIVER_CODE_LOCKED);
+        }
     }
 
     private void sendSignNotices(String senderPhone, String receiverPhone, String signerName,

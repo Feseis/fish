@@ -48,6 +48,9 @@ public class WaybillRow {
     private Integer payMethod;
     private Integer payStatus;
     private String pickupCode;
+    private String receiverCode;
+    private Integer receiverCodeFailCount;
+    private LocalDateTime receiverCodeLockedUntil;
 
     private Integer status;
     private Integer bizStatus;

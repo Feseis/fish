@@ -37,6 +37,7 @@ public class WaybillLostService {
     private final HandoverMapper handoverMapper;
     private final WaybillTraceService traceService;
     private final WaybillStateMachine stateMachine;
+    private final DeliveryTaskGuard deliveryTaskGuard;
     private final TransactionTemplate transactionTemplate;
 
     public WorkbenchWaybillOperationVO markLost(String waybillId, String operatorName,
@@ -55,6 +56,7 @@ public class WaybillLostService {
             if (Integer.valueOf(STATUS_SIGNED).equals(locked.getStatus())) {
                 throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "已签收运单不能登记丢件");
             }
+            deliveryTaskGuard.rejectIfPendingOccupied(waybillId);
             // 已封单且尚未装车：包裹仍在网点，不能按运输中丢件登记
             if (handoverMapper.countActiveItem(waybillId) > handoverMapper.countLoadedActiveItem(waybillId)) {
                 throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID,

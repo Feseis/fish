@@ -12,7 +12,6 @@ public record SiteStoredWaybillsRespVO(
         String siteName,
         List<Group> groups,
         List<Waybill> deliveryWaybills,
-        List<Waybill> returnSignWaybills,
         List<Unrouted> unrouted
 ) {
 
@@ -39,6 +38,8 @@ public record SiteStoredWaybillsRespVO(
             String receiverDistrict,
             String itemName,
             BigDecimal itemWeight,
+            Integer status,
+            Integer bizStatus,
             LocalDateTime createdAt,
             String handoverId,
             String handoverNo,

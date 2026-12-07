@@ -61,6 +61,8 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private TextView payView;
     private View pickupCodeRow;
     private TextView pickupCodeView;
+    private View receiverCodeRow;
+    private TextView receiverCodeView;
     private TextView senderView;
     private TextView senderContactView;
     private TextView receiverView;
@@ -135,6 +137,8 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.payView = this.findViewById(R.id.tv_detail_pay);
         this.pickupCodeRow = this.findViewById(R.id.row_detail_pickup_code);
         this.pickupCodeView = this.findViewById(R.id.tv_detail_pickup_code);
+        this.receiverCodeRow = this.findViewById(R.id.row_detail_receiver_code);
+        this.receiverCodeView = this.findViewById(R.id.tv_detail_receiver_code);
         this.senderView = this.findViewById(R.id.tv_detail_sender);
         this.senderContactView = this.findViewById(R.id.tv_detail_sender_contact);
         this.receiverView = this.findViewById(R.id.tv_detail_receiver);
@@ -169,6 +173,9 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.pickupCodeView.setOnClickListener(v -> this.copyToClipboard(
                 this.getString(R.string.waybill_detail_pickup_code),
                 this.waybill == null ? "" : this.waybill.getPickupCode()));
+        this.receiverCodeView.setOnClickListener(v -> this.copyToClipboard(
+                this.getString(R.string.waybill_detail_receiver_code),
+                this.waybill == null ? "" : this.waybill.getReceiverCode()));
     }
 
     private void copyToClipboard(String label, String text) {
@@ -229,6 +236,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
         boolean hasPickupCode = pickupCode != null && !pickupCode.isEmpty();
         this.pickupCodeRow.setVisibility(hasPickupCode ? View.VISIBLE : View.GONE);
         this.pickupCodeView.setText(hasPickupCode ? pickupCode : "");
+
+        String receiverCode = this.waybill.getReceiverCode();
+        boolean hasReceiverCode = receiverCode != null && !receiverCode.isEmpty();
+        this.receiverCodeRow.setVisibility(hasReceiverCode ? View.VISIBLE : View.GONE);
+        this.receiverCodeView.setText(hasReceiverCode ? receiverCode : "");
 
         this.senderView.setText(this.waybill.getSender().fullAddress());
         this.senderContactView.setText(this.contactOf(this.waybill.getSender()));

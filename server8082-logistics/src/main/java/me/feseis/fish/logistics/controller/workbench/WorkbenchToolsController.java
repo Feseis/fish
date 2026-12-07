@@ -14,7 +14,9 @@ import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
 import me.feseis.fish.logistics.service.DemoLocationService;
 import me.feseis.fish.logistics.service.StaffTrainingService;
 import me.feseis.fish.logistics.service.WaybillInboundService;
+import me.feseis.fish.logistics.service.workbench.DemoBatchOrderService;
 import me.feseis.fish.logistics.service.workbench.WorkbenchAuditService;
+import me.feseis.fish.logistics.vo.demo.BatchOrderRespVO;
 import me.feseis.fish.logistics.vo.demo.DemoLocationResetRespVO;
 import me.feseis.fish.logistics.vo.staff.StaffTrainingIssueReqVO;
 import me.feseis.fish.logistics.vo.staff.StaffTrainingIssueRespVO;
@@ -40,6 +42,7 @@ public class WorkbenchToolsController {
     private final WaybillInboundService waybillInboundService;
     private final StaffTrainingService staffTrainingService;
     private final DemoLocationService demoLocationService;
+    private final DemoBatchOrderService demoBatchOrderService;
     private final WorkbenchAuditService auditService;
 
     @GetMapping("/waybill-site")
@@ -92,7 +95,36 @@ public class WorkbenchToolsController {
         return result;
     }
 
+    @PostMapping("/batch-orders")
+    public BatchOrderRespVO batchOrders(
+            @Valid @RequestBody BatchOrderReq req,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_PHONE) String phone,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_NAME) String name) {
+        BatchOrderRespVO result = demoBatchOrderService.batchCreate(
+                accountId, phone, name, req.count(), req.route());
+        String range = result.items().isEmpty() ? ""
+                : "，运单 " + result.items().get(0).waybillNo() + " ~ "
+                        + result.items().get(result.items().size() - 1).waybillNo();
+        auditService.record(phone, name, "TOOL_BATCH_ORDER", "WAYBILL", null,
+                DemoBatchOrderService.describeRoute(req.route()) + " 批量下单 " + req.count()
+                        + " 单，成功 " + result.successCount()
+                        + "，失败 " + result.failures().size() + range);
+        return result;
+    }
+
     public record InboundReq(@NotBlank(message = "运单号不能为空") String waybillNo) {
+    }
+
+    public record BatchOrderReq(
+            @NotNull(message = "下单数量不能为空")
+            @Min(value = 1, message = "下单数量至少 1 单")
+            @Max(value = 30, message = "单次最多 30 单")
+            Integer count,
+
+            /** 演示路线：LINPING 临平线（默认），XIHU 西湖线。 */
+            String route
+    ) {
     }
 
     public record VoucherReq(

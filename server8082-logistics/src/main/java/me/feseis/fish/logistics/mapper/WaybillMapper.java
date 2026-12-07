@@ -48,6 +48,26 @@ public interface WaybillMapper {
     int updatePickupCode(@Param("waybillId") String waybillId,
                          @Param("pickupCode") String pickupCode);
 
+    /** 支付成功后写入收件码。只在为空时写，且不能与发货码相同；重复投递不换码。 */
+    @Update("UPDATE waybill SET receiver_code = #{receiverCode} "
+            + "WHERE waybill_id = #{waybillId} AND receiver_code IS NULL "
+            + "AND (pickup_code IS NULL OR pickup_code <> #{receiverCode})")
+    int updateReceiverCode(@Param("waybillId") String waybillId,
+                           @Param("receiverCode") String receiverCode);
+
+    @Update("UPDATE waybill SET receiver_code_fail_count = receiver_code_fail_count + 1 "
+            + "WHERE waybill_id = #{waybillId}")
+    int incrementReceiverCodeFail(@Param("waybillId") String waybillId);
+
+    @Update("UPDATE waybill SET receiver_code_locked_until = #{lockedUntil} "
+            + "WHERE waybill_id = #{waybillId}")
+    int lockReceiverCode(@Param("waybillId") String waybillId,
+                         @Param("lockedUntil") java.time.LocalDateTime lockedUntil);
+
+    @Update("UPDATE waybill SET receiver_code_fail_count = 0, receiver_code_locked_until = NULL "
+            + "WHERE waybill_id = #{waybillId}")
+    int resetReceiverCodeFail(@Param("waybillId") String waybillId);
+
     /** 单表查询、无 join，列与 Row 属性一一对应，直接用 * 保持可读。 */
     @Select("SELECT * FROM waybill WHERE waybill_id = #{waybillId} AND auth_account_id = #{accountId}")
     Optional<WaybillRow> findOwned(@Param("waybillId") String waybillId,
@@ -97,6 +117,11 @@ public interface WaybillMapper {
             + "AND (status NOT IN (1,2,3,4,5,10) "
             + "OR (status = 1 AND pay_status = 0 AND auth_account_id = #{accountId} "
             + "AND created_at &lt;= #{unpaidDeadline})) </if>"
+            + "<if test=\"keyword != null and keyword != ''\">"
+            + " AND (waybill_no LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR receiver_name LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR receiver_phone LIKE CONCAT('%', #{keyword}, '%'))"
+            + "</if>"
             + "<if test='statuses != null and statuses.size() > 0'>"
             + " AND status IN "
             + "<foreach collection='statuses' item='status' open='(' separator=',' close=')'>#{status}</foreach>"
@@ -113,6 +138,7 @@ public interface WaybillMapper {
                                              @Param("payStatuses") List<Integer> payStatuses,
                                              @Param("tabMode") String tabMode,
                                              @Param("ownerOnly") boolean ownerOnly,
+                                             @Param("keyword") String keyword,
                                              @Param("unpaidDeadline") java.time.LocalDateTime unpaidDeadline,
                                              @Param("offset") int offset,
                                              @Param("limit") int limit);
@@ -162,14 +188,35 @@ public interface WaybillMapper {
                                              @Param("limit") int limit);
 
     /** 员工揽收工作台：按寄件 adcode 归属网点查询待揽收且无需补款的运单。 */
-    @Select("SELECT w.* FROM waybill w "
+    @Select("<script>SELECT w.* FROM waybill w "
             + "JOIN logistics_site_area a ON a.adcode = w.sender_adcode "
             + "WHERE w.status = 1 AND w.pay_status IN (1, 2) "
             + "AND w.biz_status = 0 AND w.exception_status = 0 "
             + "AND a.logistics_site_id = #{siteId} "
-            + "ORDER BY w.created_at ASC, w.waybill_id ASC "
-            + "LIMIT #{limit} OFFSET #{offset}")
+            + "<if test=\"keyword != null and keyword != ''\">"
+            + " AND (w.waybill_no LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR w.receiver_name LIKE CONCAT('%', #{keyword}, '%') "
+            + " OR w.receiver_phone LIKE CONCAT('%', #{keyword}, '%'))"
+            + "</if>"
+            + " ORDER BY w.created_at ASC, w.waybill_id ASC "
+            + " LIMIT #{limit} OFFSET #{offset}"
+            + "</script>")
     List<WaybillRow> listPickupBySite(@Param("siteId") String siteId,
+                                      @Param("keyword") String keyword,
                                       @Param("offset") int offset,
                                       @Param("limit") int limit);
+
+    @Select("SELECT COUNT(*) FROM waybill w "
+            + "JOIN logistics_site_area a ON a.adcode = w.sender_adcode "
+            + "WHERE w.status = 1 AND w.pay_status IN (1, 2) "
+            + "AND w.biz_status = 0 AND w.exception_status = 0 "
+            + "AND a.logistics_site_id = #{siteId}")
+    int countPickupBySite(@Param("siteId") String siteId);
+
+    @Select("SELECT COUNT(*) FROM waybill w "
+            + "JOIN logistics_site_area a ON a.adcode = w.sender_adcode "
+            + "WHERE w.status = 10 AND w.biz_status = 2 "
+            + "AND w.current_site_id = #{siteId} "
+            + "AND a.logistics_site_id = #{siteId}")
+    int countReturnSignBySite(@Param("siteId") String siteId);
 }

@@ -1,30 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/fish_bg_bottom">
+    android:background="@color/fish_bg_bottom"
+    android:orientation="vertical"
+    android:padding="@dimen/fish_page_margin">
 
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rv_staff_handover"
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/toggle_handover_scope"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:padding="@dimen/fish_page_margin" />
-
-    <LinearLayout
-        android:id="@+id/empty_staff_handover"
-        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:gravity="center"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:layout_marginBottom="@dimen/fish_space_12"
+        app:checkedButton="@id/btn_handover_active"
+        app:selectionRequired="true"
+        app:singleSelection="true">
 
-        <TextView
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_handover_active"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/staff_handover_scope_active"
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/fish_radius_control" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_handover_history"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:text="@string/staff_handover_scope_history"
+            android:textSize="14sp"
+            app:cornerRadius="@dimen/fish_radius_control" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_staff_handover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToPadding="false" />
+
+        <LinearLayout
+            android:id="@+id/empty_staff_handover"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/staff_handover_empty"
-            android:textColor="@color/fish_text_muted"
-            android:textSize="14sp" />
-    </LinearLayout>
-</FrameLayout>
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/staff_handover_empty"
+                android:textColor="@color/fish_text_muted"
+                android:textSize="14sp" />
+        </LinearLayout>
+    </FrameLayout>
+</LinearLayout>

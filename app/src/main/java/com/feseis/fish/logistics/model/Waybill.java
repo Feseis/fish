@@ -28,6 +28,8 @@ public final class Waybill {
     private final String remark;
     private final String createdAt;
     private final String pickupCode;
+    /** 收件码，后端未下发时为空串。 */
+    private final String receiverCode;
     private final boolean cancelPending;
     private final boolean owner;
     private final boolean payable;
@@ -39,7 +41,7 @@ public final class Waybill {
                    String insuranceProductName, BigDecimal insuranceCoverageAmount,
                    BigDecimal insurancePremiumAmount,
                    BigDecimal freightAmount, BigDecimal totalAmount,
-                   String remark, String createdAt, String pickupCode,
+                   String remark, String createdAt, String pickupCode, String receiverCode,
                    boolean cancelPending, boolean owner, boolean payable) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
@@ -62,6 +64,7 @@ public final class Waybill {
         this.remark = remark;
         this.createdAt = createdAt;
         this.pickupCode = pickupCode;
+        this.receiverCode = receiverCode;
         this.cancelPending = cancelPending;
         this.owner = owner;
         this.payable = payable;
@@ -154,6 +157,10 @@ public final class Waybill {
 
     public String getPickupCode() {
         return this.pickupCode;
+    }
+
+    public String getReceiverCode() {
+        return this.receiverCode;
     }
 
     /** 取消已受理但尚未生效。 */

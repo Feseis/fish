@@ -35,7 +35,7 @@
                 android:paddingEnd="@dimen/fish_space_8"
                 android:paddingBottom="3dp"
                 android:textColor="@color/fish_primary"
-                android:textSize="11sp" />
+                android:textSize="12sp" />
 
             <Space
                 android:layout_width="0dp"
@@ -52,10 +52,21 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/tv_pickup_waybill"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/fish_space_8"
+            android:ellipsize="end"
+            android:fontFamily="monospace"
+            android:maxLines="1"
+            android:textColor="@color/fish_text_muted"
+            android:textSize="12sp" />
+
+        <TextView
             android:id="@+id/tv_pickup_sender"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/fish_space_12"
+            android:layout_marginTop="@dimen/fish_space_8"
             android:textColor="@color/fish_text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />

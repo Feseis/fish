@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-12-04
+更新时间：2026-12-07
 
 ## 1 身份与调用方式
 
@@ -13,7 +13,7 @@
 | 端口 | 8082 |
 | 直连调试地址 | `http://localhost:8082` |
 | 网关 | 暂无，客户端直连 |
-| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/workbench/session/login`、`/logistics/workbench/session/refresh` 公开，其余 `/logistics/workbench/**` 需 Bearer 且手机号在管理员白名单内；`/logistics/internal/**` 需请求头 `X-Internal-Token`，值取 `FISH_INTERNAL_TOKEN`（默认 `fish-internal-dev`）；`/workbench/*.html` 与其他管理台页面一样需 `wb_refresh` Cookie，未登录跳登录页 |
+| 鉴权 | `/logistics/price/**`、`/logistics/item-categories`、`/logistics/cancel-reasons` 公开；`/logistics/address/**`、`/logistics/waybill/**`、`/logistics/staff/**`、`/logistics/phone/**` 需 `Authorization: Bearer <accessToken>`，由本服务转发到 auth `POST /auth/internal/verify` 换取账号；`/logistics/workbench/session/login`、`/logistics/workbench/session/refresh` 公开，其余 `/logistics/workbench/**` 需 Bearer 且手机号在管理员白名单内；`/logistics/internal/**` 需请求头 `X-Internal-Token`，值取 `FISH_INTERNAL_TOKEN`（默认 `fish-internal-dev`）；`/workbench/*.html` 与其他管理台页面一样需 `wb_refresh` Cookie，未登录跳登录页。派送任务员工端 `/logistics/staff/delivery-tasks/**` 与工作摘要 `/logistics/staff/work-summary` 沿用 Bearer 员工鉴权；派送任务工作台接口 `/logistics/workbench/**` 沿用管理员鉴权；寄付签收需额外提交收件码 |
 
 ## 2 接口列表
 
@@ -33,12 +33,12 @@
 | `/logistics/phone/registered` | GET | 已实现 | 手机号短信可达性查询：是否在短信沙盒登记，需登录 |
 | `/logistics/waybill` | POST | 已实现 | 下单，返回运单号与金额快照；寄件人姓名/手机号绑定账号 |
 | `/logistics/waybill/{id}` | GET | 已实现 | 运单详情，归属人/收件人/在职员工可见 |
-| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表（我寄的 + 我收的），`page`/`size` 分页，`tab` 分类（all/unpaid/pickup/shipping/completed/afterSale/other） |
+| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表（我寄的 + 我收的），`page`/`size` 分页，`tab` 分类（all/unpaid/pickup/shipping/completed/afterSale/other），`keyword` 匹配运单号/收件人姓名/手机号 |
 | `/logistics/waybill/{id}/cancel` | POST | 已实现 | 取消运单，用户与员工共用；未封单立即生效，封单/运输中为待生效 |
 | `/logistics/waybill/{id}/exception` | POST | 已实现 | 标记异常，仅在职员工 |
 | `/logistics/waybill/{id}/exception/resolve` | POST | 已实现 | 解除异常，仅在职员工 |
 | `/logistics/waybill/{id}/trace` | GET | 已实现 | 轨迹列表，归属人/收件人/在职员工可见 |
-| `/logistics/waybill/{id}/pickup/verify` | POST | 已实现 | 核验揽收：6 位发货码 + 身份证照片，`1 → 2`；运单 ID 取自待揽收卡片 |
+| `/logistics/waybill/{id}/pickup/verify` | POST | 已实现 | 核验揽收：6 位发货码 + 身份证照片，`1 → 2`；默认随后自动到达入站 `2 → 10` |
 | `/logistics/waybill/{id}/deliver` | POST | 已实现 | 签收，`4 → 5`，支持他人代收 |
 | `/logistics/waybill/{id}/deliver/fail` | POST | 已实现 | 投递失败，状态不变 |
 | `/logistics/waybill/{id}/return/sign` | POST | 已实现 | 退回签收，`biz 2→3`，仅寄件网点快递员 |
@@ -68,9 +68,15 @@
 | `/logistics/internal/staff/name-changed` | POST | 已实现 | 内部接口：姓名变更同步员工与培训记录 |
 | `/logistics/staff/apply` | POST | 已实现 | 入职申请：用培训凭证换取员工身份，需登录 |
 | `/logistics/staff/me` | GET | 已实现 | 当前账号在职员工信息；无记录返回 403 `STAFF_FORBIDDEN` |
-| `/logistics/staff/waybills/pickup` | GET | 已实现 | 本网点待揽收列表，`page`/`size` 分页；仅营业网点快递员 |
+| `/logistics/staff/waybills/pickup` | GET | 已实现 | 本网点待揽收列表，`page`/`size` 分页，`keyword` 匹配运单号/收件人姓名/手机号；仅营业网点快递员 |
+| `/logistics/staff/waybills/pickup/all` | POST | 已实现 | 演示隐藏入口：一键揽收本网点全部待揽收，跳过发货码与照片；默认随后自动入站 |
 | `/logistics/staff/waybills/delivery` | GET | 已实现 | 本网点派送任务（`10待派送` / `4派送中`），`page`/`size` 分页；仅营业网点快递员 |
-| `/logistics/staff/handovers` | GET | 已实现 | 司机待装车/在途交接单列表 |
+| `/logistics/staff/delivery-tasks` | GET | 已实现 | 当前快递员待派送/派送中任务列表，含票数与签收/失败进度 |
+| `/logistics/staff/delivery-tasks/{id}` | GET | 已实现 | 当前快递员派送任务详情与清单 |
+| `/logistics/staff/delivery-tasks/{id}/start` | POST | 已实现 | 开始派送：任务 `0→1`，清单内 `10→4`，寄付票发收件码短信 |
+| `/logistics/staff/delivery-tasks/{id}/finish` | POST | 已实现 | 结束派送：全部票已处理时任务 `1→2` |
+| `/logistics/staff/work-summary` | GET | 已实现 | 员工工作摘要：待揽收/派送任务/待退回签收/进行中交接单 |
+| `/logistics/staff/handovers` | GET | 已实现 | 司机交接单列表，`scope=active`/`history`、`keyword`、`page`/`size` |
 | `/logistics/staff/handovers/{id}` | GET | 已实现 | 司机交接单详情与清单 |
 | `/logistics/workbench/session/login` | POST | 已实现 | 管理端登录，手机号需在管理员白名单；下发 `wb_refresh` Cookie |
 | `/logistics/workbench/session/refresh` | POST | 已实现 | 管理端续期，读 `wb_refresh` 换新 accessToken |
@@ -83,6 +89,11 @@
 | `/logistics/workbench/sites/{siteCode}/handovers` | POST | 已实现 | 管理端批量建待发交接单，字段同 §19.3 |
 | `/logistics/workbench/handovers` | GET | 已实现 | 管理端交接单筛选分页 |
 | `/logistics/workbench/handovers/{handoverId}` | GET | 已实现 | 管理端交接单详情与冻结清单 |
+| `/logistics/workbench/sites/{siteCode}/delivery-couriers` | GET | 已实现 | 管理端本站在职快递员候选 |
+| `/logistics/workbench/sites/{siteCode}/delivery-plan` | GET | 已实现 | 管理端派送任务自动规划预览，只读不落库 |
+| `/logistics/workbench/sites/{siteCode}/delivery-tasks` | GET/POST | 已实现 | 管理端派送任务分页列表 / 按当前候选自动生成任务 |
+| `/logistics/workbench/delivery-tasks/{deliveryTaskId}` | GET | 已实现 | 管理端派送任务详情与清单 |
+| `/logistics/workbench/delivery-tasks/{deliveryTaskId}/void` | POST | 已实现 | 管理端作废待派送任务，原因写审计日志 |
 | `/logistics/workbench/staff` | GET | 已实现 | 管理端员工列表，支持网点/角色/在职/关键字筛选 |
 | `/logistics/workbench/staff/{staffId}` | PUT | 已实现 | 管理端调整员工角色与归属网点 |
 | `/logistics/workbench/staff/{staffId}/enabled` | POST | 已实现 | 管理端办理离职/复职 |
@@ -299,7 +310,7 @@
 
 ## 7 运单查询
 
-`GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表（我寄的 + 我收的），按 `created_at` 倒序。`size` 上限 50。
+`GET /logistics/waybill/{waybillId}` 返回详情，`GET /logistics/waybill?page=1&size=10` 返回当前账号列表（我寄的 + 我收的），按 `created_at` 倒序。`size` 上限 50。`keyword` 可选，匹配运单号、收件人姓名或收件人手机号（模糊匹配），与 `tab` 叠加生效。
 
 列表条件：`auth_account_id = 当前账号 OR receiver_phone = 账号手机号`；收件人按完整手机号匹配。
 
@@ -327,6 +338,8 @@
 详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 支付确认中 > 待支付 > 运输阶段`；`status=1` 且 `pay_status=0` 时，30 分钟内显示「待支付」，超过 30 分钟显示「支付确认中」）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）、`cancelPending`（`true` 表示取消已受理但尚未生效）与 `payable`（`true` 表示仍在 30 分钟支付窗口内且可支付，由后端按服务器时间计算）。
 
 `pickupCode`：6 位发货码，仅详情接口对归属人返回；收件人、列表与员工侧返回 `null`。未支付时为 `null`，支付成功后生成且不再变化。
+
+`receiverCode`：6 位收件码，寄付支付成功时生成，唯一且不复用发货码，重派不变化。仅详情接口返回：寄件人（归属人）始终可见；收件人仅在运单 `status IN (10已入站, 4派送中)` 时可见；列表与员工侧恒为 `null`，避免快递员自证。到付运单为 `null`。
 
 可见范围：运单归属人、收件手机号匹配的账号、在职员工；其他情况或运单不存在返回 404 `WAYBILL_NOT_FOUND`。
 
@@ -417,8 +430,9 @@
 6. 寄件 adcode 归属网点必须等于员工所属网点，否则 403 `STAFF_FORBIDDEN`。
 7. `photoBase64` 必须为有效 Base64、JPEG 文件头且解码后不超过 3MB，否则 400 `INVALID_PARAM`。
 8. 通过后先落盘、写 `waybill_pickup_evidence`（一单一记录），再 `1 → 2`，写 `picked_at` 与 `current_site_id`，轨迹动作码 1；任一步失败回滚并删除已写文件。
+9. 揽收事务提交后，若 `logistics.pickup.auto-inbound-on-pickup=true`（默认），按揽收网点再调用一次到达入站：`2 → 10`，写轨迹动作码 14（操作者为系统、网点为揽收网点）。演示链路因此跳过装车、发车与运输；入站失败只记日志，不回滚揽收，可用系统工具补录。
 
-返回 `{"waybillId":"...","waybillNo":"FF...","status":2}`。
+返回 `{"waybillId":"...","waybillNo":"FF...","status":10}`；自动入站关闭或失败时返回 `status=2`。
 
 发货码由支付成功回写时生成：6 位数字、一单一码、不变化、不过期；重复支付回调不换码。
 
@@ -431,7 +445,7 @@
 `POST /logistics/waybill/{id}/deliver`
 
 ```json
-{"signType":2,"signName":"王五","signPhone":"13700000000"}
+{"signType":2,"signName":"王五","signPhone":"13700000000","receiverCode":"482913"}
 ```
 
 | signType | 含义 | 附加要求 |
@@ -439,11 +453,15 @@
 | 1 | 本人签收 | `signName`/`signPhone` 可空 |
 | 2 | 他人代收 | 两者必填，否则 400 |
 
-`4 → 5`，写 `delivered_at`、`sign_type`、`sign_name`、`sign_phone`，轨迹动作码 6 或 11。
+任务守卫：运单必须落在当前快递员 `status=1派送中` 的派送任务清单中（`delivery_task_item.active=1`），否则 409 `DELIVERY_TASK_STATUS_INVALID`。
+
+收件码校验：寄付（`pay_method=1`）且已生成 `receiver_code` 时必须提交 `receiverCode` 并匹配，否则 422 `RECEIVER_CODE_INVALID`；连续错误 5 次锁定 30 分钟，锁定期内返回 429 `RECEIVER_CODE_LOCKED`；签收成功后错误次数与锁定时间清零。到付运单不校验。错误次数由独立事务提交，不随签收事务回滚。
+
+`4 → 5`，写 `delivered_at`、`sign_type`、`sign_name`、`sign_phone`，轨迹动作码 6 或 11；同事务把清单行 `result=1`、`finished_at=now`。若任务内所有票都已签收，任务自动置 `2已完成`、写 `completed_at`，并释放全部清单行 `active=NULL`。
 
 签收事务提交成功后发送短信：寄件人固定一条 `SIGN_NOTICE`「已签收」；`signType=2` 他人代收时，再给收件人一条 `PROXY_SIGN_NOTICE`「由 {signName} 代收」。短信走 8084 `/sms/internal/send`，失败只记日志，不影响签收结果。
 
-`POST /logistics/waybill/{id}/deliver/fail`：状态保持 4，只写轨迹动作码 5。
+`POST /logistics/waybill/{id}/deliver/fail`：状态保持 4，只写轨迹动作码 5；同样要求运单在当前快递员的派送中任务里，成功后清单行 `result=2`、`finished_at=now`，任务不自动完成。
 
 ## 12 交接单
 
@@ -493,6 +511,8 @@ POST /logistics/handover/{id}/load
 
 到达事务提交后，按交接单清单自动调用入站：清单内已装车运单 `3运输中 → 10已入站`，写轨迹动作码 14；入站复用现有逐票事务，待生效取消与退回逻辑不变。入站部分失败只记录日志，不影响到达响应，失败票可用系统工具补录。自动入站由 `logistics.handover.auto-inbound-on-arrive` 控制，默认 `true`。
 
+自动入站后，若 `logistics.handover.auto-reset-resources-on-arrive=true`（默认），把本单司机与车辆 `current_site_id` 复位为各自归属网点；仍被其他 `status in (0,1)` 交接单占用时跳过。该复位只用于演示，失败只记日志、不影响到达；关闭后可用系统工具手动复位。
+
 到达接口幂等：交接单已是 `2已到达` 时返回详情并补跑一次自动入站，不再返回 409；`0待发` 仍返回 409。
 
 全部接口要求在职员工，否则 403。
@@ -501,9 +521,42 @@ POST /logistics/handover/{id}/load
 
 `POST /logistics/waybill/{id}/return/sign`，需营业网点快递员。
 
-运单必须 `biz_status=2`、`status=10`，且 `current_site_id` 为寄件 adcode 覆盖的网点。成功后 `biz_status=3`、`status` 保持 `10`，回写 `waybill_return.completed_at`，写轨迹动作码 10「退回签收」。
+运单必须 `biz_status=2`、`status=10`，且 `current_site_id` 为寄件 adcode 覆盖的网点；同时该运单必须落在当前快递员 `status=1` 的派送任务清单中，否则返回 409 `DELIVERY_TASK_STATUS_INVALID`。成功后 `biz_status=3`、`status` 保持 `10`，回写 `waybill_return.completed_at`，写轨迹动作码 10「退回签收」，并把清单行 `result` 置为 `1`。
 
 `GET /logistics/staff/handovers` 返回的交接单带 `direction`，`2` 表示退回交接。
+
+### 12.5 派送任务
+
+网点把本站待派送的正向运单与已到达寄件网点的退回运单，按目标区县分配给快递员，形成任务与清单；快递员在 App 上按任务开始、逐票签收/退回签收/失败、结束。退回签收不再单独成模式，统一在派送任务清单内完成。
+
+数据模型：
+
+- `delivery_task`：`delivery_task_no`（`DT+yyMMdd+6位`，`biz_seq` 新增 `DELIVERY_TASK`）、`site_id`、`courier_staff_id/courier_name/courier_phone`、`area_summary`、`status`（`0待派送 1派送中 2已完成 3已作废`）、`started_at`、`completed_at`、`created_by_name`。
+- `delivery_task_item`：`delivery_task_id`、`waybill_id`、`sort_no`、`active`（`1占用 / NULL释放`）、`result`（`NULL未处理 / 1已签收 / 2投递失败`）、`finished_at`。唯一键 `(waybill_id, active)` 保证一票最多被一张任务占用（NULL 可重复）。
+- 清单项响应额外返回 `itemType`（`1正向 2退回`，由 `biz_status IN (2,3)` 派生）、`payMethod`（`1寄付 2到付`）与 `requiresReceiverCode`（仅 `biz_status=0` 的寄付票且已生成收件码时为 `true`）：App 仅在 `requiresReceiverCode=true` 时要求输入 6 位收件码；到付、历史无码运单与退回票不展示收件码输入。退回票的 `receiverName/receiverPhone/receiverAddress` 返回寄件人（目标人），字段名不变。到付签收仍以 §11 的规则为准。
+
+候选：正向 `status IN (10已入站, 4派送中)`、`biz_status=0`、`exception_status=0`、`current_site_id=本站`、收件 adcode 由本站覆盖；退回 `status=10`、`biz_status=2`、`exception_status=0`、`current_site_id=本站`、寄件 adcode 由本站覆盖；两者均排除 `active=1` 清单占用与 `status=1` 待生效取消。
+
+自动规划：
+
+1. 候选按目标区县分组（退回取 `sender_district`，正向取 `receiver_district`），空区县归“其他”；组按票数降序。
+2. 本站在职 `staff_role=1` 快递员按工号排序。
+3. 每组分配给当前已分配票数最少的快递员；同一快递员的多个区县合并，`area_summary` 以 ` / ` 连接。
+4. 每位快递员一张任务；单任务最多 100 票，超出按目标区县+目标地址顺序拆多张。
+5. 清单 `sort_no` 按目标区县、目标地址、运单 ID 排序（退回取寄件区县与寄件详细地址）。
+6. 无候选或无在职快递员返回 409 `DELIVERY_TASK_STATUS_INVALID`。
+
+工作台接口：`GET /logistics/workbench/sites/{siteCode}/delivery-couriers`、`GET .../delivery-plan`（只读预览）、`POST .../delivery-tasks`（按当前候选自动生成，无需传分配）、`GET .../delivery-tasks?status=&keyword=&page=&size=`、`GET /logistics/workbench/delivery-tasks/{id}`、`POST /logistics/workbench/delivery-tasks/{id}/void`（仅 `status=0`，`reason` 不落任务表，只写 `workbench_audit_log(action=DELIVERY_TASK_VOID)` 并释放清单占用）。字段与响应见 §19.10。
+
+员工接口：`GET /logistics/staff/delivery-tasks`（当前快递员 `status 0/1`，含 `totalItems/signedItems/failedItems`）、`GET /logistics/staff/delivery-tasks/{id}`、`POST .../{id}/start`、`POST .../{id}/finish`。
+
+开始：任务 `0→1`，写 `started_at`。逐票加锁校验 `current_site_id` 等于快递员网点；正向要求 `status IN (10,4)` 且收件 adcode 覆盖本站，退回要求 `status=10` 且寄件 adcode 覆盖本站；任一票不满足整单 409 并返回运单号。清单内正向 `status=10` 的票触发 `START_DELIVERY`（`10→4`），写轨迹动作码 4，到付票复用建到付单；正向 `status=4` 的重派票不重复迁移；退回票不迁移运输阶段，保持 `10`。提交后仅给 `biz_status=0` 的寄付票收件人发送 `RECEIVER_CODE` 短信，失败只记日志。
+
+签收/失败：复用 §11 的 `deliver` / `deliver/fail` 与 §12.4 的 `return/sign`，均增加任务守卫并回写清单 `result`。正向 `deliver` 要求 `status=4` 且收件覆盖；退回 `return/sign` 要求 `biz_status=2`、`status=10` 且寄件覆盖；`deliver/fail` 按 `biz_status` 分支（正向 `4`、退回 `10`），轨迹 `statusAfter` 取运单实际状态。全部 `result=1` 时任务自动完成并释放占用。
+
+结束：任务 `status=1` 且所有清单行已处理（`result` 非空，或关联运单 `exception_status=1`）时才允许 `1→2`，写 `completed_at` 并释放全部 `active`；正向失败票保持 `4派送中`、退回失败票保持 `10已入站`，供下次重新规划。
+
+占用保护：`status=0` 任务中的运单，取消、异常标记、登记丢件返回 409 `DELIVERY_TASK_STATUS_INVALID`，提示“请先作废派送任务”；`status=1` 时运单已是 4，沿用现有派送中规则。统计口径：概览与网点卡的 `deliveryCount`/`deliveryWaybills` 同时包含正向与退回候选，`returnSignCount`/`returnSignWaybills` 字段保留但前端不再展示。
 
 ## 13 内部网点与发证
 
@@ -611,14 +664,29 @@ POST /logistics/handover/{id}/load
 - 只对 `staffRole=1` 且 `siteType=1` 的在职员工开放。
 - 按员工所属营业网点过滤：`waybill.sender_adcode` 经 `logistics_site_area` 映射到网点。
 - 只返回 `status=1待揽收` 且 `pay_status IN (1已支付, 2无需支付)` 的运单，按创建时间升序。
-- 响应结构与 `GET /logistics/waybill` 列表一致；`pickupCode` 恒为 `null`。App 列表只展示上门地址，不展示运单号；点击卡片打开核验弹窗，弹窗内输入发货码并拍摄身份证，照片 Base64 随核验请求提交。
+- `keyword` 可选，模糊匹配运单号、收件人姓名或收件人手机号。
+- 响应结构与 `GET /logistics/waybill` 列表一致；`pickupCode` 恒为 `null`。App 列表与核验弹窗均展示运单号；点击卡片打开核验弹窗，弹窗内输入发货码并拍摄身份证，照片 Base64 随核验请求提交。
 - 非营业网点快递员返回 403 `STAFF_FORBIDDEN`。
+- App 物流页只保留两个模式：揽收、派送任务；退回签收并入派送任务清单，不再单独成模式。
+
+#### 14.2.1 一键揽收（演示隐藏入口）
+
+`POST /logistics/staff/waybills/pickup/all`，需 `Authorization: Bearer`，无请求体。
+
+- 仅 `staffRole=1` 且 `siteType=1` 的在职员工；按员工所属网点取 `status=1`、`pay_status IN (1,2)` 的全部待揽收，单次上限 200。
+- 逐票独立事务：`1→2`、写 `picked_at` 与 `current_site_id`、轨迹动作 1；跳过发货码、身份证照片与 `waybill_pickup_evidence`，属演示专用。
+- 每票提交后按 `logistics.pickup.auto-inbound-on-pickup` 自动入站，成功时状态为 `10`；单票失败不影响其余票。
+- 返回 `{siteCode, siteName, pickedCount, failedCount, picked:[{waybillId, waybillNo, status}], failures:[{waybillNo, message}]}`。
+- 由 `logistics.pickup.batch-all`（环境变量 `PICKUP_BATCH_ALL_ENABLED`，默认 `true`）控制，关闭后返回 403。
 
 ### 14.3 司机交接单
 
-`GET /logistics/staff/handovers`，需 `Authorization: Bearer`，只对在职 `staffRole=3` 开放。
+`GET /logistics/staff/handovers?scope=active&keyword=&page=1&size=20`，需 `Authorization: Bearer`，只对在职 `staffRole=3` 开放。
 
-返回分配给当前司机的 `status in (0待发, 1在途)` 交接单，按创建时间倒序：
+- `scope=active`（默认）：`status in (0待发, 1在途)`，按创建时间倒序。
+- `scope=history`：`status in (2已到达, 3已作废)`，按 `arrived_at`、无到达时间时按 `created_at` 倒序。
+- `keyword` 可选，模糊匹配交接单号、线路编码、起点/终点网点名称。
+- `page`/`size` 为分页参数，`size` 上限 100；响应仍为数组，按分页切片返回。
 
 ```json
 [{"handoverId":"...","handoverNo":"HO261116000001","lineCode":"ZL-XM-HL-ZZ",
@@ -637,8 +705,9 @@ POST /logistics/handover/{id}/load
 
 - 非司机返回 403 `STAFF_FORBIDDEN`。
 - 交接单不属于当前司机返回 404 `HANDOVER_NOT_FOUND`。
+- 详情不限制交接单状态，已到达（`2`）与已作废（`3`）的历史单也可查看。
 - 装车、发车、到达复用 §12 的 `load` / `depart` / `arrive`。
-- App 物流 tab：快递员（`staffRole=1` 且营业网点）进入揽收页，司机（`staffRole=3`）进入交接单页。
+- App 物流 tab：快递员（`staffRole=1` 且营业网点）进入揽收/派送任务页，共两个模式；退回签收并入派送任务清单。司机（`staffRole=3`）进入交接单页。
 
 ### 14.4 姓名变更同步
 
@@ -653,6 +722,19 @@ POST /logistics/handover/{id}/load
 - 不更新 `waybill_pickup_evidence.staff_name`、`issued_by_staff_name` 等历史快照。
 - 由 auth 的 `auth_outbox(event_type=1)` 定时投递，失败按 3 次退避后置为已放弃。
 
+### 14.5 工作摘要
+
+`GET /logistics/staff/work-summary`，需 `Authorization: Bearer`。
+
+```json
+{"pickupCount":3,"deliveryTaskCount":2,"returnSignCount":1,"activeHandoverCount":0}
+```
+
+- `pickupCount`：本网点待揽收票数（与 §14.2 同口径），非营业网点快递员为 0。
+- `deliveryTaskCount`：当前员工 `status in (0,1)` 的派送任务数。
+- `returnSignCount`：本网点待退回签收票数（与 §12.4 退回签收同口径），非营业网点快递员为 0；退回签收已并入派送任务，App 不再单独展示该指标，字段保留兼容。
+- `activeHandoverCount`：当前员工 `status in (0,1)` 的交接单数，司机以外岗位为 0。
+
 ## 15 内部支付回写
 
 `POST /logistics/internal/waybills/paid`，内部接口，当前不鉴权。
@@ -663,7 +745,7 @@ POST /logistics/handover/{id}/load
 
 `UPDATE waybill SET pay_status = 1 WHERE waybill_id = ? AND pay_status = 0`，条件更新保证重复投递只生效一次。到付运单 `pay_status=2` 不受影响。
 
-首次回写成功时同事务生成 6 位 `pickup_code`；重复投递不覆盖已有码。
+首次回写成功时同事务生成 6 位 `pickup_code` 与 6 位 `receiver_code`；重复投递不覆盖已有码。收件码唯一且不等于发货码；到付 `pay_status=2` 不进入本接口，不生成收件码。
 
 核验揽收接口对 `pay_status=0` 的运单返回 409 `PAYMENT_REQUIRED`。
 
@@ -754,6 +836,8 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 「已装车」指 `handover_item.loaded_at` 非空且交接单 `status in (0,1)`；只进入清单、尚未装车的票仍视为在网点，重复入站保持幂等。
 
+揽收核验默认会在事务提交后自动入站，正常情况下不会在 `2已揽收` 停留；该状态仅出现在关闭 `logistics.pickup.auto-inbound-on-pickup`、自动入站失败或历史数据中，仍可按本节手工入站。
+
 接受票写轨迹：动作 14「进入网点/转运中心」、`operator_type=1`、`operator_id=null`、`operator_name="系统"`、`logistics_site_id`=入站网点、`occurred_at`=请求时间。命中待生效取消时，额外写动作 8 取消；`accepted.status` 恒为 `10`，`accepted.bizStatus` 为 `1`（寄件网点取消）或 `2`（退回中）。
 
 响应：
@@ -775,8 +859,10 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 返回该网点 `status=10` 的运单，拆成三部分：
 
 - `groups`：仍需下一跳的运单，按线路分组，每组带 `direction`（`1` 正向、`2` 退回）。正向装 `biz=0`、按收件 adcode 路由；退回装 `biz=2`、按寄件 adcode 路由。已封单票带交接单号，无线路票放 `unrouted`。
-- `deliveryWaybills`：收件 adcode 由本站覆盖的到件，等待快递员派送，不参与交接单。
-- `returnSignWaybills`：退回运单已到达寄件网点，等待 App 退回签收。
+- `deliveryWaybills`：待生成派送任务的票，同时包含正向到件（收件 adcode 由本站覆盖）与退回票（`biz_status=2`、寄件 adcode 由本站覆盖）；每条带 `bizStatus`，不参与交接单。
+- `unrouted`：无下一跳线路的运单。
+
+退回票不再单独返回 `returnSignWaybills`，统一并入 `deliveryWaybills`。
 
 每组带 `resourceSiteIds`，表示该线路可用的司机/车辆当前位置集合；当前只含线路起点网点。
 
@@ -788,10 +874,10 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
    "waybills":[{"waybillId":"...","waybillNo":"FF261116000001",
      "senderName":"屈志飞","senderCity":"厦门市","senderDistrict":"集美区",
      "senderDetailAddr":"...","receiverCity":"杭州市","receiverDistrict":"临平区",
-     "itemName":"鼠标","itemWeight":0.05,"createdAt":"2026-11-16T11:20:00",
+     "itemName":"鼠标","itemWeight":0.05,"status":10,"bizStatus":0,
+     "createdAt":"2026-11-16T11:20:00",
      "handoverId":null,"handoverNo":null,"loadedAt":null}]}],
  "deliveryWaybills":[],
- "returnSignWaybills":[],
  "unrouted":[]}
 ```
 
@@ -892,19 +978,34 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 ### 19.6 概览
 
-`GET /logistics/workbench/dashboard`
+`GET /logistics/workbench/dashboard?siteCode=`
+
+`siteCode` 可选。不传或为空返回全网汇总；传启用网点编码时只统计该网点，网点不存在或已停用返回 404 `NOT_FOUND`。
 
 ```json
-{"date":"2026-12-02",
+{"date":"2026-12-07",
  "metrics":{"todayInbound":0,"todayDeparted":0,"pendingHandovers":2,"transitHandovers":0,
-   "storedWaybills":3,"deliveryWaybills":1,"returnSignWaybills":0,"exceptionWaybills":0},
+   "storedWaybills":3,"deliveryWaybills":1,"returnSignWaybills":0,"exceptionWaybills":0,
+   "claimPending":0,"claimWaitPayout":0,"claimPaidAmount":0,"activeInsurance":0,
+   "pendingHandoverWaybills":2,"sealedHandoverWaybills":1},
  "sites":[{"siteCode":"XM-HL","siteName":"厦门湖里营业网点",
-   "storedCount":0,"deliveryCount":0,"returnSignCount":0,
-   "pendingHandoverCount":1,"transitHandoverCount":0}],
+   "storedCount":3,"deliveryCount":0,"returnSignCount":0,
+   "pendingHandoverCount":1,"transitHandoverCount":0,
+   "pendingCount":2,"sealedCount":1}],
  "recentHandovers":[]}
 ```
 
-口径：今日入站按轨迹动作 2 的 `occurred_at >= 今天`；今日发车按 `handover.departed_at >= 今天`；暂存/待派送/待退回签收与 §19.1 同源。
+口径（未传 `siteCode` 为全网，传入时按该网点）：
+
+- 今日入站：轨迹动作 2，`occurred_at >= 今天`；单网点按 `waybill_trace.logistics_site_id`。
+- 今日发车：`handover.departed_at >= 今天`；单网点按 `from_site_id`。
+- 待发/在途交接单：`status=0/1`；单网点按 `from_site_id`。
+- 暂存/待派送/待退回签收：与 §19.1 同源；暂存不含本站待派送；单网点按 `waybill.current_site_id`。`deliveryWaybills`/`deliveryCount` 同时包含正向到件与退回票（`status=10`、`biz_status=2`、寄件 adcode 由本站覆盖）；`returnSignWaybills`/`returnSignCount` 字段保留但前端不再展示。
+- 暂存拆分：`pendingCount`/`pendingHandoverWaybills` 只算未进入活跃交接单（`status in (0,1)`）的票；`sealedCount`/`sealedHandoverWaybills` 只算已进入活跃交接单的票；`storedCount`/`storedWaybills` 仍为两者之和。
+- 暂存与待交接包含正向和返途：正向 `status=10`、`biz_status=0`、`exception_status=0` 且收件 adcode 未被当前网点覆盖；返途 `status=10`、`biz_status=2` 且寄件 adcode 未被当前网点覆盖。已到寄件网点的返途票同时计入 `returnSignCount` 与 `deliveryCount`，进入派送任务候选，不进入交接。
+- 异常运单：`exception_status=1`；单网点按 `current_site_id`。
+- 理赔与保障：关联 `waybill`，单网点按 `waybill.current_site_id` 归属。
+- `sites` 始终返回全部启用网点，供前端下拉；前端按选中网点过滤表格。
 
 ### 19.7 交接单监管
 
@@ -917,6 +1018,9 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 {"items":[{"handoverId":"...","handoverNo":"HO261201000001","lineCode":"ZL-XM-HL-ZZ",
   "direction":1,"fromSiteCode":"XM-HL","fromSiteName":"厦门湖里营业网点",
   "toSiteCode":"XM-ZZ","toSiteName":"厦门转运中心","driverName":"司机八号",
+  "driverStaffId":"...","driverStaffNo":"KD-00000008","driverPhone":"138****0008",
+  "driverSiteCode":"XM-HL","driverSiteName":"厦门湖里营业网点",
+  "driverCurrentSiteCode":"XM-ZZ","driverCurrentSiteName":"厦门转运中心",
   "vehiclePlate":"闽D34567","status":0,"transitHours":2,"totalItems":1,"loadedItems":1,
   "createdAt":"2026-12-01T10:15:14","departedAt":null,"arrivedAt":null,
   "overdue":true,"overdueMinutes":1368}],
@@ -925,7 +1029,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 超时：`status=0` 且创建超过 `pending-timeout-hours`（默认 2h）；`status=1` 且发车超过线路 `transit_hours`。超时返回 `overdue=true` 与超时分钟数。
 
-`GET /logistics/workbench/handovers/{handoverId}`：在列表字段基础上追加 `items`，每项为 `{waybillId,waybillNo,loadedAt,loaded}`。
+`GET /logistics/workbench/handovers/{handoverId}`：在列表字段基础上追加 `items`，每项为 `{waybillId,waybillNo,loadedAt,loaded}`。列表与详情均返回司机基本信息字段（`driverStaffId`、`driverStaffNo`、`driverPhone`、归属与当前网点），供工作台点击司机姓名查看；历史单司机已删除时这些字段为空。
 
 ### 19.8 管理端网点作业
 
@@ -966,6 +1070,51 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 | 交接单作废 | 仅 `status=0` 且无任何已装车票；置 `status=3 已作废`，不删行 |
 
 `V24__handover_void.sql` 把 `handover.status` 扩展为 `0待发 1在途 2已到达 3已作废`；原有活跃查询均按 `status in (0,1)`，作废后自动释放司机、车辆与冻结运单。
+
+### 19.10 管理端派送任务
+
+`GET /logistics/workbench/sites/{siteCode}/delivery-couriers`
+
+```json
+[{"staffId":"...","staffNo":"KD-00000001","staffName":"李强","staffPhone":"13900000001"}]
+```
+
+`GET /logistics/workbench/sites/{siteCode}/delivery-plan`（只读预览，不落库、不占用运单）
+
+```json
+{"siteCode":"HZ-XH","totalItems":12,
+ "tasks":[{"courierStaffId":"...","courierName":"李强","areaSummary":"西湖区 / 上城区",
+   "itemCount":5,"waybills":[{"waybillId":"...","waybillNo":"FF...","itemType":1,"receiverDistrict":"西湖区"}]}]}
+```
+
+`POST /logistics/workbench/sites/{siteCode}/delivery-tasks`：按当前候选重新规划并落库，无需请求体；无候选或无在职快递员返回 409 `DELIVERY_TASK_STATUS_INVALID`；并发被其他任务占用时整笔回滚并返回 409。
+
+```json
+{"siteCode":"HZ-XH","results":[{"deliveryTaskId":"...","deliveryTaskNo":"DT261207000001",
+  "courierName":"李强","itemCount":5,"success":true,"message":null}]}
+```
+
+`GET /logistics/workbench/sites/{siteCode}/delivery-tasks?status=&keyword=&page=1&size=10`：`status` 可选（0/1/2/3），`keyword` 匹配任务号/快递员/区县汇总，`size` 上限 100。
+
+```json
+{"items":[{"deliveryTaskId":"...","deliveryTaskNo":"DT261207000001","siteCode":"HZ-XH",
+  "courierStaffId":"...","courierName":"李强","courierPhone":"13900000001",
+  "areaSummary":"西湖区 / 上城区","status":1,"statusName":"派送中",
+  "totalItems":5,"signedItems":2,"failedItems":1,
+  "createdAt":"2026-12-07T09:00:00","startedAt":"2026-12-07T09:10:00","completedAt":null,
+  "items":null}],
+ "total":1,"page":1,"size":10}
+```
+
+`GET /logistics/workbench/delivery-tasks/{deliveryTaskId}`：在列表字段上追加 `items`，每项为 `{waybillId,waybillNo,sortNo,itemType,receiverName,receiverPhone,receiverAddress,itemName,itemWeight,payMethod,requiresReceiverCode,result,resultName,finishedAt}`；`itemType` 为 `1正向 2退回`，退回票的 `receiverName/receiverPhone/receiverAddress` 返回寄件人（目标人），`result` 为 `null待处理 / 1已签收 / 2投递失败`。
+
+`POST /logistics/workbench/delivery-tasks/{deliveryTaskId}/void`
+
+```json
+{"reason":"快递员临时调班"}
+```
+
+仅 `status=0待派送` 可作废，置 `status=3已作废` 并释放清单占用，运单回到候选池；`reason` 写入 `workbench_audit_log(action=DELIVERY_TASK_VOID)`，不落任务表。
 
 ## 20 手机号短信可达性
 
@@ -1015,8 +1164,11 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 | POST | `/logistics/workbench/tools/inbound` | `{waybillNo}` | 模拟网点入站 |
 | POST | `/logistics/workbench/tools/training-voucher` | `{phone, staffRole, siteNo}` | 生成培训凭证 |
 | POST | `/logistics/workbench/tools/reset-locations?dryRun=` | - | 复位空闲司机与车辆 |
+| POST | `/logistics/workbench/tools/batch-orders` | `{count, route}` | 以当前管理员账号连续下单并模拟支付，`count` 1–30；`route` 可选：`LINPING` 临平线（默认，收件 330113 落 HZ-GS）/ `GONGSHU` 拱墅线（收件 330105 落 HZ-GS）/ `XIHU` 西湖线（收件 330106 落 HZ-XH） |
 
-四个接口均写审计：`TOOL_INBOUND`、`TOOL_VOUCHER`、`TOOL_RESET`。
+上述接口均写审计：`TOOL_INBOUND`、`TOOL_VOUCHER`、`TOOL_RESET`、`TOOL_BATCH_ORDER`。
+
+`batch-orders` 返回 `{requested, successCount, items:[{index, waybillId, waybillNo, paymentNo, amount, payStatus}], failures:[{index, waybillNo, stage, message}]}`；单笔失败不回滚已成功的单。
 
 ### 22.3 交接单作废
 

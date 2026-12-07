@@ -8,6 +8,8 @@ import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.config.properties.HandoverProperties;
 import me.feseis.fish.logistics.mapper.HandoverMapper;
 import me.feseis.fish.logistics.mapper.SiteMapper;
+import me.feseis.fish.logistics.mapper.StaffMapper;
+import me.feseis.fish.logistics.mapper.VehicleMapper;
 import me.feseis.fish.logistics.mapper.model.HandoverItemRow;
 import me.feseis.fish.logistics.mapper.model.HandoverRow;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
@@ -31,6 +33,8 @@ public class HandoverArrivalService {
     private final HandoverService handoverService;
     private final HandoverMapper handoverMapper;
     private final SiteMapper siteMapper;
+    private final StaffMapper staffMapper;
+    private final VehicleMapper vehicleMapper;
     private final WaybillInboundService waybillInboundService;
     private final HandoverProperties properties;
 
@@ -39,7 +43,31 @@ public class HandoverArrivalService {
         if (properties.autoInboundOnArriveEnabled()) {
             autoInbound(handoverId);
         }
+        if (properties.autoResetResourcesOnArriveEnabled()) {
+            autoResetResources(handoverId);
+        }
         return response;
+    }
+
+    private void autoResetResources(String handoverId) {
+        try {
+            HandoverRow handover = handoverMapper.findById(handoverId).orElse(null);
+            if (handover == null || !Integer.valueOf(STATUS_ARRIVED).equals(handover.getStatus())) {
+                return;
+            }
+            if (handover.getDriverStaffId() != null
+                    && staffMapper.resetCurrentSiteIfIdle(handover.getDriverStaffId()) == 1) {
+                log.info("到达自动复位司机 handover={} driver={}",
+                        handover.getHandoverNo(), handover.getDriverStaffId());
+            }
+            if (handover.getVehicleId() != null
+                    && vehicleMapper.resetCurrentSiteIfIdle(handover.getVehicleId()) == 1) {
+                log.info("到达自动复位车辆 handover={} vehicle={}",
+                        handover.getHandoverNo(), handover.getVehicleId());
+            }
+        } catch (RuntimeException e) {
+            log.warn("到达自动复位资源失败 handoverId={}: {}", handoverId, e.getMessage());
+        }
     }
 
     private void autoInbound(String handoverId) {

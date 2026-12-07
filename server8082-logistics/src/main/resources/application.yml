@@ -33,6 +33,13 @@ logistics:
   handover:
     # 到达后是否按交接单清单自动入站；答辩演示默认开启
     auto-inbound-on-arrive: ${AUTO_INBOUND_ON_ARRIVE:true}
+    # 到达后是否把本单司机与车辆复位回归属网点；答辩演示默认开启
+    auto-reset-resources-on-arrive: ${AUTO_RESET_RESOURCES_ON_ARRIVE:true}
+  pickup:
+    # 揽收核验后是否自动调用一次到达入站；答辩演示默认开启
+    auto-inbound-on-pickup: ${AUTO_INBOUND_ON_PICKUP:true}
+    # 一键揽收隐藏入口；生产可置 false 关闭
+    batch-all: ${PICKUP_BATCH_ALL_ENABLED:true}
   workbench:
     # 平台级管理员手机号白名单，逗号分隔；默认唯一管理员
     admin-phones: ${FISH_WORKBENCH_ADMIN_PHONES:13606666666}

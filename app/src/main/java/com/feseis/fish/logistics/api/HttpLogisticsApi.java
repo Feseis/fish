@@ -13,8 +13,11 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.AddressDraft;
+import com.feseis.fish.logistics.model.BatchPickupResult;
 import com.feseis.fish.logistics.model.CancelReason;
 import com.feseis.fish.logistics.model.Claim;
+import com.feseis.fish.logistics.model.DeliveryTask;
+import com.feseis.fish.logistics.model.DeliveryTaskItem;
 import com.feseis.fish.logistics.model.HandoverItem;
 import com.feseis.fish.logistics.model.InsuranceProduct;
 import com.feseis.fish.logistics.model.ItemCategory;
@@ -31,6 +34,7 @@ import com.feseis.fish.logistics.model.WaybillCancelResult;
 import com.feseis.fish.logistics.model.WaybillCreated;
 import com.feseis.fish.logistics.model.WaybillDraft;
 import com.feseis.fish.logistics.model.WaybillTrace;
+import com.feseis.fish.logistics.model.WorkSummary;
 import me.feseis.fish.contract.AuthHeaders;
 
 import org.json.JSONArray;
@@ -61,6 +65,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
     private static final String LOGISTICS_PORT = "8082";
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 8000;
+    private static final int BATCH_READ_TIMEOUT_MS = 60000;
 
     private final Context context;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -241,11 +246,16 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void listWaybills(int page, int size, String tab,
+    public void listWaybills(int page, int size, String tab, String keyword,
                              ApiCallback<List<Waybill>> callback) {
         String filter = tab == null || tab.isEmpty() ? "all" : tab;
-        send("GET", "/logistics/waybill?page=" + page + "&size=" + size
-                + "&tab=" + filter, null, text -> {
+        String path = "/logistics/waybill?page=" + page + "&size=" + size
+                + "&tab=" + filter;
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (!trimmed.isEmpty()) {
+            path = path + "&keyword=" + encode(trimmed);
+        }
+        send("GET", path, null, text -> {
             JSONArray array = new JSONArray(text);
             List<Waybill> waybills = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
@@ -281,7 +291,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
         this.executor.execute(() -> {
             try {
                 Response response = this.execute("GET", base + "/logistics/staff/me",
-                        null, accessToken);
+                        null, accessToken, READ_TIMEOUT_MS);
                 if (response.status >= 200 && response.status < 300) {
                     this.deliver(ApiResult.success(toStaffMe(new JSONObject(response.text))),
                             callback);
@@ -301,8 +311,26 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void listPickupWaybills(int page, int size, ApiCallback<List<Waybill>> callback) {
-        send("GET", "/logistics/staff/waybills/pickup?page=" + page + "&size=" + size, null, text -> {
+    public void getWorkSummary(ApiCallback<WorkSummary> callback) {
+        send("GET", "/logistics/staff/work-summary", null, text -> {
+            JSONObject json = new JSONObject(text);
+            return new WorkSummary(
+                    json.optInt("pickupCount", 0),
+                    json.optInt("deliveryTaskCount", 0),
+                    json.optInt("returnSignCount", 0),
+                    json.optInt("activeHandoverCount", 0));
+        }, callback);
+    }
+
+    @Override
+    public void listPickupWaybills(int page, int size, String keyword,
+                                   ApiCallback<List<Waybill>> callback) {
+        String path = "/logistics/staff/waybills/pickup?page=" + page + "&size=" + size;
+        String trimmed = keyword == null ? "" : keyword.trim();
+        if (!trimmed.isEmpty()) {
+            path = path + "&keyword=" + encode(trimmed);
+        }
+        send("GET", path, null, text -> {
             JSONArray array = new JSONArray(text);
             List<Waybill> waybills = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
@@ -320,6 +348,34 @@ public final class HttpLogisticsApi implements LogisticsApi {
         put(body, "photoBase64", photoBase64);
         send("POST", "/logistics/waybill/" + waybillId + "/pickup/verify", body,
                 text -> null, callback);
+    }
+
+    @Override
+    public void pickupAll(ApiCallback<BatchPickupResult> callback) {
+        send("POST", "/logistics/staff/waybills/pickup/all", null, text -> {
+            JSONObject json = new JSONObject(text);
+            List<BatchPickupResult.Item> picked = new ArrayList<>();
+            JSONArray pickedArray = json.optJSONArray("picked");
+            if (pickedArray != null) {
+                for (int i = 0; i < pickedArray.length(); i++) {
+                    JSONObject item = pickedArray.getJSONObject(i);
+                    picked.add(new BatchPickupResult.Item(Json.text(item, "waybillId"),
+                            Json.text(item, "waybillNo"), item.optInt("status", 0)));
+                }
+            }
+            List<BatchPickupResult.Failure> failures = new ArrayList<>();
+            JSONArray failureArray = json.optJSONArray("failures");
+            if (failureArray != null) {
+                for (int i = 0; i < failureArray.length(); i++) {
+                    JSONObject item = failureArray.getJSONObject(i);
+                    failures.add(new BatchPickupResult.Failure(Json.text(item, "waybillNo"),
+                            Json.text(item, "message")));
+                }
+            }
+            return new BatchPickupResult(Json.text(json, "siteCode"),
+                    Json.text(json, "siteName"), json.optInt("pickedCount", 0),
+                    json.optInt("failedCount", 0), picked, failures);
+        }, callback, BATCH_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -360,7 +416,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
     @Override
     public void deliver(String waybillId, int signType, String signName, String signPhone,
-                        ApiCallback<Void> callback) {
+                        String receiverCode, ApiCallback<Void> callback) {
         JSONObject body = new JSONObject();
         try {
             body.put("signType", signType);
@@ -369,7 +425,14 @@ public final class HttpLogisticsApi implements LogisticsApi {
         }
         put(body, "signName", signName);
         put(body, "signPhone", signPhone);
+        put(body, "receiverCode", receiverCode);
         send("POST", "/logistics/waybill/" + waybillId + "/deliver", body, text -> null, callback);
+    }
+
+    @Override
+    public void deliver(String waybillId, int signType, String signName, String signPhone,
+                        ApiCallback<Void> callback) {
+        this.deliver(waybillId, signType, signName, signPhone, null, callback);
     }
 
     @Override
@@ -379,8 +442,39 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void listStaffHandovers(ApiCallback<List<StaffHandover>> callback) {
-        send("GET", "/logistics/staff/handovers", null, text -> {
+    public void listDeliveryTasks(ApiCallback<List<DeliveryTask>> callback) {
+        send("GET", "/logistics/staff/delivery-tasks", null, text -> {
+            JSONArray array = new JSONArray(text);
+            List<DeliveryTask> tasks = new ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                tasks.add(toDeliveryTask(array.getJSONObject(i)));
+            }
+            return tasks;
+        }, callback);
+    }
+
+    @Override
+    public void getDeliveryTask(String deliveryTaskId, ApiCallback<DeliveryTask> callback) {
+        send("GET", "/logistics/staff/delivery-tasks/" + deliveryTaskId, null,
+                text -> toDeliveryTask(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void startDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/staff/delivery-tasks/" + deliveryTaskId + "/start", null,
+                text -> null, callback);
+    }
+
+    @Override
+    public void finishDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback) {
+        send("POST", "/logistics/staff/delivery-tasks/" + deliveryTaskId + "/finish", null,
+                text -> null, callback);
+    }
+
+    @Override
+    public void listStaffHandovers(String scope, ApiCallback<List<StaffHandover>> callback) {
+        String filter = scope == null || scope.isEmpty() ? "active" : scope;
+        send("GET", "/logistics/staff/handovers?scope=" + encode(filter), null, text -> {
             JSONArray array = new JSONArray(text);
             List<StaffHandover> handovers = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
@@ -465,6 +559,52 @@ public final class HttpLogisticsApi implements LogisticsApi {
             }
             return reasons;
         }, callback);
+    }
+
+    private static DeliveryTask toDeliveryTask(JSONObject json) {
+        JSONArray array = json.optJSONArray("items");
+        List<DeliveryTaskItem> items = new ArrayList<>();
+        if (array != null) {
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.optJSONObject(i);
+                if (item == null) {
+                    continue;
+                }
+                Integer result = item.isNull("result") ? null : item.optInt("result", 0);
+                items.add(new DeliveryTaskItem(
+                        item.optString("waybillId", ""),
+                        text(item, "waybillNo"),
+                        item.optInt("sortNo", 0),
+                        text(item, "receiverName"),
+                        text(item, "receiverPhone"),
+                        text(item, "receiverAddress"),
+                        text(item, "itemName"),
+                        Json.decimal(item, "itemWeight").doubleValue(),
+                        item.isNull("payMethod") ? null : item.optInt("payMethod", 0),
+                        item.optInt("itemType", DeliveryTaskItem.ITEM_TYPE_FORWARD),
+                        item.optBoolean("requiresReceiverCode", false),
+                        result,
+                        text(item, "resultName"),
+                        text(item, "finishedAt")));
+            }
+        }
+        return new DeliveryTask(
+                json.optString("deliveryTaskId", ""),
+                text(json, "deliveryTaskNo"),
+                text(json, "siteCode"),
+                json.optString("courierStaffId", ""),
+                text(json, "courierName"),
+                text(json, "courierPhone"),
+                text(json, "areaSummary"),
+                json.optInt("status", 0),
+                text(json, "statusName"),
+                json.optInt("totalItems", 0),
+                json.optInt("signedItems", 0),
+                json.optInt("failedItems", 0),
+                text(json, "createdAt"),
+                text(json, "startedAt"),
+                text(json, "completedAt"),
+                items);
     }
 
     private static StaffHandover toStaffHandover(JSONObject json) {
@@ -579,6 +719,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 text(json, "remark"),
                 text(json, "createdAt"),
                 text(json, "pickupCode"),
+                text(json, "receiverCode"),
                 json.optBoolean("cancelPending", false),
                 json.optBoolean("owner", false),
                 json.optBoolean("payable", false));
@@ -621,6 +762,12 @@ public final class HttpLogisticsApi implements LogisticsApi {
     /** 统一请求：GET/DELETE 无请求体，POST/PUT 传 JSON 对象；401 时自动续期并重放一次。 */
     private <T> void send(String method, String path, JSONObject body,
                           BodyParser<T> parser, ApiCallback<T> callback) {
+        send(method, path, body, parser, callback, READ_TIMEOUT_MS);
+    }
+
+    /** 指定读超时的请求；批量操作单独放宽，避免服务端仍在处理时客户端先断开。 */
+    private <T> void send(String method, String path, JSONObject body,
+                          BodyParser<T> parser, ApiCallback<T> callback, int readTimeoutMs) {
         String host = AuthEndpoint.host(this.context);
         if (host.isEmpty()) {
             this.mainHandler.post(() -> callback.onResult(ApiResult.<T>failure(
@@ -632,10 +779,10 @@ public final class HttpLogisticsApi implements LogisticsApi {
 
         this.executor.execute(() -> {
             try {
-                Response response = this.execute(method, base + path, body);
+                Response response = this.execute(method, base + path, body, readTimeoutMs);
                 if (response.status == 401 && SessionStore.get().isLoggedIn()
                         && TokenRefresher.refreshNow()) {
-                    response = this.execute(method, base + path, body);
+                    response = this.execute(method, base + path, body, readTimeoutMs);
                 }
                 if (response.status >= 200 && response.status < 300) {
                     this.deliver(ApiResult.success(parser.parse(response.text)), callback);
@@ -655,21 +802,22 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     /** 执行单次请求，连接在返回前关闭。 */
-    private Response execute(String method, String url, JSONObject body) throws IOException {
+    private Response execute(String method, String url, JSONObject body, int readTimeoutMs)
+            throws IOException {
         LoginResult session = SessionStore.get().getSession();
         return this.execute(method, url, body,
-                session == null ? null : session.getAccessToken());
+                session == null ? null : session.getAccessToken(), readTimeoutMs);
     }
 
     /** 带指定令牌执行；accessToken 为空时不带 Authorization。 */
-    private Response execute(String method, String url, JSONObject body, String accessToken)
-            throws IOException {
+    private Response execute(String method, String url, JSONObject body, String accessToken,
+                             int readTimeoutMs) throws IOException {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) new URL(url).openConnection();
             connection.setRequestMethod(method);
             connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setReadTimeout(readTimeoutMs);
             connection.setRequestProperty("Accept", "application/json");
 
             if (accessToken != null && !accessToken.isEmpty()) {
