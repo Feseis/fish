@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-12-04
+更新时间：2026-12-07
 
 ## 1 身份与调用方式
 
@@ -33,6 +33,7 @@
 | `/auth/internal/verify` | POST | 已实现 | 内部接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`、`phone`、`realName`、`nickname`；供其他服务调用 |
 | `/auth/internal/accounts/by-phone` | GET | 已实现 | 内部接口：按手机号查账号，返回 `accountId`、`phone`、`status`、`realName` |
 | `/auth/internal/accounts` | POST | 已实现 | 内部接口：建账号（演示初始化），不校验验证码，幂等 |
+| `/auth/internal/accounts` | GET | 已实现 | 内部接口：账号分页总览，按注册时间倒序；供工作台账号管理只读展示 |
 | `/auth/internal/roles/grant` | POST | 已实现 | 内部接口：授予角色，幂等；入职流程同步调用 |
 | `/auth/verify` | POST | 已实现 | 对外接口：校验短期令牌，返回 `sessionId`、`accountId`、`roles`；供 App 使用 |
 | `/auth/profile` | GET | 已实现 | 当前账号资料，`phone` 脱敏并返回本人 `fullPhone`；账号由 access token 换取 |
@@ -148,6 +149,29 @@
 - 文件落到 `auth.avatar.dir`，文件名由服务端生成；`avatar_url` 存相对地址 `/auth/avatar/{文件名}`。
 - 成功返回 200 与更新后的资料（结构同 GET）；重复上传会删除本服务上一次生成的文件。
 - `GET /auth/avatar/{文件名}` 为公开静态资源，缺失返回 404。
+
+### 2.5 账号总览（内部）
+
+`GET /auth/internal/accounts?page=1&size=20`，需请求头 `X-Internal-Token`。只读，供工作台账号管理页展示系统内注册账号总数与明细。
+
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `page` | 否 | 从 1 开始，默认 1 |
+| `size` | 否 | 默认 20，范围 1–100 |
+
+```json
+{"items":[{"accountId":"...","phone":"13800000000","status":1,
+  "realName":"张三","roles":["收寄用户","物流员工"],
+  "createdAt":"2026-12-07T10:15:14"}],
+ "total":128,"page":1,"size":20}
+```
+
+- `items` 按 `auth_account.created_at` 倒序。
+- `status`：1 正常 / 2 冻结 / 3 注销。
+- `realName` 取自 `auth_user_profile.real_name`，资料缺失时为 `null`。
+- `roles` 取自 `auth_role.role_name`，多角色按角色码升序；无角色返回空数组。
+- 分页参数不合法返回 400 `INVALID_PARAM`。
+- 该接口不返回密码、资料明细（昵称/头像/性别等）与登录日志，也不修改任何状态。
 
 ## 3 响应约定
 

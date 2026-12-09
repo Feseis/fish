@@ -19,6 +19,7 @@ import me.feseis.fish.logistics.vo.waybill.WaybillCreateReqVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillDetailRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillCreateRespVO;
 import me.feseis.fish.logistics.vo.waybill.WaybillTraceRespVO;
+import me.feseis.fish.logistics.vo.claim.ClaimCoverageInfo;
 import me.feseis.fish.logistics.enums.WaybillListTab;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
@@ -67,6 +68,8 @@ public class WaybillService {
     private static final int PICKUP_CODE_MAX_ATTEMPTS = 5;
     private static final int RECEIVER_CODE_MAX_ATTEMPTS = 5;
     private static final SecureRandom PICKUP_CODE_RANDOM = new SecureRandom();
+    private static final ClaimCoverageInfo NO_CLAIM_INFO =
+            new ClaimCoverageInfo(false, 0, null, List.of());
 
     private final RoutingMapper routingMapper;
     private final WaybillMapper waybillMapper;
@@ -80,6 +83,7 @@ public class WaybillService {
     private final WaybillExceptionMapper waybillExceptionMapper;
     private final WaybillInsuranceMapper waybillInsuranceMapper;
     private final WaybillStateMachine stateMachine;
+    private final ClaimService claimService;
     private final TransactionTemplate transactionTemplate;
 
     public WaybillCreateRespVO create(String accountId, String accountPhone, String accountName,
@@ -284,21 +288,46 @@ public class WaybillService {
                 || Integer.valueOf(4).equals(row.getStatus()));
         String receiverCode = owner || receiverVisible ? row.getReceiverCode() : null;
         WaybillInsuranceVO insurance = insuranceService.findByWaybillId(waybillId).orElse(null);
+        Integer exceptionReasonId = waybillExceptionMapper.findLatestByWaybillId(waybillId)
+                .map(WaybillExceptionRow::getExceptionReasonId).orElse(null);
+        ClaimCoverageInfo claimInfo = owner
+                ? claimService.claimCoverageInfo(row) : NO_CLAIM_INFO;
         return toDetail(row, insurance, owner ? row.getPickupCode() : null, receiverCode, owner,
-                waybillCancelMapper.countPending(waybillId) > 0);
+                waybillCancelMapper.countPending(waybillId) > 0, exceptionReasonId, claimInfo);
     }
 
     public List<WaybillDetailRespVO> list(String accountId, String accountPhone,
-                                          int page, int size, String tab, String keyword) {
+                                          int page, int size, String tab, String scope,
+                                          String keyword) {
         int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
         int safePage = Math.max(page, 1);
         WaybillListTab filter = WaybillListTab.from(tab);
+        String normalizedScope = scope == null || scope.isBlank()
+                ? "all" : scope.trim().toLowerCase(Locale.ROOT);
+        boolean sentOnly;
+        boolean receivedOnly;
+        switch (normalizedScope) {
+            case "all" -> {
+                sentOnly = false;
+                receivedOnly = false;
+            }
+            case "sent" -> {
+                sentOnly = true;
+                receivedOnly = false;
+            }
+            case "received" -> {
+                sentOnly = false;
+                receivedOnly = true;
+            }
+            default -> throw BizException.of(ErrorCode.INVALID_PARAM, "未知的订单范围");
+        }
         java.time.LocalDateTime unpaidDeadline = java.time.LocalDateTime.now()
                 .minusMinutes(USER_PAY_MINUTES);
         String filterKeyword = keyword == null || keyword.isBlank() ? null : keyword.trim();
         List<WaybillRow> rows = waybillMapper.listByAccountOrReceiver(accountId, accountPhone,
                 filter.statuses(), filter.payStatuses(), filter.mode(), filter.ownerOnly(),
-                filterKeyword, unpaidDeadline, (safePage - 1) * safeSize, safeSize);
+                sentOnly, receivedOnly, filterKeyword, unpaidDeadline,
+                (safePage - 1) * safeSize, safeSize);
         if (rows.isEmpty()) {
             return List.of();
         }
@@ -353,6 +382,21 @@ public class WaybillService {
     static WaybillDetailRespVO toDetail(WaybillRow row, WaybillInsuranceVO insurance,
                                         String pickupCode, String receiverCode, boolean owner,
                                         boolean cancelPending) {
+        return toDetail(row, insurance, pickupCode, receiverCode, owner, cancelPending,
+                null, NO_CLAIM_INFO);
+    }
+
+    static WaybillDetailRespVO toDetail(WaybillRow row, WaybillInsuranceVO insurance,
+                                        String pickupCode, String receiverCode, boolean owner,
+                                        boolean cancelPending, Integer exceptionReasonId) {
+        return toDetail(row, insurance, pickupCode, receiverCode, owner, cancelPending,
+                exceptionReasonId, NO_CLAIM_INFO);
+    }
+
+    static WaybillDetailRespVO toDetail(WaybillRow row, WaybillInsuranceVO insurance,
+                                        String pickupCode, String receiverCode, boolean owner,
+                                        boolean cancelPending, Integer exceptionReasonId,
+                                        ClaimCoverageInfo claimInfo) {
         return new WaybillDetailRespVO(
                 row.getWaybillId(),
                 row.getWaybillNo(),
@@ -362,6 +406,7 @@ public class WaybillService {
                 row.getBizStatus() == null ? 0 : row.getBizStatus(),
                 bizStatusName(row.getBizStatus()),
                 row.getExceptionStatus() == null ? 0 : row.getExceptionStatus(),
+                exceptionReasonId,
                 row.getRouteDirection() == null ? 1 : row.getRouteDirection(),
                 row.getPayStatus(),
                 new WaybillDetailRespVO.AddressView(
@@ -389,7 +434,10 @@ public class WaybillService {
                 receiverCode,
                 cancelPending,
                 owner,
-                payable(row));
+                payable(row),
+                claimInfo != null && claimInfo.claimable(),
+                claimInfo == null ? null : claimInfo.coverageSource(),
+                claimInfo == null ? null : claimInfo.coverageLimit());
     }
 
     /** 30 分钟用户支付窗口内、未支付且未取消/异常时才允许支付。 */

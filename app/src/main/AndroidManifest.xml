@@ -94,6 +94,12 @@
             android:name=".ui.orders.ClaimListActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.orders.ClaimDetailActivity"
+            android:exported="false" />
+        <activity
+            android:name=".ui.orders.ReceivedOrdersActivity"
+            android:exported="false" />
+        <activity
             android:name=".ui.auth.SavedAccountsActivity"
             android:exported="false" />
         <activity

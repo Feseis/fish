@@ -1,5 +1,5 @@
 ﻿# 批量设置物流员工昵称
-# 格式：中文网点名；App 账号切换页会自动追加职位。
+# 格式：员工姓名；网点与职位由 App 账号切换页作为附属信息展示，不再写入昵称。
 # 用法：.\批量设置员工昵称.ps1 [-DryRun] [-AuthBaseUrl http://localhost:8081] [-Password 123456]
 # 依赖：auth-server（8081）已启动；MySQL 可连接 fish_logistics。
 # 说明：只调用 auth 接口，不直接写 auth 库；逐账号登录 → GET 资料 → PUT 全量资料（仅替换 nickname）。
@@ -181,7 +181,7 @@ if ($rows.Count -eq 0) {
 $success = 0
 $failed = 0
 foreach ($row in $rows) {
-    $newNickname = $row.SiteName
+    $newNickname = $row.Name
     $prefix = "{0}  {1}  {2}" -f $row.Phone, $row.Name, $row.SiteName
     if ($newNickname.Length -gt 32) {
         $failed++

@@ -22,6 +22,7 @@
         {
             label: '基础数据',
             items: [
+                { id: 'accounts', label: '账号管理', href: '/workbench/accounts' },
                 { id: 'staff', label: '员工管理', href: '/workbench/staff' },
                 { id: 'vehicles', label: '车辆管理', href: '/workbench/vehicles' },
                 { id: 'lines', label: '线路与路由', href: '/workbench/lines' }

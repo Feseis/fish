@@ -108,7 +108,9 @@ public interface WaybillMapper {
 
     @Select("<script>"
             + "SELECT * FROM waybill WHERE (auth_account_id = #{accountId} OR receiver_phone = #{phone}) "
-            + "<if test='ownerOnly'> AND auth_account_id = #{accountId} </if>"
+            + "<if test=\"sentOnly\"> AND auth_account_id = #{accountId} </if>"
+            + "<if test=\"receivedOnly\"> AND receiver_phone = #{phone} </if>"
+            + "<if test=\"ownerOnly\"> AND auth_account_id = #{accountId} </if>"
             + "<if test=\"tabMode == 'normal'\"> AND biz_status = 0 AND exception_status = 0 </if>"
             + "<if test=\"tabMode == 'unpaid'\"> AND biz_status = 0 AND exception_status = 0 "
             + "AND created_at > #{unpaidDeadline} </if>"
@@ -138,6 +140,8 @@ public interface WaybillMapper {
                                              @Param("payStatuses") List<Integer> payStatuses,
                                              @Param("tabMode") String tabMode,
                                              @Param("ownerOnly") boolean ownerOnly,
+                                             @Param("sentOnly") boolean sentOnly,
+                                             @Param("receivedOnly") boolean receivedOnly,
                                              @Param("keyword") String keyword,
                                              @Param("unpaidDeadline") java.time.LocalDateTime unpaidDeadline,
                                              @Param("offset") int offset,

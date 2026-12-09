@@ -3,6 +3,7 @@ package me.feseis.fish.auth.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.auth.api.AuthApiPaths;
+import me.feseis.fish.auth.api.dto.AccountAdminPageRespDTO;
 import me.feseis.fish.auth.api.dto.AccountCreateReqDTO;
 import me.feseis.fish.auth.api.dto.AccountLookupRespDTO;
 import me.feseis.fish.auth.exp.AuthException;
@@ -25,6 +26,13 @@ public class InternalAccountController {
 
     private final AccountMapper accountMapper;
     private final AccountAdminService accountAdminService;
+
+    /** 工作台账号总览：只读分页。 */
+    @GetMapping(AuthApiPaths.ACCOUNTS_INTERNAL)
+    public AccountAdminPageRespDTO list(@RequestParam(required = false) Integer page,
+                                        @RequestParam(required = false) Integer size) {
+        return accountAdminService.list(page, size);
+    }
 
     @GetMapping(AuthApiPaths.ACCOUNT_BY_PHONE)
     public AccountLookupRespDTO findByPhone(@RequestParam("phone") String phone) {

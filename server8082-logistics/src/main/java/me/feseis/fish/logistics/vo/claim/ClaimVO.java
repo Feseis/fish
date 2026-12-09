@@ -18,6 +18,7 @@ public record ClaimVO(
         String claimReason,
         String evidencePaths,
         BigDecimal coverageAmount,
+        Integer coverageSource,
         BigDecimal approvedAmount,
         Integer status,
         String auditOperatorName,

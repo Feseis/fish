@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
@@ -33,6 +34,7 @@ public record ClaimCreateReqVO(
         @Size(max = 255, message = "理赔说明过长")
         String claimReason,
 
+        @NotEmpty(message = "请上传价值证明")
         @Size(max = 3, message = "凭证图片最多 3 张")
         List<String> evidencePhotos,
 

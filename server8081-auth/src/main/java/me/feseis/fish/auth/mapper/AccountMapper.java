@@ -3,6 +3,7 @@ package me.feseis.fish.auth.mapper;
 import java.util.List;
 import java.util.Optional;
 
+import me.feseis.fish.auth.mapper.model.AccountAdminRow;
 import me.feseis.fish.auth.mapper.model.AccountDetailRow;
 import me.feseis.fish.auth.mapper.model.AccountRow;
 import me.feseis.fish.auth.mapper.model.PasswordRow;
@@ -32,6 +33,22 @@ public interface AccountMapper {
             + "LEFT JOIN auth_user_profile p ON p.auth_account_id = a.auth_account_id "
             + "WHERE a.auth_account_id = #{accountId}")
     Optional<AccountDetailRow> findDetailById(@Param("accountId") String accountId);
+
+    /** 账号管理列表：按注册时间倒序，只读；角色名多对多一次带出。 */
+    @Select("SELECT a.auth_account_id AS account_id, a.phone, a.status, p.real_name, "
+            + "(SELECT GROUP_CONCAT(r.role_name ORDER BY r.auth_role_id SEPARATOR '、') "
+            + " FROM auth_account_role ar "
+            + " JOIN auth_role r ON r.auth_role_id = ar.auth_role_id "
+            + " WHERE ar.auth_account_id = a.auth_account_id) AS role_names, "
+            + "a.created_at "
+            + "FROM auth_account a "
+            + "LEFT JOIN auth_user_profile p ON p.auth_account_id = a.auth_account_id "
+            + "ORDER BY a.created_at DESC, a.auth_account_id "
+            + "LIMIT #{limit} OFFSET #{offset}")
+    List<AccountAdminRow> listForAdmin(@Param("offset") int offset, @Param("limit") int limit);
+
+    @Select("SELECT COUNT(*) FROM auth_account")
+    long countForAdmin();
 
     @Select("SELECT password_hash, pwd_version FROM auth_password WHERE auth_account_id = #{accountId}")
     Optional<PasswordRow> findPassword(@Param("accountId") String accountId);

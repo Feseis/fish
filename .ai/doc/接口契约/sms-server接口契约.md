@@ -1,7 +1,7 @@
 # 短信服务接口契约
 
 用途：各服务发送短信的唯一依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-12-04
+更新日期：2026-12-09
 
 ## 1 服务信息
 
@@ -83,6 +83,22 @@
 | `ARRIVAL_NOTICE` | NOTICE | 2 | 您的快件 {1} 已到达 {2}，请及时领取 | 无 |
 | `SIGN_NOTICE` | NOTICE | 1 | 您的快件 {1} 已签收，感谢使用飞鱼速递 | 无 |
 | `PROXY_SIGN_NOTICE` | NOTICE | 2 | 您的快件 {1} 已由 {2} 代收，如有疑问请联系快递员 | 无 |
+| `RECEIVER_CODE` | NOTICE | 2 | 您的快件 {1} 收件码为 {2}，请当面出示给快递员 | 参数2整段替换为 `******` |
+| `ALERT_NOTICE` | NOTICE | 1 | 系统告警：{1} | 无 |
+| `LOST_NOTICE` | NOTICE | 1 | 您的快件 {1} 已登记丢失，可在 App 售后中申请理赔 | 无 |
+| `CLAIM_SUBMITTED_NOTICE` | NOTICE | 2 | 您的快件 {1} 理赔申请已受理，理赔单号 {2}，可在 App 售后查看进度 | 无 |
+| `CLAIM_APPROVED_NOTICE` | NOTICE | 2 | 您的快件 {1} 理赔已审核通过，核定赔付 {2} 元，我们将尽快安排赔付 | 无 |
+| `CLAIM_PAID_NOTICE` | NOTICE | 3 | 您的快件 {1} 理赔已赔付，赔付金额 {2} 元，赔付单号 {3} | 无 |
+| `CLAIM_REJECTED_NOTICE` | NOTICE | 2 | 您的快件 {1} 理赔申请未通过，原因：{2}，可在 App 售后查看详情 | 无 |
+| `PICKUP_NOTICE` | NOTICE | 1 | 您的快件 {1} 已揽收，运输轨迹可在 App 查看 | 无 |
+| `DELIVERY_FAIL_NOTICE` | NOTICE | 1 | 您的快件 {1} 本次派送未成功，请保持电话畅通，或联系快递员 | 无 |
+| `RETURN_SIGN_NOTICE` | NOTICE | 1 | 您的快件 {1} 退回件已签收 | 无 |
+| `PAY_SUCCESS_NOTICE` | NOTICE | 2 | 您的快件运费 {1} 元已支付成功，支付单号 {2} | 无 |
+| `REFUND_DONE_NOTICE` | NOTICE | 2 | 您的退款 {1} 元已原路退回，退款单号 {2} | 无 |
+
+`ARRIVAL_NOTICE` 仍为预留模板：暂无业务调用，文案保留以便后续接入。
+
+pbox 适配：特殊发送方由 `apiCode` 识别，请求体不再携带 `senderPhone`、`messageType`；按模板业务分组发送 `businessCode/businessName`：`AUTH/认证`、`LOGISTICS/物流`、`PAYMENT/支付`、`CLAIM/理赔`。pbox 需至少 V5 迁移，否则业务标签不会落库。
 
 URL 脱敏规则：只保留 `scheme://host[:port]` 与路径末段短码，中间路径以 `…` 代替；无法解析时整段替换为 `******`。
 

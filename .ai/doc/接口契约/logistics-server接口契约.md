@@ -2,7 +2,7 @@
 
 状态：有效（产出物，唯一对接标准）
 用途：前后端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新时间：2026-12-07
+更新时间：2026-12-09
 
 ## 1 身份与调用方式
 
@@ -33,7 +33,7 @@
 | `/logistics/phone/registered` | GET | 已实现 | 手机号短信可达性查询：是否在短信沙盒登记，需登录 |
 | `/logistics/waybill` | POST | 已实现 | 下单，返回运单号与金额快照；寄件人姓名/手机号绑定账号 |
 | `/logistics/waybill/{id}` | GET | 已实现 | 运单详情，归属人/收件人/在职员工可见 |
-| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表（我寄的 + 我收的），`page`/`size` 分页，`tab` 分类（all/unpaid/pickup/shipping/completed/afterSale/other），`keyword` 匹配运单号/收件人姓名/手机号 |
+| `/logistics/waybill` | GET | 已实现 | 当前账号运单列表，`scope` 区分寄件/收件，`page`/`size` 分页，`tab` 分类（all/unpaid/pickup/shipping/completed/afterSale/other），`keyword` 匹配运单号/收件人姓名/手机号 |
 | `/logistics/waybill/{id}/cancel` | POST | 已实现 | 取消运单，用户与员工共用；未封单立即生效，封单/运输中为待生效 |
 | `/logistics/waybill/{id}/exception` | POST | 已实现 | 标记异常，仅在职员工 |
 | `/logistics/waybill/{id}/exception/resolve` | POST | 已实现 | 解除异常，仅在职员工 |
@@ -42,7 +42,7 @@
 | `/logistics/waybill/{id}/deliver` | POST | 已实现 | 签收，`4 → 5`，支持他人代收 |
 | `/logistics/waybill/{id}/deliver/fail` | POST | 已实现 | 投递失败，状态不变 |
 | `/logistics/waybill/{id}/return/sign` | POST | 已实现 | 退回签收，`biz 2→3`，仅寄件网点快递员 |
-| `/logistics/claims` | POST | 已实现 | 用户申请理赔；需已支付、已买保障且运单有丢失/破损异常 |
+| `/logistics/claims` | POST | 已实现 | 用户申请理赔；需已支付且有丢失/破损异常；有保障按保额，无保障仅丢失按基础责任上限；索赔金额与价值证明必填 |
 | `/logistics/claims` | GET | 已实现 | 我的理赔列表，`page`/`size` |
 | `/logistics/claims/{id}` | GET | 已实现 | 我的理赔详情 |
 | `/logistics/claims/{id}/cancel` | POST | 已实现 | 撤销待审核理赔 |
@@ -75,6 +75,7 @@
 | `/logistics/staff/delivery-tasks/{id}` | GET | 已实现 | 当前快递员派送任务详情与清单 |
 | `/logistics/staff/delivery-tasks/{id}/start` | POST | 已实现 | 开始派送：任务 `0→1`，清单内 `10→4`，寄付票发收件码短信 |
 | `/logistics/staff/delivery-tasks/{id}/finish` | POST | 已实现 | 结束派送：全部票已处理时任务 `1→2` |
+| `/logistics/staff/delivery-tasks/{id}/batch-deliver` | POST | 已实现（演示） | 一键签收任务内所有未处理票并结束任务；`logistics.delivery.batch-all` 开启时可用 |
 | `/logistics/staff/work-summary` | GET | 已实现 | 员工工作摘要：待揽收/派送任务/待退回签收/进行中交接单 |
 | `/logistics/staff/handovers` | GET | 已实现 | 司机交接单列表，`scope=active`/`history`、`keyword`、`page`/`size` |
 | `/logistics/staff/handovers/{id}` | GET | 已实现 | 司机交接单详情与清单 |
@@ -98,6 +99,7 @@
 | `/logistics/workbench/staff/{staffId}` | PUT | 已实现 | 管理端调整员工角色与归属网点 |
 | `/logistics/workbench/staff/{staffId}/enabled` | POST | 已实现 | 管理端办理离职/复职 |
 | `/logistics/workbench/staff/trainings` | POST | 已实现 | 管理端发培训凭证 |
+| `/logistics/workbench/accounts` | GET | 已实现 | 管理端账号总览，只读分页；转调 auth 内部接口 |
 | `/logistics/workbench/vehicles` | GET/POST | 已实现 | 管理端车辆列表/新增 |
 | `/logistics/workbench/vehicles/{vehicleId}` | PUT | 已实现 | 管理端编辑车辆 |
 | `/logistics/workbench/vehicles/{vehicleId}/status` | POST | 已实现 | 管理端切换车辆状态 |
@@ -121,6 +123,7 @@
 | `/logistics/workbench/waybills/{waybillId}/exception/resolve` | POST | 已实现 | 管理端解除异常 |
 | `/logistics/workbench/waybills/{waybillId}/lost` | POST | 已实现 | 管理端登记丢件，写异常原因“丢失”与轨迹 |
 | `/logistics/workbench/claims` | GET/POST | 已实现 | 管理端理赔列表/代录 |
+| `/logistics/workbench/claims/precheck` | GET | 已实现 | 管理端代录预检：按运单号返回摘要、赔付来源与可理赔类型 |
 | `/logistics/workbench/claims/{claimId}` | GET | 已实现 | 管理端理赔详情 |
 | `/logistics/workbench/claims/{claimId}/approve` | POST | 已实现 | 审核通过并核定赔付金额 |
 | `/logistics/workbench/claims/{claimId}/reject` | POST | 已实现 | 驳回理赔 |
@@ -189,15 +192,28 @@
 | --- | --- | --- | --- |
 | `waybillId` | String | 是 | 运单 ID |
 | `claimType` | Integer | 是 | `1丢失 2破损 3短少` |
-| `lossAmount` | Number | 是 | 申报损失，> 0 |
+| `lossAmount` | Number | 是 | 索赔金额（按实际损失申报），> 0 |
 | `claimReason` | String | 是 | 理赔说明，≤255 |
-| `evidencePhotos` | Array | 否 | Base64 JPEG，最多 3 张 |
+| `evidencePhotos` | Array | 是 | Base64 JPEG 价值证明，1–3 张；缺失返回 400 |
 
-前置条件：运单已支付/无需支付、业务正常、已登记丢失或破损异常、保障单有效、无进行中或已赔付理赔。
+前置条件：运单已支付/无需支付、业务正常、已登记丢失或破损异常、无进行中或已赔付理赔。
 
-状态：`0待审核 → 1待赔付 → 2已赔付`，另有 `3已驳回`、`4已撤销`。管理端审核通过时，核定金额不得超过 `min(损失金额, 保额)`。
+申请口径对齐顺丰：用户填「索赔金额」+ 理赔说明，并至少上传 1 张价值证明；页面只展示赔付规则，不展示、不预填本单上限；最终赔付按 `min(索赔金额, 赔付上限)` 核定。
 
-赔付：管理端 `POST /logistics/workbench/claims/{claimId}/payout`，调用支付服务 `POST /payment/internal/claim-payout`；成功后理赔单置 `2已赔付` 并记录赔付单号，保障单置 `3已理赔`。赔付按理赔单号幂等，重复调用返回同一赔付单。
+赔付来源：
+- 有生效运输保障：`coverageSource=1`，赔付上限为保额，允许丢失/破损/短少。
+- 无运输保障：`coverageSource=2`，仅允许「丢失」，赔付上限为 `min(运费 × 7, 1000 元)`。
+- 保障单存在但非生效状态：拒绝理赔。
+
+管理端代录前可调 `GET /logistics/workbench/claims/precheck?waybillNo=FF...` 预检，返回 `waybillId`、`eligible`、`message`、`coverageSource`、`coverageLimit`、`allowedClaimTypes` 与运单摘要。
+
+登记丢件成功后，logistics 调 sms-server 给寄件人发送 `LOST_NOTICE` 短信；短信失败只记日志，不影响丢件登记与后续理赔。
+
+理赔短信（均发寄件人，事务提交后发送）：申请提交成功发 `CLAIM_SUBMITTED_NOTICE`（运单号、理赔单号）；管理端审核通过发 `CLAIM_APPROVED_NOTICE`（运单号、核定赔付金额）；驳回发 `CLAIM_REJECTED_NOTICE`（运单号、驳回原因）；赔付成功发 `CLAIM_PAID_NOTICE`（运单号、赔付金额、赔付单号）。赔付短信只在理赔单首次置为已赔付时发送，重复调用赔付接口不重发；短信失败只记日志，不影响理赔状态与赔付结果。
+
+状态：`0待审核 → 1待赔付 → 2已赔付`，另有 `3已驳回`、`4已撤销`。管理端审核通过时，核定金额不得超过 `min(索赔金额, 赔付上限)`。
+
+赔付：管理端 `POST /logistics/workbench/claims/{claimId}/payout`，调用支付服务 `POST /payment/internal/claim-payout`；成功后理赔单置 `2已赔付` 并记录赔付单号，存在保障单时置 `3已理赔`。赔付按理赔单号幂等，重复调用返回同一赔付单。
 
 错误码：`CLAIM_NOT_FOUND` 404、`CLAIM_STATUS_INVALID` 409、`CLAIM_DUPLICATED` 409、`CLAIM_NOT_ELIGIBLE` 422、`PAYMENT_UNAVAILABLE` 502。
 
@@ -314,6 +330,16 @@
 
 列表条件：`auth_account_id = 当前账号 OR receiver_phone = 账号手机号`；收件人按完整手机号匹配。
 
+`scope` 可选，默认 `all`，未知值返回 400 `INVALID_PARAM`：
+
+| scope | 附加条件 | 说明 |
+| --- | --- | --- |
+| `all` | 无 | 我寄的 + 我收的 |
+| `sent` | `auth_account_id = 当前账号` | 只看当前账号下单的运单（App 底部「订单」） |
+| `received` | `receiver_phone = 账号手机号` | 只看当前账号作为收件人的运单（App「我收的」） |
+
+App「我收的」复用同一组 `tab`，但不展示 `unpaid`（收件方无需支付）。
+
 `tab` 可选，默认 `all`；未知值返回 400 `INVALID_PARAM`：
 
 | tab | 附加条件 | 说明 |
@@ -335,11 +361,11 @@
 | `exceptionStatus` | `0正常 1异常` | 独立异常标记，不影响 `status` |
 | `routeDirection` | `1正向 2退回` | 路由按收件还是寄件 adcode 规划 |
 
-详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 支付确认中 > 待支付 > 运输阶段`；`status=1` 且 `pay_status=0` 时，30 分钟内显示「待支付」，超过 30 分钟显示「支付确认中」）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）、`cancelPending`（`true` 表示取消已受理但尚未生效）与 `payable`（`true` 表示仍在 30 分钟支付窗口内且可支付，由后端按服务器时间计算）。
+详情与列表共用 `WaybillDetailRespVO`，含 `status`、`statusName`（显示名，优先级 `异常 > 已取消/退回中/已退回 > 支付确认中 > 待支付 > 运输阶段`；`status=1` 且 `pay_status=0` 时，30 分钟内显示「待支付」，超过 30 分钟显示「支付确认中」）、`transportStatusName`（纯运输阶段名）、`bizStatus`、`bizStatusName`、`exceptionStatus`、`exceptionReasonId`（`5破损 10丢失`，无异常或列表侧为 `null`）、`routeDirection`、`payStatus`（`0未支付 1已支付 2无需支付`）、`owner`（`true` 当前账号是下单账号，`false` 为收件人视角）、`cancelPending`（`true` 表示取消已受理但尚未生效）、`payable`（`true` 表示仍在 30 分钟支付窗口内且可支付，由后端按服务器时间计算）、`claimable`（当前账号是否可申请理赔）、`claimCoverageSource`（`1运输保障 2基础承运责任 0不可理赔`）与 `claimCoverageLimit`（赔付上限，不可理赔时为 `null`）。
 
 `pickupCode`：6 位发货码，仅详情接口对归属人返回；收件人、列表与员工侧返回 `null`。未支付时为 `null`，支付成功后生成且不再变化。
 
-`receiverCode`：6 位收件码，寄付支付成功时生成，唯一且不复用发货码，重派不变化。仅详情接口返回：寄件人（归属人）始终可见；收件人仅在运单 `status IN (10已入站, 4派送中)` 时可见；列表与员工侧恒为 `null`，避免快递员自证。到付运单为 `null`。
+`receiverCode`：6 位收件码，寄付支付成功时生成，唯一且不复用发货码，重派不变化。仅详情接口返回：寄件人（归属人）始终可见；收件人仅在运单 `status IN (10已入站, 4派送中)` 时可见；列表与员工侧恒为 `null`，避免快递员自证。到付运单为 `null`。V7 迁移前的历史寄付单可能为 `null`，可用 `.ai\脚本\补发历史收件码.ps1` 为活跃单补齐。
 
 可见范围：运单归属人、收件手机号匹配的账号、在职员工；其他情况或运单不存在返回 404 `WAYBILL_NOT_FOUND`。
 
@@ -431,6 +457,7 @@
 7. `photoBase64` 必须为有效 Base64、JPEG 文件头且解码后不超过 3MB，否则 400 `INVALID_PARAM`。
 8. 通过后先落盘、写 `waybill_pickup_evidence`（一单一记录），再 `1 → 2`，写 `picked_at` 与 `current_site_id`，轨迹动作码 1；任一步失败回滚并删除已写文件。
 9. 揽收事务提交后，若 `logistics.pickup.auto-inbound-on-pickup=true`（默认），按揽收网点再调用一次到达入站：`2 → 10`，写轨迹动作码 14（操作者为系统、网点为揽收网点）。演示链路因此跳过装车、发车与运输；入站失败只记日志，不回滚揽收，可用系统工具补录。
+10. 揽收事务提交后给寄件人发送 `PICKUP_NOTICE` 短信；发送失败只记日志，不影响揽收与自动入站。
 
 返回 `{"waybillId":"...","waybillNo":"FF...","status":10}`；自动入站关闭或失败时返回 `status=2`。
 
@@ -461,7 +488,7 @@
 
 签收事务提交成功后发送短信：寄件人固定一条 `SIGN_NOTICE`「已签收」；`signType=2` 他人代收时，再给收件人一条 `PROXY_SIGN_NOTICE`「由 {signName} 代收」。短信走 8084 `/sms/internal/send`，失败只记日志，不影响签收结果。
 
-`POST /logistics/waybill/{id}/deliver/fail`：状态保持 4，只写轨迹动作码 5；同样要求运单在当前快递员的派送中任务里，成功后清单行 `result=2`、`finished_at=now`，任务不自动完成。
+`POST /logistics/waybill/{id}/deliver/fail`：状态保持 4，只写轨迹动作码 5；同样要求运单在当前快递员的派送中任务里，成功后清单行 `result=2`、`finished_at=now`，任务不自动完成。事务提交后给收件人发送 `DELIVERY_FAIL_NOTICE` 短信；退回派送（`biz_status=2`）发给寄件人。发送失败只记日志，不影响派送结果。
 
 ## 12 交接单
 
@@ -521,7 +548,7 @@ POST /logistics/handover/{id}/load
 
 `POST /logistics/waybill/{id}/return/sign`，需营业网点快递员。
 
-运单必须 `biz_status=2`、`status=10`，且 `current_site_id` 为寄件 adcode 覆盖的网点；同时该运单必须落在当前快递员 `status=1` 的派送任务清单中，否则返回 409 `DELIVERY_TASK_STATUS_INVALID`。成功后 `biz_status=3`、`status` 保持 `10`，回写 `waybill_return.completed_at`，写轨迹动作码 10「退回签收」，并把清单行 `result` 置为 `1`。
+运单必须 `biz_status=2`、`status=10`，且 `current_site_id` 为寄件 adcode 覆盖的网点；同时该运单必须落在当前快递员 `status=1` 的派送任务清单中，否则返回 409 `DELIVERY_TASK_STATUS_INVALID`。成功后 `biz_status=3`、`status` 保持 `10`，回写 `waybill_return.completed_at`，写轨迹动作码 10「退回签收」，并把清单行 `result` 置为 `1`。事务提交后给寄件人发送 `RETURN_SIGN_NOTICE` 短信；发送失败只记日志，不影响退回签收。
 
 `GET /logistics/staff/handovers` 返回的交接单带 `direction`，`2` 表示退回交接。
 
@@ -548,13 +575,15 @@ POST /logistics/handover/{id}/load
 
 工作台接口：`GET /logistics/workbench/sites/{siteCode}/delivery-couriers`、`GET .../delivery-plan`（只读预览）、`POST .../delivery-tasks`（按当前候选自动生成，无需传分配）、`GET .../delivery-tasks?status=&keyword=&page=&size=`、`GET /logistics/workbench/delivery-tasks/{id}`、`POST /logistics/workbench/delivery-tasks/{id}/void`（仅 `status=0`，`reason` 不落任务表，只写 `workbench_audit_log(action=DELIVERY_TASK_VOID)` 并释放清单占用）。字段与响应见 §19.10。
 
-员工接口：`GET /logistics/staff/delivery-tasks`（当前快递员 `status 0/1`，含 `totalItems/signedItems/failedItems`）、`GET /logistics/staff/delivery-tasks/{id}`、`POST .../{id}/start`、`POST .../{id}/finish`。
+员工接口：`GET /logistics/staff/delivery-tasks`（当前快递员 `status 0/1`，含 `totalItems/signedItems/failedItems`）、`GET /logistics/staff/delivery-tasks/{id}`、`POST .../{id}/start`、`POST .../{id}/finish`、`POST .../{id}/batch-deliver`（演示）。
 
 开始：任务 `0→1`，写 `started_at`。逐票加锁校验 `current_site_id` 等于快递员网点；正向要求 `status IN (10,4)` 且收件 adcode 覆盖本站，退回要求 `status=10` 且寄件 adcode 覆盖本站；任一票不满足整单 409 并返回运单号。清单内正向 `status=10` 的票触发 `START_DELIVERY`（`10→4`），写轨迹动作码 4，到付票复用建到付单；正向 `status=4` 的重派票不重复迁移；退回票不迁移运输阶段，保持 `10`。提交后仅给 `biz_status=0` 的寄付票收件人发送 `RECEIVER_CODE` 短信，失败只记日志。
 
 签收/失败：复用 §11 的 `deliver` / `deliver/fail` 与 §12.4 的 `return/sign`，均增加任务守卫并回写清单 `result`。正向 `deliver` 要求 `status=4` 且收件覆盖；退回 `return/sign` 要求 `biz_status=2`、`status=10` 且寄件覆盖；`deliver/fail` 按 `biz_status` 分支（正向 `4`、退回 `10`），轨迹 `statusAfter` 取运单实际状态。全部 `result=1` 时任务自动完成并释放占用。
 
 结束：任务 `status=1` 且所有清单行已处理（`result` 非空，或关联运单 `exception_status=1`）时才允许 `1→2`，写 `completed_at` 并释放全部 `active`；正向失败票保持 `4派送中`、退回失败票保持 `10已入站`，供下次重新规划。
+
+一键派送（演示）：`POST /logistics/staff/delivery-tasks/{id}/batch-deliver`。校验任务属于当前快递员且 `status=1`，逐票调用现有 `deliver`（正向，携带运单真实 `receiver_code`）或 `return/sign`（退回）；单票独立事务，单票失败不中断并返回失败明细；`exception_status=1` 的异常票直接跳过并计入 `skipped`，不计失败。全部处理完后自动执行 `finish`。响应 `{deliveryTaskId,signed,skipped,failed,completed,failures[]}`。由 `logistics.delivery.batch-all` 控制，默认开启，生产可置 `false` 关闭。
 
 占用保护：`status=0` 任务中的运单，取消、异常标记、登记丢件返回 409 `DELIVERY_TASK_STATUS_INVALID`，提示“请先作废派送任务”；`status=1` 时运单已是 4，沿用现有派送中规则。统计口径：概览与网点卡的 `deliveryCount`/`deliveryWaybills` 同时包含正向与退回候选，`returnSignCount`/`returnSignWaybills` 字段保留但前端不再展示。
 
@@ -1044,7 +1073,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 
 ### 19.9 管理端主数据、规则与监管
 
-页面路由（无 `.html`）：`/workbench/staff`、`/workbench/vehicles`、`/workbench/lines`、`/workbench/pricing`、`/workbench/dicts`、`/workbench/waybills`、`/workbench/audit`。
+页面路由（无 `.html`）：`/workbench/accounts`、`/workbench/staff`、`/workbench/vehicles`、`/workbench/lines`、`/workbench/pricing`、`/workbench/dicts`、`/workbench/waybills`、`/workbench/audit`。
 
 通用约定：
 
@@ -1052,6 +1081,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 - 不做物理删除，只用 `enabled`/`status` 启停。
 - 所有写操作写 `workbench_audit_log`；动作前缀为 `STAFF_*`、`VEHICLE_*`、`LINE_*`、`ROUTE_*`、`PRICE_RULE_*`、`INSURANCE_RULE_*`、`DICT_*`、`WAYBILL_EXCEPTION_RESOLVE`、`HANDOVER_VOID`。
 - 网点管理（新增/编辑/停用、责任区、高德地址接入）仍延后，不在本组接口内。
+- 运单详情 `GET /logistics/workbench/waybills/{waybillId}` 返回 `pickupCode`、`receiverCode`，仅管理员演示查看；列表 `GET /logistics/workbench/waybills` 不返回这两个字段，也不进入 App 或公开接口。
 
 关键校验：
 
@@ -1063,7 +1093,7 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 | 路由 | 前缀 2/4/6 位数字；线路存在且启用；线路起点=当前网点；同网点+前缀唯一 |
 | 运费规则 | 同寄收关系只允许一条启用；新增/启用会停用同关系旧规则 |
 | 保障套餐 | 套餐名唯一；保额、保费均 > 0；停用后不可下单选购，已投保运单按快照保留 |
-| 理赔 | 仅已支付、已投保、业务正常且有丢失/破损异常的运单可申请；同运单同时只能有一张进行中或已赔付理赔；核定金额 ≤ `min(损失, 保额)`；有理赔时禁止取消/退回 |
+| 理赔 | 仅已支付、业务正常且有丢失/破损异常的运单可申请；有保障允许丢失/破损/短少，无保障仅允许丢失；同运单同时只能有一张进行中或已赔付理赔；核定金额 ≤ `min(索赔金额, 赔付上限)`；有理赔时禁止取消/退回 |
 | 保障退保 | 取消/退回生效时保障单由 `1保障中` 置 `2已退保`；已理赔的保障单不受影响 |
 | 字典 | 名称非空且同类不重复；四类字典由 `type` 白名单映射 |
 | 运单解除异常 | 必须存在未解除异常记录；轨迹动作 13，操作者记为管理员 |
@@ -1115,6 +1145,28 @@ App 取消运单时弹窗单选，提交 `cancelReasonId`。
 ```
 
 仅 `status=0待派送` 可作废，置 `status=3已作废` 并释放清单占用，运单回到候选池；`reason` 写入 `workbench_audit_log(action=DELIVERY_TASK_VOID)`，不落任务表。
+
+### 19.11 管理端账号总览
+
+页面路由 `/workbench/accounts`，只读，不修改账号状态、不写审计。
+
+`GET /logistics/workbench/accounts?page=1&size=20`
+
+- 需管理员 Bearer；`page` 从 1 开始，`size` 默认 20、上限 100。
+- 转调 auth `GET /auth/internal/accounts`，账号状态与姓名以 auth 为准。
+- auth 不可用或返回异常时映射为 502 `AUTH_UNAVAILABLE`。
+
+```json
+{"items":[{"accountId":"...","phone":"13800000000","status":1,
+  "realName":"张三","roles":["收寄用户","物流员工"],
+  "createdAt":"2026-12-07T10:15:14"}],
+ "total":128,"page":1,"size":20}
+```
+
+- `status`：1 正常 / 2 冻结 / 3 注销；`realName` 可为 `null`。
+- `roles` 为角色名称数组，多角色按角色码升序；无角色为空数组，前端显示「—」。
+- 前端在页面标题旁展示 `total`，列表按注册时间倒序。
+- 本页只提供“系统内注册账号总数与明细”，冻结/解冻、注销、角色编辑、重置密码均不在本期范围。
 
 ## 20 手机号短信可达性
 

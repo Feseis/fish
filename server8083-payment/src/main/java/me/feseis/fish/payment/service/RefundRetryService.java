@@ -11,6 +11,7 @@ import me.feseis.fish.payment.exp.BizException;
 import me.feseis.fish.payment.mapper.PaymentMapper;
 import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
 import me.feseis.fish.payment.mapper.RefundMapper;
+import me.feseis.fish.payment.mapper.model.PaymentRow;
 import me.feseis.fish.payment.mapper.model.RefundRow;
 import me.feseis.fish.payment.mapper.model.RefundTaskRow;
 import org.springframework.beans.factory.annotation.Value;
@@ -88,7 +89,26 @@ public class RefundRetryService {
             log.warn("退款租约已失效，成功结果未回写 refundNo={}", row.getRefundNo());
             return false;
         }
+        sendRefundDoneNotice(row);
         return true;
+    }
+
+    /** 退款成功回写后通知付款人：取支付单手机号，发送失败只记录，不影响回查。 */
+    private void sendRefundDoneNotice(RefundTaskRow row) {
+        PaymentRow payment = paymentMapper.findById(row.getPaymentId()).orElse(null);
+        if (payment == null) {
+            log.warn("退款完成通知跳过：支付单不存在 paymentId={}", row.getPaymentId());
+            return;
+        }
+        try {
+            boolean sent = smsClient.sendRefundDone(payment.getPayerPhone(), row.getAmount(),
+                    row.getRefundNo(), row.getRefundId());
+            if (!sent) {
+                log.warn("退款完成通知未送达 refundNo={}", row.getRefundNo());
+            }
+        } catch (RuntimeException e) {
+            log.warn("退款完成通知发送异常 refundNo={}: {}", row.getRefundNo(), e.getMessage());
+        }
     }
 
     private void handleChannelFailure(RefundTaskRow row, String leaseOwner, RuntimeException e) {

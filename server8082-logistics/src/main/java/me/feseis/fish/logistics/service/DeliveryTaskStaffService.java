@@ -1,23 +1,28 @@
 package me.feseis.fish.logistics.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.client.LogisticsSmsClient;
+import me.feseis.fish.logistics.config.properties.DeliveryProperties;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.DeliveryTaskMapper;
 import me.feseis.fish.logistics.mapper.RoutingMapper;
 import me.feseis.fish.logistics.mapper.SiteMapper;
 import me.feseis.fish.logistics.mapper.WaybillCancelMapper;
+import me.feseis.fish.logistics.mapper.WaybillMapper;
 import me.feseis.fish.logistics.mapper.model.DeliveryTaskListRow;
 import me.feseis.fish.logistics.mapper.model.DeliveryTaskRow;
 import me.feseis.fish.logistics.mapper.model.SiteOptionRow;
 import me.feseis.fish.logistics.mapper.model.StaffRow;
 import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import me.feseis.fish.logistics.support.StaffGuard;
+import me.feseis.fish.logistics.vo.waybill.WaybillDeliverReqVO;
+import me.feseis.fish.logistics.vo.workbench.BatchDeliveryRespVO;
 import me.feseis.fish.logistics.vo.workbench.DeliveryTaskVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +42,7 @@ public class DeliveryTaskStaffService {
     private static final int STATUS_DELIVERING = 4;
     private static final int TASK_PENDING = 0;
     private static final int TASK_DELIVERING = 1;
+    private static final int TASK_COMPLETED = 2;
     private static final int PAY_METHOD_PREPAID = 1;
     private static final int BIZ_STATUS_NORMAL = 0;
     private static final int BIZ_STATUS_RETURNING = 2;
@@ -48,6 +54,8 @@ public class DeliveryTaskStaffService {
     private final WaybillCancelMapper waybillCancelMapper;
     private final WaybillLifecycleService waybillLifecycleService;
     private final LogisticsSmsClient smsClient;
+    private final DeliveryProperties deliveryProperties;
+    private final WaybillMapper waybillMapper;
 
     public List<DeliveryTaskVO> list(String accountId) {
         StaffRow staff = requireCourier(accountId);
@@ -119,6 +127,75 @@ public class DeliveryTaskStaffService {
         }
         deliveryTaskMapper.releaseItems(deliveryTaskId);
         return detail(accountId, deliveryTaskId);
+    }
+
+    /**
+     * 演示入口：一键签收任务内所有未处理票；全部处理完后结束任务。
+     * 单票独立事务，单票失败不影响其余票。
+     */
+    public BatchDeliveryRespVO batchDeliver(String accountId, String deliveryTaskId) {
+        if (!deliveryProperties.batchAllEnabled()) {
+            throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "一键派送未开启");
+        }
+        DeliveryTaskVO task = detail(accountId, deliveryTaskId);
+        if (!Integer.valueOf(TASK_DELIVERING).equals(task.status())) {
+            throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID, "仅派送中任务可一键派送");
+        }
+        int signed = 0;
+        int skipped = 0;
+        List<BatchDeliveryRespVO.Failure> failures = new ArrayList<>();
+        for (DeliveryTaskVO.Item item : task.items()) {
+            if (item.result() != null) {
+                continue;
+            }
+            WaybillRow waybill = waybillMapper.findById(item.waybillId()).orElse(null);
+            if (waybill == null) {
+                failures.add(new BatchDeliveryRespVO.Failure(item.waybillNo(), "运单不存在"));
+                continue;
+            }
+            int exceptionStatus = waybill.getExceptionStatus() == null
+                    ? 0 : waybill.getExceptionStatus();
+            if (exceptionStatus != 0) {
+                skipped++;
+                continue;
+            }
+            try {
+                if (Integer.valueOf(2).equals(item.itemType())) {
+                    waybillLifecycleService.returnSign(accountId, item.waybillId());
+                } else {
+                    waybillLifecycleService.deliver(accountId, item.waybillId(),
+                            new WaybillDeliverReqVO(1, item.receiverName(), item.receiverPhone(),
+                                    waybill.getReceiverCode()));
+                }
+                signed++;
+            } catch (RuntimeException e) {
+                String message = e instanceof BizException && e.getMessage() != null
+                        ? e.getMessage() : "签收失败";
+                failures.add(new BatchDeliveryRespVO.Failure(item.waybillNo(), message));
+            }
+        }
+        boolean completed = false;
+        DeliveryTaskVO latest = detail(accountId, deliveryTaskId);
+        if (Integer.valueOf(TASK_COMPLETED).equals(latest.status())) {
+            // markSigned 在最后一票签收时已自动完成任务，不能再调用 finish。
+            completed = true;
+        } else if (deliveryTaskMapper.countUnprocessed(deliveryTaskId) == 0) {
+            try {
+                finish(accountId, deliveryTaskId);
+                completed = true;
+            } catch (RuntimeException e) {
+                DeliveryTaskVO after = detail(accountId, deliveryTaskId);
+                if (Integer.valueOf(TASK_COMPLETED).equals(after.status())) {
+                    completed = true;
+                } else {
+                    String message = e instanceof BizException && e.getMessage() != null
+                            ? e.getMessage() : "任务结束失败";
+                    failures.add(new BatchDeliveryRespVO.Failure(task.deliveryTaskNo(), message));
+                }
+            }
+        }
+        return new BatchDeliveryRespVO(deliveryTaskId, signed, skipped,
+                failures.size(), completed, failures);
     }
 
     private void requireDeliverable(WaybillRow waybill, StaffRow staff) {

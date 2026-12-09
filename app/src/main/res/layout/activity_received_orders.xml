@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/received_orders_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/fish_bg_bottom"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/white"
+        android:paddingStart="@dimen/fish_page_margin"
+        android:paddingTop="@dimen/fish_space_16"
+        android:paddingEnd="@dimen/fish_page_margin"
+        android:paddingBottom="@dimen/fish_space_12">
+
+        <TextView
+            android:id="@+id/tv_received_orders_back"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:text="@string/staff_apply_back"
+            android:textColor="@color/fish_text_primary"
+            android:textSize="20sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/received_orders_title"
+            android:textColor="@color/fish_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/container_received_orders"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+</LinearLayout>

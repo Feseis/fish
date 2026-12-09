@@ -13,6 +13,7 @@ public final class Waybill {
     private final String statusName;
     private final int bizStatus;
     private final int exceptionStatus;
+    private final int exceptionReasonId;
     private final int routeDirection;
     private final int payMethod;
     private final int payStatus;
@@ -23,6 +24,7 @@ public final class Waybill {
     private final String insuranceProductName;
     private final BigDecimal insuranceCoverageAmount;
     private final BigDecimal insurancePremiumAmount;
+    private final int insuranceStatus;
     private final BigDecimal freightAmount;
     private final BigDecimal totalAmount;
     private final String remark;
@@ -33,22 +35,27 @@ public final class Waybill {
     private final boolean cancelPending;
     private final boolean owner;
     private final boolean payable;
+    private final boolean claimable;
+    private final int claimCoverageSource;
+    private final BigDecimal claimCoverageLimit;
 
     public Waybill(String waybillId, String waybillNo, int status, String statusName,
-                   int bizStatus, int exceptionStatus, int routeDirection,
+                   int bizStatus, int exceptionStatus, int exceptionReasonId, int routeDirection,
                    int payMethod, int payStatus, WaybillAddress sender, WaybillAddress receiver,
                    String itemName, double itemWeight,
                    String insuranceProductName, BigDecimal insuranceCoverageAmount,
-                   BigDecimal insurancePremiumAmount,
+                   BigDecimal insurancePremiumAmount, int insuranceStatus,
                    BigDecimal freightAmount, BigDecimal totalAmount,
                    String remark, String createdAt, String pickupCode, String receiverCode,
-                   boolean cancelPending, boolean owner, boolean payable) {
+                   boolean cancelPending, boolean owner, boolean payable,
+                   boolean claimable, int claimCoverageSource, BigDecimal claimCoverageLimit) {
         this.waybillId = waybillId;
         this.waybillNo = waybillNo;
         this.status = status;
         this.statusName = statusName;
         this.bizStatus = bizStatus;
         this.exceptionStatus = exceptionStatus;
+        this.exceptionReasonId = exceptionReasonId;
         this.routeDirection = routeDirection;
         this.payMethod = payMethod;
         this.payStatus = payStatus;
@@ -59,6 +66,7 @@ public final class Waybill {
         this.insuranceProductName = insuranceProductName;
         this.insuranceCoverageAmount = insuranceCoverageAmount;
         this.insurancePremiumAmount = insurancePremiumAmount;
+        this.insuranceStatus = insuranceStatus;
         this.freightAmount = freightAmount;
         this.totalAmount = totalAmount;
         this.remark = remark;
@@ -68,6 +76,9 @@ public final class Waybill {
         this.cancelPending = cancelPending;
         this.owner = owner;
         this.payable = payable;
+        this.claimable = claimable;
+        this.claimCoverageSource = claimCoverageSource;
+        this.claimCoverageLimit = claimCoverageLimit;
     }
 
     public String getWaybillId() {
@@ -94,6 +105,11 @@ public final class Waybill {
     /** 0正常 1异常。 */
     public int getExceptionStatus() {
         return this.exceptionStatus;
+    }
+
+    /** 5包装破损 10丢失；其他值或 -1 表示无异常原因。 */
+    public int getExceptionReasonId() {
+        return this.exceptionReasonId;
     }
 
     /** 1正向 2退回。 */
@@ -139,6 +155,11 @@ public final class Waybill {
         return this.insurancePremiumAmount;
     }
 
+    /** 保障单状态：1保障中 2已退保 3已理赔；0 表示未购买。 */
+    public int getInsuranceStatus() {
+        return this.insuranceStatus;
+    }
+
     public BigDecimal getFreightAmount() {
         return this.freightAmount;
     }
@@ -176,5 +197,20 @@ public final class Waybill {
     /** 是否仍处于 30 分钟支付窗口内；由后端计算，避免设备时钟偏差。 */
     public boolean isPayable() {
         return this.payable;
+    }
+
+    /** 后端判断当前账号是否可申请理赔。 */
+    public boolean isClaimable() {
+        return this.claimable;
+    }
+
+    /** 1 运输保障 / 2 基础承运责任 / 0 不可理赔。 */
+    public int getClaimCoverageSource() {
+        return this.claimCoverageSource;
+    }
+
+    /** 本单赔付上限；不可理赔时为空。 */
+    public BigDecimal getClaimCoverageLimit() {
+        return this.claimCoverageLimit;
     }
 }

@@ -17,6 +17,7 @@ public record WaybillDetailRespVO(
         Integer bizStatus,
         String bizStatusName,
         Integer exceptionStatus,
+        Integer exceptionReasonId,
         Integer routeDirection,
         Integer payStatus,
         AddressView sender,
@@ -36,7 +37,10 @@ public record WaybillDetailRespVO(
         String receiverCode,
         boolean cancelPending,
         boolean owner,
-        boolean payable
+        boolean payable,
+        boolean claimable,
+        Integer claimCoverageSource,
+        BigDecimal claimCoverageLimit
 ) {
 
     public record AddressView(

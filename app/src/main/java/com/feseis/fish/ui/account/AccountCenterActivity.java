@@ -109,7 +109,7 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
         String endpoint = AuthEndpoint.get(this);
         this.serviceView.setText(endpoint.isEmpty()
                 ? this.getString(R.string.account_center_service_unset) : endpoint);
-        this.nicknameLoader.load(() -> {
+        this.nicknameLoader.load(this, () -> {
             if (this.isFinishing() || this.isDestroyed()) {
                 return;
             }
@@ -165,11 +165,9 @@ public class AccountCenterActivity extends AppCompatActivity implements AccountA
         AccountStore.Account active = AccountStore.getActive();
         this.avatarView.setText(AccountFormat.avatarLabel(session.getPhone()));
         this.nameView.setText(AccountFormat.displayName(this, active));
-        String meta = AccountFormat.maskPhone(session.getPhone());
-        if (active != null) {
-            meta = AccountFormat.withOccupation(
-                    meta, AccountFormat.occupationLabel(this, active));
-        }
+        String meta = active == null
+                ? AccountFormat.maskPhone(session.getPhone())
+                : AccountFormat.detailLine(this, active);
         this.metaView.setText(meta);
     }
 

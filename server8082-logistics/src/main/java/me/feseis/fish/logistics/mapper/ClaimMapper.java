@@ -22,7 +22,7 @@ public interface ClaimMapper {
     @Insert("INSERT INTO claim (claim_id, claim_no, waybill_id, waybill_insurance_id, "
             + "auth_account_id, applicant_name, source, claim_type, loss_amount, claim_reason, "
             + "evidence_paths, coverage_amount, status) "
-            + "VALUES (#{claimId}, #{claimNo}, #{waybillId}, #{waybillInsuranceId}, "
+            + "VALUES (#{claimId}, #{claimNo}, #{waybillId}, #{waybillInsuranceId,jdbcType=CHAR}, "
             + "#{authAccountId}, #{applicantName}, #{source}, #{claimType}, #{lossAmount}, "
             + "#{claimReason}, #{evidencePaths}, #{coverageAmount}, #{status})")
     void insert(ClaimRow row);

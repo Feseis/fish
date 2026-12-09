@@ -97,6 +97,7 @@ public class PaymentPaidService {
                     outboxMapper.insert(eventId(EVENT_PAYMENT_SUCCESS, paid.getBizType(), paid.getBizId(), paymentId),
                             TARGET_LOGISTICS, EVENT_PAYMENT_SUCCESS,
                             paid.getBizType(), paid.getBizId(), paymentId, null));
+            paySuccessAfterCommit(current);
             return;
         }
 
@@ -145,14 +146,43 @@ public class PaymentPaidService {
      * 短信失败只记录，不影响入账与退款。
      */
     private void alertAfterCommit(String scene, PaymentRow payment, String tradeNo) {
-        Runnable send = () -> {
+        afterCommit(() -> {
             try {
                 alert(scene, payment, tradeNo);
             } catch (RuntimeException e) {
                 log.warn("资金告警发送异常 scene={} paymentId={}: {}",
                         scene, payment.getPaymentId(), e.getMessage());
             }
-        };
+        });
+    }
+
+    /** 入账成功通知付款人：仅在成功且非重复支付时调用，事务提交后发送。 */
+    private void paySuccessAfterCommit(PaymentRow payment) {
+        afterCommit(() -> {
+            try {
+                boolean sent = smsClient.sendPaySuccess(payment.getPayerPhone(), payment.getAmount(),
+                        payment.getPaymentNo(), payment.getPaymentId());
+                if (!sent) {
+                    log.warn("支付成功通知未送达 paymentId={}", payment.getPaymentId());
+                }
+            } catch (RuntimeException e) {
+                log.warn("支付成功通知发送异常 paymentId={}: {}",
+                        payment.getPaymentId(), e.getMessage());
+            }
+        });
+    }
+
+    /** 模拟支付等在事务提交后需要补发支付成功通知的入口。 */
+    public void notifyPaySuccess(String paymentId) {
+        PaymentRow payment = paymentMapper.findById(paymentId).orElse(null);
+        if (payment == null) {
+            return;
+        }
+        paySuccessAfterCommit(payment);
+    }
+
+    /** 有事务时注册提交回调，无事务时立即执行。 */
+    private void afterCommit(Runnable send) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(
                     new TransactionSynchronization() {

@@ -123,6 +123,10 @@ public class WaybillLifecycleService {
             throw e;
         }
 
+        String senderPhone = waybill.getSenderPhone();
+        String waybillNo = waybill.getWaybillNo();
+        afterCommit(() -> smsClient.sendPickupNotice(senderPhone, waybillNo, waybillId));
+
         return new WaybillOperationRespVO(waybill.getWaybillId(), waybill.getWaybillNo(), to.status());
     }
 
@@ -277,6 +281,11 @@ public class WaybillLifecycleService {
         createReturnFeePayment(waybill);
         deliveryTaskGuard.markSigned(taskItem);
 
+        String returnSignPhone = waybill.getSenderPhone();
+        String returnSignWaybillNo = waybill.getWaybillNo();
+        afterCommit(() -> smsClient.sendReturnSignNotice(returnSignPhone, returnSignWaybillNo,
+                waybillId));
+
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), to.status());
     }
 
@@ -350,6 +359,12 @@ public class WaybillLifecycleService {
                 TRACE_DELIVER_FAIL, statusAfter);
         deliveryTaskGuard.markFailed(taskItem);
 
+        String failNoticePhone = bizStatus == 2
+                ? waybill.getSenderPhone() : waybill.getReceiverPhone();
+        String failNoticeWaybillNo = waybill.getWaybillNo();
+        afterCommit(() -> smsClient.sendDeliveryFailNotice(failNoticePhone, failNoticeWaybillNo,
+                waybillId));
+
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), statusAfter);
     }
 
@@ -388,6 +403,20 @@ public class WaybillLifecycleService {
         smsClient.sendSignNotice(senderPhone, waybillNo, waybillId);
         if (signType == 2 && signerName != null && !signerName.isBlank()) {
             smsClient.sendProxySignNotice(receiverPhone, waybillNo, signerName, waybillId);
+        }
+    }
+
+    /** 短信为旁路通知：事务提交后发送，无事务同步时直接执行。 */
+    private void afterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
         }
     }
 

@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import lombok.RequiredArgsConstructor;
+import me.feseis.fish.logistics.client.LogisticsSmsClient;
 import me.feseis.fish.logistics.exp.BizException;
 import me.feseis.fish.logistics.exp.ErrorCode;
 import me.feseis.fish.logistics.mapper.HandoverMapper;
@@ -17,6 +18,8 @@ import me.feseis.fish.logistics.state.WaybillState;
 import me.feseis.fish.logistics.state.WaybillStateMachine;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchWaybillOperationVO;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -38,6 +41,7 @@ public class WaybillLostService {
     private final WaybillTraceService traceService;
     private final WaybillStateMachine stateMachine;
     private final DeliveryTaskGuard deliveryTaskGuard;
+    private final LogisticsSmsClient smsClient;
     private final TransactionTemplate transactionTemplate;
 
     public WorkbenchWaybillOperationVO markLost(String waybillId, String operatorName,
@@ -80,6 +84,19 @@ public class WaybillLostService {
             exceptionMapper.insert(row);
             traceService.write(waybillId, OP_SYSTEM, null, name, TRACE_LOST, to, null,
                     LocalDateTime.now());
+
+            String senderPhone = locked.getSenderPhone();
+            String waybillNo = locked.getWaybillNo();
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        smsClient.sendLostNotice(senderPhone, waybillNo, waybillId);
+                    }
+                });
+            } else {
+                smsClient.sendLostNotice(senderPhone, waybillNo, waybillId);
+            }
 
             return new WorkbenchWaybillOperationVO(waybillId, locked.getWaybillNo(),
                     to.status(), to.bizStatus(), to.exceptionStatus());

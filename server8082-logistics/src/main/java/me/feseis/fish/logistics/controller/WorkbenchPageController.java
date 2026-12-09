@@ -48,6 +48,12 @@ public class WorkbenchPageController {
         return page(refreshToken, "/workbench/tools.html");
     }
 
+    @GetMapping("/workbench/accounts")
+    public String accounts(
+            @CookieValue(name = WorkbenchConstants.REFRESH_COOKIE, required = false) String refreshToken) {
+        return page(refreshToken, "/workbench/accounts.html");
+    }
+
     @GetMapping("/workbench/staff")
     public String staff(
             @CookieValue(name = WorkbenchConstants.REFRESH_COOKIE, required = false) String refreshToken) {

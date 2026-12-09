@@ -12,6 +12,8 @@ import me.feseis.fish.logistics.vo.insurance.WaybillInsuranceVO;
 public record WorkbenchWaybillDetailRespVO(
         String waybillId,
         String waybillNo,
+        String pickupCode,
+        String receiverCode,
         Integer status,
         Integer bizStatus,
         Integer exceptionStatus,

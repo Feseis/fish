@@ -305,6 +305,9 @@ public class PaymentService {
         if (updated != 1) {
             throw BizException.of(ErrorCode.PAYMENT_STATUS_INVALID, "支付单当前状态不允许支付");
         }
+        if (!finalDuplicate) {
+            paymentPaidService.notifyPaySuccess(paymentId);
+        }
         return toResponse(paymentMapper.findById(paymentId)
                 .orElseThrow(() -> BizException.of(ErrorCode.PAYMENT_NOT_FOUND)));
     }

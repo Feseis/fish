@@ -84,6 +84,7 @@ public class WaybillAdminService {
                 : siteMapper.findById(row.getCurrentSiteId()).orElse(null);
         return new WorkbenchWaybillDetailRespVO(
                 row.getWaybillId(), row.getWaybillNo(),
+                row.getPickupCode(), row.getReceiverCode(),
                 row.getStatus(), row.getBizStatus(), row.getExceptionStatus(), row.getRouteDirection(),
                 row.getPayStatus(),
                 row.getSenderName(), row.getSenderPhone(),

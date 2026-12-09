@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.auth.api.AuthApiPaths;
+import me.feseis.fish.auth.api.dto.AccountAdminPageRespDTO;
 import me.feseis.fish.auth.api.dto.AccountLookupRespDTO;
 import me.feseis.fish.auth.api.dto.AuditDecisionRespDTO;
 import me.feseis.fish.auth.api.dto.RoleGrantReqDTO;
@@ -84,6 +85,35 @@ public class AuthClient {
         }
         if (decision == null || !decision.approved()) {
             throw BizException.of(ErrorCode.AUDIT_UNAVAILABLE);
+        }
+    }
+
+    /** 工作台账号总览：只读分页，账号状态与姓名以 auth 为准。 */
+    public AccountAdminPageRespDTO listAccounts(int page, int size) {
+        try {
+            AccountAdminPageRespDTO response = authRestClient.get()
+                    .uri(uriBuilder -> uriBuilder
+                            .path(AuthApiPaths.ACCOUNTS_INTERNAL)
+                            .queryParam("page", page)
+                            .queryParam("size", size)
+                            .build())
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError,
+                            (request, resp) -> {
+                                throw BizException.of(ErrorCode.INVALID_PARAM);
+                            })
+                    .onStatus(HttpStatusCode::is5xxServerError,
+                            (request, resp) -> {
+                                throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+                            })
+                    .body(AccountAdminPageRespDTO.class);
+            if (response == null) {
+                throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
+            }
+            return response;
+        } catch (RestClientException e) {
+            log.warn("auth 账号列表查询失败: {}", e.getMessage());
+            throw BizException.of(ErrorCode.AUTH_UNAVAILABLE);
         }
     }
 

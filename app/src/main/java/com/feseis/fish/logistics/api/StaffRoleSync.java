@@ -36,6 +36,7 @@ public final class StaffRoleSync {
         LogisticsApiProvider.get(context).getStaffMe(token, result -> {
             if (result.isSuccess() && result.getData() != null) {
                 AccountStore.updateStaffRole(accountId, result.getData().getStaffRole());
+                AccountStore.updateSiteName(accountId, result.getData().getSiteName());
                 AccountStore.addRole(accountId, 2);
                 LoginResult session = SessionStore.get().getSession();
                 if (session != null && accountId.equals(session.getAccountId())) {

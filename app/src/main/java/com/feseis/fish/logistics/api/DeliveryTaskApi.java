@@ -1,6 +1,7 @@
 package com.feseis.fish.logistics.api;
 
 import com.feseis.fish.core.api.ApiCallback;
+import com.feseis.fish.logistics.model.BatchDeliveryResult;
 import com.feseis.fish.logistics.model.DeliveryTask;
 
 import java.util.List;
@@ -17,6 +18,9 @@ public interface DeliveryTaskApi {
     void startTask(String deliveryTaskId, ApiCallback<Void> callback);
 
     void finishTask(String deliveryTaskId, ApiCallback<Void> callback);
+
+    /** 演示入口：一键签收剩余票并结束任务。 */
+    void batchDeliver(String deliveryTaskId, ApiCallback<BatchDeliveryResult> callback);
 
     /** 签收：signType 1 本人，2 他人代收；receiverCode 为 6 位收件码。 */
     void sign(String waybillId, int signType, String signName, String signPhone,

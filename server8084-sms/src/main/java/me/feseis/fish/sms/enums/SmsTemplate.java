@@ -24,6 +24,16 @@ public enum SmsTemplate {
     SIGN_NOTICE("NOTICE", "您的快件 {1} 已签收，感谢使用飞鱼速递", 1, -1, -1),
     PROXY_SIGN_NOTICE("NOTICE", "您的快件 {1} 已由 {2} 代收，如有疑问请联系快递员", 2, -1, -1),
     RECEIVER_CODE("NOTICE", "您的快件 {1} 收件码为 {2}，请当面出示给快递员", 2, 1, -1),
+    LOST_NOTICE("NOTICE", "您的快件 {1} 已登记丢失，可在 App 售后中申请理赔", 1, -1, -1),
+    CLAIM_SUBMITTED_NOTICE("NOTICE", "您的快件 {1} 理赔申请已受理，理赔单号 {2}，可在 App 售后查看进度", 2, -1, -1),
+    CLAIM_APPROVED_NOTICE("NOTICE", "您的快件 {1} 理赔已审核通过，核定赔付 {2} 元，我们将尽快安排赔付", 2, -1, -1),
+    CLAIM_PAID_NOTICE("NOTICE", "您的快件 {1} 理赔已赔付，赔付金额 {2} 元，赔付单号 {3}", 3, -1, -1),
+    CLAIM_REJECTED_NOTICE("NOTICE", "您的快件 {1} 理赔申请未通过，原因：{2}，可在 App 售后查看详情", 2, -1, -1),
+    PICKUP_NOTICE("NOTICE", "您的快件 {1} 已揽收，运输轨迹可在 App 查看", 1, -1, -1),
+    DELIVERY_FAIL_NOTICE("NOTICE", "您的快件 {1} 本次派送未成功，请保持电话畅通，或联系快递员", 1, -1, -1),
+    RETURN_SIGN_NOTICE("NOTICE", "您的快件 {1} 退回件已签收", 1, -1, -1),
+    PAY_SUCCESS_NOTICE("NOTICE", "您的快件运费 {1} 元已支付成功，支付单号 {2}", 2, -1, -1),
+    REFUND_DONE_NOTICE("NOTICE", "您的退款 {1} 元已原路退回，退款单号 {2}", 2, -1, -1),
     ALERT_NOTICE("NOTICE", "系统告警：{1}", 1, -1, -1);
 
     private static final String SIGN_PREFIX = "【飞鱼速递】";
@@ -81,6 +91,24 @@ public enum SmsTemplate {
 
     public String messageType() {
         return messageType;
+    }
+
+    /** 模板所属业务分组，发送到 pbox 时作为 businessCode/businessName。 */
+    public Business business() {
+        return switch (this) {
+            case LOGIN_CODE -> new Business("AUTH", "认证");
+            case PAY_REMIND, PAY_REMIND_FINAL, ARREARS_REMIND, PAY_SUCCESS_NOTICE,
+                    REFUND_DONE_NOTICE, ALERT_NOTICE -> new Business("PAYMENT", "支付");
+            case CLAIM_SUBMITTED_NOTICE, CLAIM_APPROVED_NOTICE, CLAIM_PAID_NOTICE,
+                    CLAIM_REJECTED_NOTICE -> new Business("CLAIM", "理赔");
+            case SIGN_NOTICE, PROXY_SIGN_NOTICE, RECEIVER_CODE, ARRIVAL_NOTICE,
+                    PICKUP_NOTICE, DELIVERY_FAIL_NOTICE, RETURN_SIGN_NOTICE, LOST_NOTICE ->
+                    new Business("LOGISTICS", "物流");
+        };
+    }
+
+    /** pbox 业务标签：code 用于分组，name 用于展示。 */
+    public record Business(String code, String name) {
     }
 
     private static String fill(String template, List<String> params) {

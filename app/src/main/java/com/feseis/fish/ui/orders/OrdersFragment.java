@@ -43,6 +43,10 @@ public class OrdersFragment extends Fragment {
 
     private static final int PAGE_SIZE = 20;
     private static final long SEARCH_DEBOUNCE_MS = 300L;
+    public static final String SCOPE_SENT = "sent";
+    public static final String SCOPE_RECEIVED = "received";
+    private static final String ARG_SCOPE = "arg_scope";
+    private static final String ARG_SHOW_UNPAID = "arg_show_unpaid";
     private static final String TAB_ALL = "all";
     private static final String TAB_UNPAID = "unpaid";
     private static final String TAB_PICKUP = "pickup";
@@ -63,12 +67,23 @@ public class OrdersFragment extends Fragment {
     private View guestView;
     private String tab = TAB_ALL;
     private String keyword = "";
+    private String scope = SCOPE_SENT;
+    private boolean showUnpaid = true;
     private final Handler searchHandler = new Handler(Looper.getMainLooper());
     private final Runnable searchRunnable = this::applySearch;
     private int requestSeq;
     private int nextPage = 1;
     private boolean loading;
     private boolean hasMore = true;
+
+    public static OrdersFragment newInstance(String scope, boolean showUnpaid) {
+        OrdersFragment fragment = new OrdersFragment();
+        Bundle args = new Bundle();
+        args.putString(ARG_SCOPE, scope);
+        args.putBoolean(ARG_SHOW_UNPAID, showUnpaid);
+        fragment.setArguments(args);
+        return fragment;
+    }
 
     @Nullable
     @Override
@@ -109,6 +124,14 @@ public class OrdersFragment extends Fragment {
         this.adapter = new WaybillAdapter(this::openDetail);
         this.recyclerView.setLayoutManager(new LinearLayoutManager(requireContext()));
         this.recyclerView.setAdapter(this.adapter);
+        Bundle args = this.getArguments();
+        if (args != null) {
+            this.scope = args.getString(ARG_SCOPE, SCOPE_SENT);
+            this.showUnpaid = args.getBoolean(ARG_SHOW_UNPAID, true);
+        }
+        if (SCOPE_RECEIVED.equals(this.scope)) {
+            this.searchInput.setHint(R.string.orders_search_hint_received);
+        }
         this.setupTabs();
         this.recyclerView.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override
@@ -156,7 +179,9 @@ public class OrdersFragment extends Fragment {
 
     private void setupTabs() {
         this.addTab(R.string.orders_tab_all, TAB_ALL);
-        this.addTab(R.string.orders_tab_unpaid, TAB_UNPAID);
+        if (this.showUnpaid) {
+            this.addTab(R.string.orders_tab_unpaid, TAB_UNPAID);
+        }
         this.addTab(R.string.orders_tab_pickup, TAB_PICKUP);
         this.addTab(R.string.orders_tab_shipping, TAB_SHIPPING);
         this.addTab(R.string.orders_tab_completed, TAB_COMPLETED);
@@ -262,7 +287,7 @@ public class OrdersFragment extends Fragment {
         this.loading = true;
         int page = refresh ? 1 : this.nextPage;
         int seq = ++this.requestSeq;
-        this.api.listWaybills(page, PAGE_SIZE, this.tab, this.keyword, result -> {
+        this.api.listWaybills(page, PAGE_SIZE, this.tab, this.scope, this.keyword, result -> {
             if (seq != this.requestSeq) {
                 return;
             }

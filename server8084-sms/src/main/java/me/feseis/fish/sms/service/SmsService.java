@@ -44,7 +44,7 @@ public class SmsService {
         String failReason = null;
         RuntimeException unexpected = null;
         try {
-            pboxClient.send(req.targetPhone(), template.render(req.params()), template.messageType());
+            pboxClient.send(req.targetPhone(), template.render(req.params()), template.business());
         } catch (BizException e) {
             result = RESULT_FAILURE;
             failReason = e.getMessage();

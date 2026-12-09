@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.payment.api.dto.BizTerminatedReqDTO;
 import me.feseis.fish.payment.api.dto.BizTerminatedRespDTO;
+import me.feseis.fish.payment.client.PaymentSmsClient;
 import me.feseis.fish.payment.mapper.PaymentMapper;
 import me.feseis.fish.payment.mapper.PaymentOutboxMapper;
 import me.feseis.fish.payment.mapper.RefundMapper;
@@ -50,6 +51,7 @@ public class PaymentSettlementService {
     private final PaymentOutboxMapper paymentOutboxMapper;
     private final PaymentNoGenerator paymentNoGenerator;
     private final AlipayPaymentService alipayPaymentService;
+    private final PaymentSmsClient smsClient;
     private final TransactionTemplate transactionTemplate;
 
     public BizTerminatedRespDTO settle(BizTerminatedReqDTO req) {
@@ -132,6 +134,20 @@ public class PaymentSettlementService {
                     refund.getRefundId());
             return null;
         });
+        sendRefundDoneNotice(payment, refund);
+    }
+
+    /** 退款成功通知付款人：短事务已提交后直接发送，失败只记录，不影响结算。 */
+    private void sendRefundDoneNotice(PaymentRow payment, RefundRow refund) {
+        try {
+            boolean sent = smsClient.sendRefundDone(payment.getPayerPhone(), refund.getAmount(),
+                    refund.getRefundNo(), refund.getRefundId());
+            if (!sent) {
+                log.warn("退款完成通知未送达 refundNo={}", refund.getRefundNo());
+            }
+        } catch (RuntimeException e) {
+            log.warn("退款完成通知发送异常 refundNo={}: {}", refund.getRefundNo(), e.getMessage());
+        }
     }
 
     private static int refundSourceOf(int bizType) {

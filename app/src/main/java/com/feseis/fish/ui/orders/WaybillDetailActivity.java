@@ -63,6 +63,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
     private TextView pickupCodeView;
     private View receiverCodeRow;
     private TextView receiverCodeView;
+    private TextView receiverCodeHint;
     private TextView senderView;
     private TextView senderContactView;
     private TextView receiverView;
@@ -139,6 +140,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.pickupCodeView = this.findViewById(R.id.tv_detail_pickup_code);
         this.receiverCodeRow = this.findViewById(R.id.row_detail_receiver_code);
         this.receiverCodeView = this.findViewById(R.id.tv_detail_receiver_code);
+        this.receiverCodeHint = this.findViewById(R.id.tv_detail_receiver_code_hint);
         this.senderView = this.findViewById(R.id.tv_detail_sender);
         this.senderContactView = this.findViewById(R.id.tv_detail_sender_contact);
         this.receiverView = this.findViewById(R.id.tv_detail_receiver);
@@ -153,8 +155,20 @@ public class WaybillDetailActivity extends AppCompatActivity {
         this.claimRow = this.findViewById(R.id.row_detail_claim);
         this.claimView = this.findViewById(R.id.tv_detail_claim);
         this.claimButton = this.findViewById(R.id.btn_detail_claim);
-        this.claimButton.setOnClickListener(v ->
-                this.startActivity(ClaimApplyActivity.newIntent(this, this.waybillId)));
+        this.claimButton.setOnClickListener(v -> {
+            if (this.waybill == null) {
+                return;
+            }
+            this.startActivity(ClaimApplyActivity.newIntent(this, this.waybillId,
+                    this.isBaseLiability(), this.waybill.getWaybillNo(),
+                    this.waybill.getClaimCoverageLimit()));
+        });
+        this.claimRow.setOnClickListener(v -> {
+            if (this.latestClaim != null) {
+                this.startActivity(ClaimDetailActivity.newIntent(this,
+                        this.latestClaim.getClaimId()));
+            }
+        });
         this.traceContainer = this.findViewById(R.id.ll_detail_traces);
         this.payButton = this.findViewById(R.id.btn_detail_pay);
         this.cancelButton = this.findViewById(R.id.btn_detail_cancel);
@@ -241,6 +255,8 @@ public class WaybillDetailActivity extends AppCompatActivity {
         boolean hasReceiverCode = receiverCode != null && !receiverCode.isEmpty();
         this.receiverCodeRow.setVisibility(hasReceiverCode ? View.VISIBLE : View.GONE);
         this.receiverCodeView.setText(hasReceiverCode ? receiverCode : "");
+        this.receiverCodeHint.setVisibility(
+                hasReceiverCode && !this.waybill.isOwner() ? View.VISIBLE : View.GONE);
 
         this.senderView.setText(this.waybill.getSender().fullAddress());
         this.senderContactView.setText(this.contactOf(this.waybill.getSender()));
@@ -299,12 +315,7 @@ public class WaybillDetailActivity extends AppCompatActivity {
         if (this.waybill == null) {
             return;
         }
-        boolean insured = this.waybill.getInsuranceProductName() != null
-                && !this.waybill.getInsuranceProductName().isEmpty();
-        boolean eligible = insured
-                && this.waybill.getBizStatus() == 0
-                && this.waybill.getExceptionStatus() == 1
-                && (this.waybill.getPayStatus() == 1 || this.waybill.getPayStatus() == 2);
+        boolean eligible = this.waybill.isClaimable();
         if (this.latestClaim != null) {
             this.claimRow.setVisibility(View.VISIBLE);
             this.claimView.setText(this.getString(R.string.waybill_detail_claim_status,
@@ -324,6 +335,11 @@ public class WaybillDetailActivity extends AppCompatActivity {
             return;
         }
         this.claimRow.setVisibility(View.GONE);
+    }
+
+    /** 后端下发的赔付来源：2 表示基础承运责任。 */
+    private boolean isBaseLiability() {
+        return this.waybill.getClaimCoverageSource() == 2;
     }
 
     private String claimStatusText(int status) {

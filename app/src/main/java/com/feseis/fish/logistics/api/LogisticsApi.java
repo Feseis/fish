@@ -60,8 +60,8 @@ public interface LogisticsApi {
     /** 物品类别字典，公开接口。 */
     void listItemCategories(ApiCallback<List<ItemCategory>> callback);
 
-    /** 当前账号运单列表，按创建时间倒序；tab 见服务端 all/unpaid/pickup/shipping/completed/other。 */
-    void listWaybills(int page, int size, String tab, String keyword,
+    /** 当前账号运单列表，按创建时间倒序；tab 见服务端 all/unpaid/pickup/shipping/completed/other；scope=all/sent/received。 */
+    void listWaybills(int page, int size, String tab, String scope, String keyword,
                       ApiCallback<List<Waybill>> callback);
 
     void getWaybill(String waybillId, ApiCallback<Waybill> callback);
@@ -126,6 +126,9 @@ public interface LogisticsApi {
     /** 结束派送：任务 1 → 2。 */
     void finishDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback);
 
+    /** 演示入口：一键签收任务内所有未处理票并结束任务。 */
+    void batchDeliver(String deliveryTaskId, ApiCallback<com.feseis.fish.logistics.model.BatchDeliveryResult> callback);
+
     /** 司机：分配给我的交接单；scope=active 默认待发/在途，history 看已到达/已作废。 */
     void listStaffHandovers(String scope, ApiCallback<List<StaffHandover>> callback);
 
@@ -150,6 +153,9 @@ public interface LogisticsApi {
 
     /** 当前账号的理赔列表。 */
     void listClaims(int page, int size, ApiCallback<List<Claim>> callback);
+
+    /** 理赔单详情。 */
+    void getClaim(String claimId, ApiCallback<Claim> callback);
 
     /** 撤销待审核理赔。 */
     void cancelClaim(String claimId, ApiCallback<Claim> callback);

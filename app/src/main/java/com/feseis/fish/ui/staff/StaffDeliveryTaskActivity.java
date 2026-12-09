@@ -26,6 +26,7 @@ import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.logistics.api.DeliveryTaskApi;
 import com.feseis.fish.logistics.api.DeliveryTaskApiProvider;
+import com.feseis.fish.logistics.model.BatchDeliveryResult;
 import com.feseis.fish.logistics.model.DeliveryTask;
 import com.feseis.fish.logistics.model.DeliveryTaskItem;
 import com.feseis.fish.ui.orders.WaybillUi;
@@ -220,7 +221,7 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
         } else if (this.task.getStatus() == DeliveryTask.STATUS_DELIVERING) {
             this.actionButton.setVisibility(View.VISIBLE);
             this.actionButton.setEnabled(true);
-            this.actionButton.setText(R.string.delivery_task_finish);
+            this.actionButton.setText(R.string.delivery_task_batch_deliver);
         } else {
             this.actionButton.setVisibility(View.GONE);
         }
@@ -240,7 +241,7 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
         if (this.task.getStatus() == DeliveryTask.STATUS_PENDING) {
             this.startTask();
         } else if (this.task.getStatus() == DeliveryTask.STATUS_DELIVERING) {
-            this.confirmFinish();
+            this.confirmBatchDeliver();
         }
     }
 
@@ -268,43 +269,42 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
         });
     }
 
-    private void confirmFinish() {
+    private void confirmBatchDeliver() {
         int pending = this.pendingCount();
-        String message = pending > 0
-                ? getString(R.string.delivery_task_finish_pending_confirm, pending)
-                : getString(R.string.delivery_task_finish_confirm);
+        if (pending <= 0) {
+            Toast.makeText(this, R.string.delivery_task_batch_deliver_none,
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
         new MaterialAlertDialogBuilder(this)
-                .setMessage(message)
+                .setMessage(getString(R.string.delivery_task_batch_deliver_confirm, pending))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delivery_task_finish,
-                        (dialog, which) -> this.finishTask())
+                .setPositiveButton(R.string.delivery_task_batch_deliver,
+                        (dialog, which) -> this.batchDeliver())
                 .show();
     }
 
-    private void finishTask() {
+    private void batchDeliver() {
         this.actionButton.setEnabled(false);
-        this.actionButton.setText(R.string.delivery_task_submitting);
-        this.api.finishTask(this.task.getDeliveryTaskId(), result -> {
+        this.actionButton.setText(R.string.delivery_task_batch_deliver_submitting);
+        this.api.batchDeliver(this.task.getDeliveryTaskId(), result -> {
             if (this.isFinishing() || this.isDestroyed()) {
                 return;
             }
-            if (!result.isSuccess()) {
+            if (!result.isSuccess() || result.getData() == null) {
                 this.renderAction();
                 Toast.makeText(this,
-                        getString(R.string.delivery_task_finish_failed,
+                        getString(R.string.delivery_task_batch_deliver_failed,
                                 describe(result.getError())),
-                        Toast.LENGTH_SHORT).show();
+                        Toast.LENGTH_LONG).show();
                 return;
             }
-            this.task.setStatus(DeliveryTask.STATUS_COMPLETED, "已完成");
-            this.task.setCompletedAt(now());
-            this.renderHeader();
-            this.renderAction();
-            int failed = this.task.getFailedItems();
-            Toast.makeText(this, failed > 0
-                            ? getString(R.string.delivery_task_finish_success_with_failed, failed)
-                            : getString(R.string.delivery_task_finish_success),
-                    Toast.LENGTH_SHORT).show();
+            BatchDeliveryResult data = result.getData();
+            Toast.makeText(this,
+                    getString(R.string.delivery_task_batch_deliver_success,
+                            data.getSigned(), data.getSkipped(), data.getFailed()),
+                    Toast.LENGTH_LONG).show();
+            this.load();
         });
     }
 

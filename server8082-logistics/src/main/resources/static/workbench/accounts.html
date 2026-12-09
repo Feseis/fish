@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>飞鱼速递 · 账号管理</title>
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261207f">
+</head>
+<body data-page="accounts" data-title="账号管理">
+
+<main>
+    <div class="page-head">
+        <h1>账号管理</h1>
+        <span id="accountTotal" class="muted">共 — 个账号</span>
+        <span class="spacer"></span>
+        <button id="btnReload">刷新</button>
+    </div>
+
+    <section class="card">
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>手机号</th>
+                    <th>姓名</th>
+                    <th>用户角色</th>
+                    <th>状态</th>
+                    <th>注册时间</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <button id="btnPrev">上一页</button>
+            <span id="pageInfo"></span>
+            <button id="btnNext">下一页</button>
+        </div>
+    </section>
+</main>
+
+<script src="/workbench/assets/common.js?v=20261207a"></script>
+<script src="/workbench/assets/shell.js?v=20261207a"></script>
+<script>
+    const esc = WB.escapeHtml;
+    const time = WB.formatTime;
+    const API = '/logistics/workbench/accounts';
+    const state = { page: 1, size: 20, total: 0 };
+
+    function statusBadge(status) {
+        if (status === 1) return '<span class="badge ok">正常</span>';
+        if (status === 2) return '<span class="badge warn">冻结</span>';
+        if (status === 3) return '<span class="badge gray">注销</span>';
+        return '<span class="badge gray">—</span>';
+    }
+
+    async function load() {
+        try {
+            const data = await WB.api(API + '?page=' + state.page + '&size=' + state.size);
+            state.total = data.total || 0;
+            render(data.items || []);
+            renderPager();
+            document.getElementById('accountTotal').textContent = `共 ${state.total} 个账号`;
+        } catch (e) {
+            document.getElementById('rows').innerHTML =
+                `<tr><td colspan="5" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+            document.getElementById('accountTotal').textContent = '共 — 个账号';
+        }
+    }
+
+    function render(items) {
+        const body = document.getElementById('rows');
+        if (!items.length) {
+            body.innerHTML = '<tr><td colspan="5" class="empty">系统中还没有注册账号</td></tr>';
+            return;
+        }
+        body.innerHTML = items.map(item => `
+            <tr>
+                <td class="mono">${esc(item.phone)}</td>
+                <td>${esc(item.realName || '—')}</td>
+                <td>${item.roles && item.roles.length
+                    ? esc(item.roles.join('、'))
+                    : '<span class="muted">—</span>'}</td>
+                <td>${statusBadge(item.status)}</td>
+                <td>${item.createdAt ? time(item.createdAt) : '<span class="muted">—</span>'}</td>
+            </tr>`).join('');
+    }
+
+    function renderPager() {
+        const pages = Math.max(1, Math.ceil(state.total / state.size));
+        document.getElementById('pageInfo').textContent =
+            `第 ${state.page} / ${pages} 页 · 共 ${state.total} 条`;
+        document.getElementById('btnPrev').disabled = state.page <= 1;
+        document.getElementById('btnNext').disabled = state.page >= pages;
+    }
+
+    document.getElementById('btnReload').addEventListener('click', load);
+    document.getElementById('btnPrev').addEventListener('click', () => {
+        if (state.page > 1) { state.page -= 1; load(); }
+    });
+    document.getElementById('btnNext').addEventListener('click', () => {
+        if (state.page * state.size < state.total) { state.page += 1; load(); }
+    });
+
+    WB.boot().then(ok => {
+        if (ok) {
+            load();
+        }
+    });
+</script>
+</body>
+</html>

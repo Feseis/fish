@@ -77,8 +77,9 @@ public class WaybillController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(defaultValue = "all") String tab,
+            @RequestParam(defaultValue = "all") String scope,
             @RequestParam(defaultValue = "") String keyword) {
-        return waybillService.list(accountId, accountPhone, page, size, tab, keyword);
+        return waybillService.list(accountId, accountPhone, page, size, tab, scope, keyword);
     }
 
     @PostMapping("/{waybillId}/cancel")

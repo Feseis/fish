@@ -1,11 +1,6 @@
 package com.feseis.fish.ui.settings;
 
-import android.content.Context;
 import android.content.res.ColorStateList;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -13,7 +8,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.feseis.fish.R;
@@ -105,30 +99,13 @@ public class AccountAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder
         int color = AVATAR_COLORS[(account.getAccountId().hashCode() & 0x7fffffff)
                 % AVATAR_COLORS.length];
         avatar.setBackgroundTintList(ColorStateList.valueOf(color));
-        nickname.setText(nicknameWithOccupation(nickname.getContext(), account));
-        phone.setText(account.getPhone() == null ? "" : account.getPhone());
+        nickname.setText(AccountFormat.displayName(nickname.getContext(), account));
+        phone.setText(AccountFormat.detailLine(phone.getContext(), account));
         status.setText(statusText(account));
         status.setVisibility(account.isExpired() ? View.VISIBLE : View.GONE);
         check.setVisibility(account.getAccountId().equals(activeId) ? View.VISIBLE : View.GONE);
         row.setAlpha(account.isExpired() ? 0.55f : 1f);
         row.setOnClickListener(v -> listener.onAccountClick(account));
-    }
-
-    /** 昵称后追加淡灰色小号职业标签；昵称缺失时用「飞鱼用户 + 手机尾号」。 */
-    private static CharSequence nicknameWithOccupation(Context context,
-                                                       AccountStore.Account account) {
-        String name = AccountFormat.displayName(context, account);
-        String occupation = AccountFormat.occupationLabel(context, account);
-        SpannableStringBuilder builder = new SpannableStringBuilder(name)
-                .append("  ")
-                .append(occupation);
-        int start = name.length();
-        int end = builder.length();
-        builder.setSpan(new RelativeSizeSpan(0.75f), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        builder.setSpan(new ForegroundColorSpan(
-                        ContextCompat.getColor(context, R.color.fish_text_muted)),
-                start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        return builder;
     }
 
     /** 失效原因文案：过期、冻结、注销分别提示。 */

@@ -1,7 +1,7 @@
 # 支付服务接口契约
 
 用途：物流服务与客户端对接依据。改接口前读；与其他文档冲突时以本文为准。
-更新日期：2026-12-04
+更新日期：2026-12-09
 
 ## 1 服务信息
 
@@ -159,6 +159,8 @@
 
 反向通知：支付成功后 payment 在本地事务内写 `payment_outbox(event_type=3)`，由 dispatch 投递 `POST /logistics/internal/waybills/paid`，回写运单 `pay_status=1`。`mock-pay` 返回前同步尝试投递一次；失败由 `PaymentOutboxJob` 每 60 秒按 `next_retry_at` 重试，也可调用 `/payment/internal/outbox/dispatch` 立即补投。目标地址由 `payment.logistics.base-url` 配置。
 
+支付成功入账事务提交后，给付款人（支付单 `payer_phone` 快照）发送 `PAY_SUCCESS_NOTICE` 短信（运费金额、支付单号）。仅首次入账成功发送；重复支付、重复回调与关闭后迟到支付不重发。发送失败只记日志，不影响入账与运单回写。
+
 ## 8 业务终止结算
 
 `POST /payment/internal/biz-terminated`，由 logistics 投递 `event_outbox(event_type=3)` 时调用。
@@ -184,6 +186,8 @@
 ```
 
 支付宝渠道调 `alipay.trade.refund`，成功后写 `channel_refund_no=ALIPAY-R-{refundNo}` 并写 `payment_outbox(event_type=2)`；失败保持 `status=1`，由 `RefundRetryJob` 每 5 分钟重试（渠道按 `out_request_no` 幂等）。模拟渠道写 `channel_refund_no=MOCK-R-{refundNo}`。
+
+退款成功（模拟渠道即时退款，以及 `RefundRetryService` 重试成功）事务提交后，给付款人发送 `REFUND_DONE_NOTICE` 短信（退款金额、退款单号）；同一退款单只发一次，重复事件或重复投递不重发。发送失败只记日志，不影响退款状态。
 
 ## 8.1 理赔赔付
 

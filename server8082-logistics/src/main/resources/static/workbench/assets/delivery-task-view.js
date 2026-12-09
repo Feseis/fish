@@ -136,6 +136,7 @@ window.WBDeliveryView = (function () {
                 ${infoItem('任务号', esc(data.deliveryTaskNo || '—'), true)}
                 ${infoItem('区县汇总', esc(data.areaSummary || '—'))}
                 ${infoItem('快递员', esc(data.courierName || '—'))}
+                ${infoItem('手机号', esc(data.courierPhone || '—'), true)}
                 ${infoItem('状态', statusBadge(data.status))}
                 ${infoItem('进度', `${data.signedItems}/${data.totalItems}${failed}`)}
                 ${infoItem('创建', time(data.createdAt))}

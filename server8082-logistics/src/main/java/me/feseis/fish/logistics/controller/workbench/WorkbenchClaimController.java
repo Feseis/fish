@@ -8,6 +8,7 @@ import me.feseis.fish.logistics.service.workbench.WorkbenchAuditService;
 import me.feseis.fish.logistics.support.ClaimEvidenceStorage;
 import me.feseis.fish.logistics.vo.claim.ClaimAuditReqVO;
 import me.feseis.fish.logistics.vo.claim.ClaimCreateReqVO;
+import me.feseis.fish.logistics.vo.claim.ClaimPrecheckRespVO;
 import me.feseis.fish.logistics.vo.claim.ClaimRejectReqVO;
 import me.feseis.fish.logistics.vo.claim.ClaimVO;
 import me.feseis.fish.logistics.vo.workbench.admin.WorkbenchPageVO;
@@ -41,6 +42,12 @@ public class WorkbenchClaimController {
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size) {
         return claimService.listAdmin(status, keyword, page, size);
+    }
+
+    /** 代录预检：按运单号返回摘要、保障/基础责任与可理赔类型。 */
+    @GetMapping("/claims/precheck")
+    public ClaimPrecheckRespVO precheck(@RequestParam String waybillNo) {
+        return claimService.precheck(waybillNo);
     }
 
     @GetMapping("/claims/{claimId}")

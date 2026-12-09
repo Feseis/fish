@@ -56,6 +56,18 @@
                 android:padding="@dimen/fish_space_16">
 
                 <TextView
+                    android:id="@+id/tv_claim_base_hint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/fish_primary_soft"
+                    android:padding="@dimen/fish_space_12"
+                    android:text="@string/claim_base_liability_hint"
+                    android:textColor="@color/fish_primary_dark"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/tv_claim_type_label"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/claim_apply_type"
@@ -98,6 +110,23 @@
                         android:textStyle="bold" />
                 </com.google.android.material.textfield.TextInputLayout>
 
+                <TextView
+                    android:id="@+id/tv_claim_quick_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/fish_space_12"
+                    android:text="@string/claim_quick_label"
+                    android:textColor="@color/fish_text_secondary"
+                    android:textSize="12sp" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/cg_claim_quick_reasons"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/fish_space_8"
+                    app:chipSpacingHorizontal="@dimen/fish_space_8"
+                    app:chipSpacingVertical="@dimen/fish_space_8" />
+
                 <com.google.android.material.textfield.TextInputLayout
                     android:id="@+id/til_claim_reason"
                     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
@@ -109,7 +138,9 @@
                     app:boxCornerRadiusBottomStart="@dimen/fish_radius_control"
                     app:boxCornerRadiusTopEnd="@dimen/fish_radius_control"
                     app:boxCornerRadiusTopStart="@dimen/fish_radius_control"
-                    app:boxStrokeColor="@color/fish_primary">
+                    app:boxStrokeColor="@color/fish_primary"
+                    app:counterEnabled="true"
+                    app:counterMaxLength="255">
 
                     <com.google.android.material.textfield.TextInputEditText
                         android:id="@+id/et_claim_reason"

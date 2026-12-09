@@ -61,7 +61,7 @@ public class SavedAccountsActivity extends AppCompatActivity {
         this.emptyView = this.findViewById(R.id.tv_saved_accounts_empty);
         this.setupList();
         this.reload();
-        this.nicknameLoader.load(() -> {
+        this.nicknameLoader.load(this, () -> {
             if (this.isFinishing() || this.isDestroyed()) {
                 return;
             }

@@ -15,7 +15,6 @@ public record SmsProperties(@NotBlank String internalToken, @Valid @NotNull Pbox
 
     public record Pbox(
             @NotBlank String baseUrl,
-            @NotBlank String senderPhone,
             @NotBlank String apiCode
     ) {
     }

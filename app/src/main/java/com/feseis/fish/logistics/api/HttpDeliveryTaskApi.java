@@ -3,6 +3,7 @@ package com.feseis.fish.logistics.api;
 import android.content.Context;
 
 import com.feseis.fish.core.api.ApiCallback;
+import com.feseis.fish.logistics.model.BatchDeliveryResult;
 import com.feseis.fish.logistics.model.DeliveryTask;
 
 import java.util.List;
@@ -36,6 +37,11 @@ public final class HttpDeliveryTaskApi implements DeliveryTaskApi {
     @Override
     public void finishTask(String deliveryTaskId, ApiCallback<Void> callback) {
         this.api.finishDeliveryTask(deliveryTaskId, callback);
+    }
+
+    @Override
+    public void batchDeliver(String deliveryTaskId, ApiCallback<BatchDeliveryResult> callback) {
+        this.api.batchDeliver(deliveryTaskId, callback);
     }
 
     @Override

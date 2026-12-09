@@ -15,8 +15,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
- * 签收短信：寄件人固定一条已签收，他人代收时再给收件人一条代收通知。
- * 旁路通知，失败只记日志，不影响签收事务。
+ * 业务短信：签收、代收、收件码与丢失通知。
+ * 旁路通知，失败只记日志，不影响主事务。
  */
 @Slf4j
 @Component
@@ -26,6 +26,14 @@ public class LogisticsSmsClient {
     private static final String TEMPLATE_SIGN_NOTICE = "SIGN_NOTICE";
     private static final String TEMPLATE_PROXY_SIGN_NOTICE = "PROXY_SIGN_NOTICE";
     private static final String TEMPLATE_RECEIVER_CODE = "RECEIVER_CODE";
+    private static final String TEMPLATE_LOST_NOTICE = "LOST_NOTICE";
+    private static final String TEMPLATE_CLAIM_SUBMITTED_NOTICE = "CLAIM_SUBMITTED_NOTICE";
+    private static final String TEMPLATE_CLAIM_APPROVED_NOTICE = "CLAIM_APPROVED_NOTICE";
+    private static final String TEMPLATE_CLAIM_PAID_NOTICE = "CLAIM_PAID_NOTICE";
+    private static final String TEMPLATE_CLAIM_REJECTED_NOTICE = "CLAIM_REJECTED_NOTICE";
+    private static final String TEMPLATE_PICKUP_NOTICE = "PICKUP_NOTICE";
+    private static final String TEMPLATE_DELIVERY_FAIL_NOTICE = "DELIVERY_FAIL_NOTICE";
+    private static final String TEMPLATE_RETURN_SIGN_NOTICE = "RETURN_SIGN_NOTICE";
     private static final int BIZ_TYPE_WAYBILL = 1;
     private static final int RESULT_SUCCESS = 1;
 
@@ -44,6 +52,50 @@ public class LogisticsSmsClient {
     public void sendReceiverCode(String phone, String waybillNo, String receiverCode,
                                  String waybillId) {
         send(phone, TEMPLATE_RECEIVER_CODE, List.of(waybillNo, receiverCode), waybillId);
+    }
+
+    /** 登记丢件后通知寄件人，引导其到 App 售后申请理赔。 */
+    public void sendLostNotice(String phone, String waybillNo, String waybillId) {
+        send(phone, TEMPLATE_LOST_NOTICE, List.of(waybillNo), waybillId);
+    }
+
+    /** 理赔申请受理：告知寄件人理赔单号。 */
+    public void sendClaimSubmittedNotice(String phone, String waybillNo, String claimNo,
+                                         String waybillId) {
+        send(phone, TEMPLATE_CLAIM_SUBMITTED_NOTICE, List.of(waybillNo, claimNo), waybillId);
+    }
+
+    /** 理赔审核通过：amount 为已格式化的两位小数字符串。 */
+    public void sendClaimApprovedNotice(String phone, String waybillNo, String amount,
+                                        String waybillId) {
+        send(phone, TEMPLATE_CLAIM_APPROVED_NOTICE, List.of(waybillNo, amount), waybillId);
+    }
+
+    /** 理赔已赔付：amount 为已格式化的两位小数字符串。 */
+    public void sendClaimPaidNotice(String phone, String waybillNo, String amount,
+                                    String payoutNo, String waybillId) {
+        send(phone, TEMPLATE_CLAIM_PAID_NOTICE, List.of(waybillNo, amount, payoutNo), waybillId);
+    }
+
+    /** 理赔驳回：携带驳回原因。 */
+    public void sendClaimRejectedNotice(String phone, String waybillNo, String reason,
+                                        String waybillId) {
+        send(phone, TEMPLATE_CLAIM_REJECTED_NOTICE, List.of(waybillNo, reason), waybillId);
+    }
+
+    /** 揽收成功通知寄件人。 */
+    public void sendPickupNotice(String phone, String waybillNo, String waybillId) {
+        send(phone, TEMPLATE_PICKUP_NOTICE, List.of(waybillNo), waybillId);
+    }
+
+    /** 派送失败通知：正向派送发收件人，退回派送发寄件人。 */
+    public void sendDeliveryFailNotice(String phone, String waybillNo, String waybillId) {
+        send(phone, TEMPLATE_DELIVERY_FAIL_NOTICE, List.of(waybillNo), waybillId);
+    }
+
+    /** 退回件签收通知寄件人。 */
+    public void sendReturnSignNotice(String phone, String waybillNo, String waybillId) {
+        send(phone, TEMPLATE_RETURN_SIGN_NOTICE, List.of(waybillNo), waybillId);
     }
 
     private void send(String phone, String templateCode, List<String> params, String waybillId) {

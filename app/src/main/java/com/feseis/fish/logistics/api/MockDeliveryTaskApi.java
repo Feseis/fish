@@ -6,6 +6,7 @@ import android.os.Looper;
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.core.api.ApiResult;
 import com.feseis.fish.core.model.AuthError;
+import com.feseis.fish.logistics.model.BatchDeliveryResult;
 import com.feseis.fish.logistics.model.DeliveryTask;
 import com.feseis.fish.logistics.model.DeliveryTaskItem;
 
@@ -90,6 +91,37 @@ public final class MockDeliveryTaskApi implements DeliveryTaskApi {
         task.setStatus(DeliveryTask.STATUS_COMPLETED, "已完成");
         task.setCompletedAt(now());
         this.reply(ApiResult.<Void>success(null), callback);
+    }
+
+    @Override
+    public void batchDeliver(String deliveryTaskId, ApiCallback<BatchDeliveryResult> callback) {
+        DeliveryTask task = this.findTask(deliveryTaskId);
+        if (task == null) {
+            this.reply(MockDeliveryTaskApi.<BatchDeliveryResult>failure(
+                    AuthError.NOT_FOUND, "派送任务不存在"), callback);
+            return;
+        }
+        if (task.getStatus() != DeliveryTask.STATUS_DELIVERING) {
+            this.reply(MockDeliveryTaskApi.<BatchDeliveryResult>failure(
+                    AuthError.INVALID_PARAM, "当前任务状态不能一键派送"), callback);
+            return;
+        }
+        int signed = 0;
+        for (DeliveryTaskItem item : task.getItems()) {
+            if (!item.isPending()) {
+                continue;
+            }
+            if (item.isReturn()) {
+                item.markReturned(now());
+            } else {
+                item.markSigned(now());
+            }
+            signed++;
+        }
+        task.recomputeProgress();
+        task.setStatus(DeliveryTask.STATUS_COMPLETED, "已完成");
+        task.setCompletedAt(now());
+        this.reply(ApiResult.success(new BatchDeliveryResult(signed, 0, 0, true)), callback);
     }
 
     @Override

@@ -3,6 +3,7 @@ package me.feseis.fish.sms.client;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.sms.config.properties.SmsProperties;
+import me.feseis.fish.sms.enums.SmsTemplate;
 import me.feseis.fish.sms.exp.BizException;
 import me.feseis.fish.sms.exp.ErrorCode;
 import org.springframework.http.MediaType;
@@ -11,8 +12,8 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 /**
- * 走 fish-pbox 的短信投递：POST /sms/send-api，senderPhone 与 apiCode 配对识别发送方。
- * 只负责投递，不落库；apiCode 不入日志。
+ * 走 fish-pbox 的短信投递：POST /sms/send-api。
+ * pbox 按 apiCode 识别特殊发送方，请求体不再携带 senderPhone 或 messageType。
  */
 @Slf4j
 @Component
@@ -22,13 +23,13 @@ public class PboxClient {
     private final RestClient pboxRestClient;
     private final SmsProperties props;
 
-    public void send(String phone, String content, String messageType) {
+    public void send(String phone, String content, SmsTemplate.Business business) {
         PboxSendRequest body = new PboxSendRequest(
-                props.pbox().senderPhone(),
                 props.pbox().apiCode(),
                 phone,
                 content,
-                messageType);
+                business.code(),
+                business.name());
         try {
             pboxRestClient.post()
                     .uri("/sms/send-api")
@@ -68,11 +69,11 @@ public class PboxClient {
     }
 
     public record PboxSendRequest(
-            String senderPhone,
             String apiCode,
             String receiverPhone,
             String content,
-            String messageType
+            String businessCode,
+            String businessName
     ) {
     }
 

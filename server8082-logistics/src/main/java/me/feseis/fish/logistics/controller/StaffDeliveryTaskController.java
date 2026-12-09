@@ -5,6 +5,7 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.AuthInterceptor;
 import me.feseis.fish.logistics.service.DeliveryTaskStaffService;
+import me.feseis.fish.logistics.vo.workbench.BatchDeliveryRespVO;
 import me.feseis.fish.logistics.vo.workbench.DeliveryTaskVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -48,5 +49,13 @@ public class StaffDeliveryTaskController {
             @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
             @PathVariable String deliveryTaskId) {
         return deliveryTaskStaffService.finish(accountId, deliveryTaskId);
+    }
+
+    /** 演示入口：一键签收任务内所有未处理票并结束任务。 */
+    @PostMapping("/{deliveryTaskId}/batch-deliver")
+    public BatchDeliveryRespVO batchDeliver(
+            @RequestAttribute(AuthInterceptor.ATTR_ACCOUNT_ID) String accountId,
+            @PathVariable String deliveryTaskId) {
+        return deliveryTaskStaffService.batchDeliver(accountId, deliveryTaskId);
     }
 }

@@ -69,4 +69,28 @@ public final class AccountFormat {
         }
         return phone + " · " + occupation;
     }
+
+    /** 账号副行：手机号 · 网点 · 身份；空值自动跳过。 */
+    public static String detailLine(Context context, AccountStore.Account account) {
+        if (account == null) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        appendPart(builder, account.getPhone());
+        if (account.getRoles().contains(2)) {
+            appendPart(builder, account.getSiteName());
+        }
+        appendPart(builder, occupationLabel(context, account));
+        return builder.toString();
+    }
+
+    private static void appendPart(StringBuilder builder, String value) {
+        if (value == null || value.isEmpty()) {
+            return;
+        }
+        if (builder.length() > 0) {
+            builder.append(" · ");
+        }
+        builder.append(value);
+    }
 }

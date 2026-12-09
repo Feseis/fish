@@ -198,6 +198,11 @@ public final class AccountStore {
         update(accountId, account -> account.staffRole = staffRole);
     }
 
+    /** 缓存员工归属网点名，供账号切换页作为附属信息展示；普通账号为空。 */
+    public static synchronized void updateSiteName(String accountId, String siteName) {
+        update(accountId, account -> account.siteName = siteName == null ? "" : siteName);
+    }
+
     /** 补写角色，用于后台授予物流员工后自愈本地缓存。 */
     public static synchronized void addRole(String accountId, int role) {
         update(accountId, account -> {
@@ -273,6 +278,7 @@ public final class AccountStore {
                 account.nickname = json.optString("nickname", "");
                 account.roles = roles(json.optJSONArray("roles"));
                 account.staffRole = json.optInt("staffRole", 0);
+                account.siteName = json.optString("siteName", "");
                 account.accessToken = json.optString("accessToken", "");
                 account.accessExpiresAt = json.optString("accessExpiresAt", "");
                 account.refreshToken = json.optString("refreshToken", "");
@@ -301,6 +307,7 @@ public final class AccountStore {
                 json.put("nickname", account.nickname);
                 json.put("roles", new JSONArray(account.roles));
                 json.put("staffRole", account.staffRole);
+                json.put("siteName", account.siteName);
                 json.put("accessToken", account.accessToken);
                 json.put("accessExpiresAt", account.accessExpiresAt);
                 json.put("refreshToken", account.refreshToken);
@@ -342,6 +349,7 @@ public final class AccountStore {
         private String refreshToken;
         private long updatedAt;
         private int staffRole;
+        private String siteName;
         private boolean expired;
         private String expiredReason;
 
@@ -355,6 +363,7 @@ public final class AccountStore {
             this.accessExpiresAt = "";
             this.refreshToken = "";
             this.staffRole = 0;
+            this.siteName = "";
             this.expiredReason = "";
         }
 
@@ -382,6 +391,11 @@ public final class AccountStore {
         /** 物流岗位：1快递员 2客服 3司机；0 表示未缓存。 */
         public int getStaffRole() {
             return this.staffRole;
+        }
+
+        /** 员工归属网点名；普通账号为空。 */
+        public String getSiteName() {
+            return this.siteName;
         }
 
         public String getAccessToken() {

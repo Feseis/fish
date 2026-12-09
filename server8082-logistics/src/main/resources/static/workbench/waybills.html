@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>飞鱼速递 · 运单监管</title>
-<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261203d">
+<link rel="stylesheet" href="/workbench/assets/workbench.css?v=20261207f">
 </head>
 <body data-page="waybills" data-title="运单监管">
 
@@ -103,7 +103,7 @@
 <div id="toast" class="toast"></div>
 
 <script src="/workbench/assets/common.js?v=20261203d"></script>
-<script src="/workbench/assets/shell.js?v=20261203d"></script>
+<script src="/workbench/assets/shell.js?v=20261207a"></script>
 <script src="/workbench/assets/crud.js?v=20261203d"></script>
 <script>
     const esc = WB.escapeHtml;
@@ -291,6 +291,8 @@
                     <div class="detail-section">
                         <div class="detail-section-title">基础信息</div>
                         <div class="detail-grid">
+                            <div class="detail-item"><div class="k">寄件码</div><div class="v mono">${esc(detail.pickupCode || '—')}</div></div>
+                            <div class="detail-item"><div class="k">收件码</div><div class="v mono">${esc(detail.receiverCode || '—')}</div></div>
                             <div class="detail-item"><div class="k">运输状态</div><div class="v">${statusBadge(detail.status)}</div></div>
                             <div class="detail-item"><div class="k">业务状态</div><div class="v">${bizBadge(detail.bizStatus)}</div></div>
                             <div class="detail-item"><div class="k">异常</div><div class="v">${exceptionBadge(detail.exceptionStatus)}</div></div>

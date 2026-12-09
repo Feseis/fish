@@ -13,6 +13,7 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.AddressDraft;
+import com.feseis.fish.logistics.model.BatchDeliveryResult;
 import com.feseis.fish.logistics.model.BatchPickupResult;
 import com.feseis.fish.logistics.model.CancelReason;
 import com.feseis.fish.logistics.model.Claim;
@@ -246,11 +247,12 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
-    public void listWaybills(int page, int size, String tab, String keyword,
+    public void listWaybills(int page, int size, String tab, String scope, String keyword,
                              ApiCallback<List<Waybill>> callback) {
         String filter = tab == null || tab.isEmpty() ? "all" : tab;
+        String listScope = scope == null || scope.isEmpty() ? "all" : scope;
         String path = "/logistics/waybill?page=" + page + "&size=" + size
-                + "&tab=" + filter;
+                + "&tab=" + filter + "&scope=" + listScope;
         String trimmed = keyword == null ? "" : keyword.trim();
         if (!trimmed.isEmpty()) {
             path = path + "&keyword=" + encode(trimmed);
@@ -472,6 +474,20 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
+    public void batchDeliver(String deliveryTaskId,
+                             ApiCallback<BatchDeliveryResult> callback) {
+        send("POST", "/logistics/staff/delivery-tasks/" + deliveryTaskId + "/batch-deliver",
+                null, text -> {
+                    JSONObject json = new JSONObject(text);
+                    return new BatchDeliveryResult(
+                            json.optInt("signed", 0),
+                            json.optInt("skipped", 0),
+                            json.optInt("failed", 0),
+                            json.optBoolean("completed", false));
+                }, callback);
+    }
+
+    @Override
     public void listStaffHandovers(String scope, ApiCallback<List<StaffHandover>> callback) {
         String filter = scope == null || scope.isEmpty() ? "active" : scope;
         send("GET", "/logistics/staff/handovers?scope=" + encode(filter), null, text -> {
@@ -676,6 +692,12 @@ public final class HttpLogisticsApi implements LogisticsApi {
     }
 
     @Override
+    public void getClaim(String claimId, ApiCallback<Claim> callback) {
+        send("GET", "/logistics/claims/" + claimId, null,
+                text -> toClaim(new JSONObject(text)), callback);
+    }
+
+    @Override
     public void cancelClaim(String claimId, ApiCallback<Claim> callback) {
         send("POST", "/logistics/claims/" + claimId + "/cancel", null,
                 text -> toClaim(new JSONObject(text)), callback);
@@ -687,11 +709,21 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 text(json, "claimNo"),
                 json.optString("waybillId", ""),
                 text(json, "waybillNo"),
+                text(json, "applicantName"),
+                json.optInt("source", 0),
                 json.optInt("claimType", 0),
                 Json.decimal(json, "lossAmount"),
-                Json.decimal(json, "approvedAmount"),
+                text(json, "claimReason"),
+                text(json, "evidencePaths"),
+                Json.decimal(json, "coverageAmount"),
+                json.optInt("coverageSource", 1),
+                json.isNull("approvedAmount") ? null : Json.decimal(json, "approvedAmount"),
                 json.optInt("status", 0),
+                text(json, "auditOperatorName"),
+                text(json, "auditedAt"),
                 text(json, "auditRemark"),
+                text(json, "payoutNo"),
+                text(json, "paidAt"),
                 text(json, "createdAt"));
     }
 
@@ -704,6 +736,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 text(json, "statusName"),
                 json.optInt("bizStatus", 0),
                 json.optInt("exceptionStatus", 0),
+                json.optInt("exceptionReasonId", -1),
                 json.optInt("routeDirection", 1),
                 json.optInt("payMethod", 1),
                 json.optInt("payStatus", 0),
@@ -714,6 +747,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 text(insurance, "productName"),
                 Json.decimal(insurance, "coverageAmount"),
                 Json.decimal(insurance, "premiumAmount"),
+                insurance == null ? 0 : insurance.optInt("status", 1),
                 Json.decimal(json, "freightAmount"),
                 Json.decimal(json, "totalAmount"),
                 text(json, "remark"),
@@ -722,7 +756,11 @@ public final class HttpLogisticsApi implements LogisticsApi {
                 text(json, "receiverCode"),
                 json.optBoolean("cancelPending", false),
                 json.optBoolean("owner", false),
-                json.optBoolean("payable", false));
+                json.optBoolean("payable", false),
+                json.optBoolean("claimable", false),
+                json.optInt("claimCoverageSource", 0),
+                json.isNull("claimCoverageLimit")
+                        ? null : Json.decimal(json, "claimCoverageLimit"));
     }
 
     private static WaybillAddress toWaybillAddress(JSONObject json) {

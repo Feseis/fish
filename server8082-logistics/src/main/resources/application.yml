@@ -40,6 +40,9 @@ logistics:
     auto-inbound-on-pickup: ${AUTO_INBOUND_ON_PICKUP:true}
     # 一键揽收隐藏入口；生产可置 false 关闭
     batch-all: ${PICKUP_BATCH_ALL_ENABLED:true}
+  delivery:
+    # 一键派送演示入口；生产可置 false 关闭
+    batch-all: ${DELIVERY_BATCH_ALL_ENABLED:true}
   workbench:
     # 平台级管理员手机号白名单，逗号分隔；默认唯一管理员
     admin-phones: ${FISH_WORKBENCH_ADMIN_PHONES:13606666666}
