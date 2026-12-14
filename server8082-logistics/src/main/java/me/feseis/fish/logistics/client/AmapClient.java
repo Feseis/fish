@@ -115,33 +115,72 @@ public class AmapClient {
             return items;
         }
         for (JsonNode poi : pois) {
-            String poiId = text(poi, "id");
-            String location = text(poi, "location");
-            String adcode = text(poi, "adcode");
-            if (poiId == null || location == null || adcode == null) {
-                continue;
+            AmapPoi parsed = toPoi(poi);
+            if (parsed != null) {
+                items.add(parsed);
             }
-            BigDecimal[] lngLat = parseLocation(location);
-            if (lngLat == null) {
-                continue;
-            }
-            String province = text(poi, "pname");
-            String cityName = text(poi, "cityname");
-            if (cityName == null) {
-                cityName = province;
-            }
-            items.add(new AmapPoi(
-                    poiId,
-                    text(poi, "name"),
-                    adcode,
-                    province,
-                    cityName,
-                    text(poi, "adname"),
-                    text(poi, "address"),
-                    lngLat[0],
-                    lngLat[1]));
         }
         return items;
+    }
+
+    /**
+     * 按 POI ID 取权威详情，供智能下单校验用户点选的候选。
+     * ID 无效时高德返回空列表，此处返回 null 由调用方回退到关键字搜索。
+     */
+    public AmapPoi placeDetail(String poiId) {
+        JsonNode root;
+        try {
+            root = amapRestClient.get()
+                    .uri(uriBuilder -> uriBuilder.path("/v3/place/detail")
+                            .queryParam("key", props.amap().key())
+                            .queryParam("id", poiId)
+                            .queryParam("extensions", "all")
+                            .build())
+                    .retrieve()
+                    .body(JsonNode.class);
+        } catch (RestClientException e) {
+            log.warn("高德 place/detail 调用失败: {}", e.getMessage());
+            throw BizException.of(ErrorCode.AMAP_UNAVAILABLE);
+        }
+
+        if (root == null || !"1".equals(root.path("status").asText())) {
+            log.warn("高德 place/detail 返回失败 infocode={}", root == null ? null : root.path("infocode").asText());
+            throw BizException.of(ErrorCode.AMAP_UNAVAILABLE);
+        }
+        JsonNode pois = root.path("pois");
+        if (pois == null || !pois.isArray() || pois.isEmpty()) {
+            return null;
+        }
+        return toPoi(pois.get(0));
+    }
+
+    /** 单条 POI 解析；缺 id / 坐标 / adcode 视为脏数据返回 null。 */
+    private static AmapPoi toPoi(JsonNode poi) {
+        String poiId = text(poi, "id");
+        String location = text(poi, "location");
+        String adcode = text(poi, "adcode");
+        if (poiId == null || location == null || adcode == null) {
+            return null;
+        }
+        BigDecimal[] lngLat = parseLocation(location);
+        if (lngLat == null) {
+            return null;
+        }
+        String province = text(poi, "pname");
+        String cityName = text(poi, "cityname");
+        if (cityName == null) {
+            cityName = province;
+        }
+        return new AmapPoi(
+                poiId,
+                text(poi, "name"),
+                adcode,
+                province,
+                cityName,
+                text(poi, "adname"),
+                text(poi, "address"),
+                lngLat[0],
+                lngLat[1]);
     }
 
     /**

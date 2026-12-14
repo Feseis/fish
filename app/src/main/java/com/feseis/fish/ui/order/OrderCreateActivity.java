@@ -59,10 +59,18 @@ public class OrderCreateActivity extends AppCompatActivity {
     private static final int PAY_METHOD_PREPAID = 1;
     private static final int PAY_CHANNEL_MOCK = 1;
 
+    public static final String EXTRA_AI_PREFILL = "extra_ai_prefill";
+    public static final String EXTRA_AI_ITEM_NAME = "extra_ai_item_name";
+    public static final String EXTRA_AI_CATEGORY_ID = "extra_ai_category_id";
+    public static final String EXTRA_AI_WEIGHT = "extra_ai_weight";
+    public static final String EXTRA_AI_REMARK = "extra_ai_remark";
+
     private LogisticsApi api;
     private UserAddress sender;
     private UserAddress receiver;
     private String boundName = "";
+    private boolean aiPrefill;
+    private Integer aiCategoryId;
 
     private TextInputLayout itemNameLayout;
     private TextInputEditText itemNameInput;
@@ -116,6 +124,7 @@ public class OrderCreateActivity extends AppCompatActivity {
 
         this.bindViews();
         this.showQuotePlaceholder();
+        this.applyAiPrefill();
         if (!this.isAddressUsable(this.sender) || !this.isAddressUsable(this.receiver)) {
             Toast.makeText(this, R.string.order_create_error_address, Toast.LENGTH_LONG).show();
             this.finish();
@@ -246,6 +255,7 @@ public class OrderCreateActivity extends AppCompatActivity {
     private void renderCategories(List<ItemCategory> categories) {
         this.categoryGroup.removeAllViews();
         MaterialRadioButton first = null;
+        MaterialRadioButton aiMatch = null;
         for (ItemCategory category : categories) {
             MaterialRadioButton radio = new MaterialRadioButton(this);
             radio.setId(View.generateViewId());
@@ -259,11 +269,42 @@ public class OrderCreateActivity extends AppCompatActivity {
             if (first == null) {
                 first = radio;
             }
+            if (this.aiPrefill && this.aiCategoryId != null
+                    && this.aiCategoryId == category.getItemCategoryId()) {
+                aiMatch = radio;
+            }
         }
-        if (first != null) {
-            first.setChecked(true);
-            this.selectedCategoryId = (Integer) first.getTag();
+        MaterialRadioButton checked = aiMatch != null ? aiMatch : first;
+        if (checked != null) {
+            checked.setChecked(true);
+            this.selectedCategoryId = (Integer) checked.getTag();
         }
+    }
+
+    /** 智能下单带来的物品信息预填；只回填，不自动提交。 */
+    private void applyAiPrefill() {
+        Intent intent = this.getIntent();
+        if (intent == null || !intent.getBooleanExtra(EXTRA_AI_PREFILL, false)) {
+            return;
+        }
+        this.aiPrefill = true;
+        if (intent.hasExtra(EXTRA_AI_CATEGORY_ID)) {
+            this.aiCategoryId = intent.getIntExtra(EXTRA_AI_CATEGORY_ID, 0);
+        }
+        String itemName = intent.getStringExtra(EXTRA_AI_ITEM_NAME);
+        if (itemName != null && !itemName.trim().isEmpty()) {
+            this.itemNameInput.setText(itemName.trim());
+        }
+        String remark = intent.getStringExtra(EXTRA_AI_REMARK);
+        if (remark != null && !remark.trim().isEmpty()) {
+            this.remarkInput.setText(remark.trim());
+        }
+        double weight = intent.getDoubleExtra(EXTRA_AI_WEIGHT, 0);
+        if (weight > 0) {
+            this.weightInput.setText(
+                    BigDecimal.valueOf(weight).stripTrailingZeros().toPlainString());
+        }
+        Toast.makeText(this, R.string.order_create_ai_prefilled, Toast.LENGTH_LONG).show();
     }
 
     private void loadInsuranceProducts() {

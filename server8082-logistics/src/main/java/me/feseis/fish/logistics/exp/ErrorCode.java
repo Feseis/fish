@@ -50,6 +50,10 @@ public enum ErrorCode {
     VOUCHER_EXPIRED(HttpStatus.UNPROCESSABLE_ENTITY, "培训凭证已失效"),
     VOUCHER_ACCOUNT_MISMATCH(HttpStatus.FORBIDDEN, "培训凭证不属于当前账号"),
     ALREADY_STAFF(HttpStatus.CONFLICT, "该账号已是物流员工"),
+    AI_UNAVAILABLE(HttpStatus.BAD_GATEWAY, "智能下单服务暂不可用"),
+    AI_PARSE_FAILED(HttpStatus.BAD_GATEWAY, "智能下单解析失败"),
+    AI_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "智能下单请求过于频繁"),
+    AI_INPUT_TOO_LONG(HttpStatus.BAD_REQUEST, "智能下单输入过长"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "资源不存在"),
     INTERNAL(HttpStatus.INTERNAL_SERVER_ERROR, "系统内部错误");
 

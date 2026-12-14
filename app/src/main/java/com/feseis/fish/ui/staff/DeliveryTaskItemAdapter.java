@@ -88,11 +88,14 @@ public class DeliveryTaskItemAdapter
             holder.resultView.setText(R.string.delivery_task_item_signed);
         } else if (item.isFailed()) {
             holder.resultView.setText(R.string.delivery_task_item_failed);
+        } else if (item.isSkipped()) {
+            holder.resultView.setText(R.string.delivery_task_item_skipped);
         } else {
             holder.resultView.setText(R.string.delivery_task_item_pending);
         }
         int resultColor = item.isFailed()
                 ? R.color.fish_error_text
+                : item.isSkipped() ? R.color.fish_warning_text
                 : pending ? R.color.fish_text_secondary : R.color.fish_success_text;
         holder.resultView.setTextColor(ContextCompat.getColor(
                 holder.itemView.getContext(), resultColor));

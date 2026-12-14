@@ -297,7 +297,12 @@ public class DeliveryTaskService {
         if (result == null) {
             return "待处理";
         }
-        return result == 1 ? "已签收" : result == 2 ? "投递失败" : "未知";
+        return switch (result) {
+            case 1 -> "已签收";
+            case 2 -> "投递失败";
+            case 3 -> "异常跳过";
+            default -> "未知";
+        };
     }
 
     private SiteOptionRow requireSite(String siteCode) {

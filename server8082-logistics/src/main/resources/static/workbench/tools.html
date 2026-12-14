@@ -105,8 +105,22 @@
                 <div id="resetResult" class="tool-result muted">先预览，再决定是否执行</div>
             </div>
         </div>
+        <div class="card tool-card">
+            <div class="group-head">
+                <span class="line">重置收件码锁定</span>
+                <span class="route">清空错误次数与 30 分钟锁定</span>
+            </div>
+            <div>
+                <p class="tool-risk">风险：只重置收件码校验状态，不改变运单状态；仅限演示环境使用。</p>
+                <div class="tool-row">
+                    <input id="receiverCodeWaybillNo" class="tool-input" type="text"
+                           placeholder="运单号，如 FF261213000001">
+                    <button id="btnResetReceiverCode" class="primary">重置</button>
+                </div>
+                <div id="receiverCodeResetResult" class="tool-result muted">输入运单号后重置锁定</div>
+            </div>
+        </div>
     </div>
-</main>
 <div id="toast" class="toast"></div>
 
 <script src="/workbench/assets/common.js?v=20261203d"></script>
@@ -118,6 +132,7 @@ const API = {
     training: '/logistics/workbench/tools/training-voucher',
     resetLocations: (dryRun) => `/logistics/workbench/tools/reset-locations?dryRun=${dryRun}`,
     batchOrders: '/logistics/workbench/tools/batch-orders',
+    receiverCodeReset: '/logistics/workbench/tools/receiver-code/reset',
     sites: '/logistics/workbench/sites'
 };
 
@@ -434,6 +449,31 @@ function vehicleTypeName(type) {
     return type === 1 ? '面包车' : type === 2 ? '厢式货车' : type === 3 ? '卡车' : '车辆';
 }
 
+async function submitReceiverCodeReset() {
+    const waybillNo = $('receiverCodeWaybillNo').value.trim();
+    if (!waybillNo) {
+        setToolResult('receiverCodeResetResult', 'warn', '请输入运单号');
+        return;
+    }
+    const button = $('btnResetReceiverCode');
+    button.disabled = true;
+    try {
+        const data = await api(API.receiverCodeReset, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ waybillNo })
+        });
+        setToolResult('receiverCodeResetResult', 'ok',
+            `${escapeHtml(data.waybillNo)} 已重置；当前收件码 `
+            + `<span class="voucher-code">${escapeHtml(data.receiverCode)}</span>`);
+        toast('收件码锁定已重置');
+    } catch (e) {
+        setToolResult('receiverCodeResetResult', 'error', escapeHtml(e.message));
+    } finally {
+        button.disabled = false;
+    }
+}
+
 $('btnLocateWaybill').addEventListener('click', locateWaybill);
 $('btnInboundWaybill').addEventListener('click', submitInbound);
 $('inboundWaybillNo').addEventListener('keydown', event => {
@@ -445,6 +485,7 @@ $('btnIssueTraining').addEventListener('click', submitTraining);
 $('btnBatchOrders').addEventListener('click', submitBatchOrders);
 $('btnPreviewReset').addEventListener('click', previewReset);
 $('btnExecuteReset').addEventListener('click', executeReset);
+$('btnResetReceiverCode').addEventListener('click', submitReceiverCodeReset);
 
 WB.boot().then(ok => {
     if (ok) {

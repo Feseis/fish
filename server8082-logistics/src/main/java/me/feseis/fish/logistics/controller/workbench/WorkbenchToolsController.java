@@ -11,6 +11,10 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import me.feseis.fish.logistics.config.interceptor.WorkbenchAdminInterceptor;
+import me.feseis.fish.logistics.exp.BizException;
+import me.feseis.fish.logistics.exp.ErrorCode;
+import me.feseis.fish.logistics.mapper.WaybillMapper;
+import me.feseis.fish.logistics.mapper.model.WaybillRow;
 import me.feseis.fish.logistics.service.DemoLocationService;
 import me.feseis.fish.logistics.service.StaffTrainingService;
 import me.feseis.fish.logistics.service.WaybillInboundService;
@@ -44,6 +48,7 @@ public class WorkbenchToolsController {
     private final DemoLocationService demoLocationService;
     private final DemoBatchOrderService demoBatchOrderService;
     private final WorkbenchAuditService auditService;
+    private final WaybillMapper waybillMapper;
 
     @GetMapping("/waybill-site")
     public WaybillSiteRespVO waybillSite(@RequestParam String waybillNo) {
@@ -113,7 +118,32 @@ public class WorkbenchToolsController {
         return result;
     }
 
+    /** 演示排障：清空收件码错误次数与 30 分钟锁定，不改变运单状态。 */
+    @PostMapping("/receiver-code/reset")
+    public ReceiverCodeResetResp resetReceiverCode(
+            @Valid @RequestBody ReceiverCodeResetReq req,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_PHONE) String phone,
+            @RequestAttribute(WorkbenchAdminInterceptor.ATTR_NAME) String name) {
+        WaybillRow waybill = waybillMapper.findByNo(req.waybillNo())
+                .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+        if (!Integer.valueOf(1).equals(waybill.getPayMethod())
+                || waybill.getReceiverCode() == null || waybill.getReceiverCode().isBlank()) {
+            throw BizException.of(ErrorCode.INVALID_PARAM, "该运单不是寄付单或没有收件码");
+        }
+        waybillMapper.resetReceiverCodeFail(waybill.getWaybillId());
+        auditService.record(phone, name, "TOOL_RECEIVER_CODE_RESET", "WAYBILL",
+                waybill.getWaybillNo(), "重置收件码错误次数与锁定");
+        return new ReceiverCodeResetResp(waybill.getWaybillNo(), waybill.getReceiverCode(),
+                "已重置收件码错误次数与锁定");
+    }
+
     public record InboundReq(@NotBlank(message = "运单号不能为空") String waybillNo) {
+    }
+
+    public record ReceiverCodeResetReq(@NotBlank(message = "运单号不能为空") String waybillNo) {
+    }
+
+    public record ReceiverCodeResetResp(String waybillNo, String receiverCode, String message) {
     }
 
     public record BatchOrderReq(

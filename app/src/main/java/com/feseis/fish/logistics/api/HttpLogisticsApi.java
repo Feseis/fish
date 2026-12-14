@@ -13,6 +13,13 @@ import com.feseis.fish.core.model.AuthError;
 import com.feseis.fish.auth.model.LoginResult;
 import com.feseis.fish.auth.store.SessionStore;
 import com.feseis.fish.logistics.model.AddressDraft;
+import com.feseis.fish.logistics.model.AiAddressDraft;
+import com.feseis.fish.logistics.model.AiChatMessage;
+import com.feseis.fish.logistics.model.AiOption;
+import com.feseis.fish.logistics.model.AiOrderChatRequest;
+import com.feseis.fish.logistics.model.AiOrderChatResponse;
+import com.feseis.fish.logistics.model.AiOrderDraft;
+import com.feseis.fish.logistics.model.AiQuote;
 import com.feseis.fish.logistics.model.BatchDeliveryResult;
 import com.feseis.fish.logistics.model.BatchPickupResult;
 import com.feseis.fish.logistics.model.CancelReason;
@@ -67,6 +74,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
     private static final int CONNECT_TIMEOUT_MS = 5000;
     private static final int READ_TIMEOUT_MS = 8000;
     private static final int BATCH_READ_TIMEOUT_MS = 60000;
+    private static final int SIGN_READ_TIMEOUT_MS = 30000;
+    private static final int AI_READ_TIMEOUT_MS = 30000;
 
     private final Context context;
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -84,6 +93,35 @@ public final class HttpLogisticsApi implements LogisticsApi {
         put(body, "applyRemark", applyRemark);
         send("POST", "/logistics/staff/apply", body,
                 text -> toStaffApply(new JSONObject(text)), callback);
+    }
+
+    @Override
+    public void aiOrderChat(AiOrderChatRequest request, ApiCallback<AiOrderChatResponse> callback) {
+        JSONObject body = new JSONObject();
+        try {
+            JSONArray messages = new JSONArray();
+            for (AiChatMessage message : request.getMessages()) {
+                JSONObject item = new JSONObject();
+                put(item, "role", message.getRole());
+                put(item, "content", message.getContent());
+                messages.put(item);
+            }
+            body.put("messages", messages);
+            body.put("draft", toAiDraftBody(request.getDraft()));
+            if (request.getSelection() != null) {
+                JSONObject selection = new JSONObject();
+                put(selection, "field", request.getSelection().getField());
+                put(selection, "poiId", request.getSelection().getPoiId());
+                if (request.getSelection().getCategoryId() != null) {
+                    selection.put("categoryId", request.getSelection().getCategoryId());
+                }
+                body.put("selection", selection);
+            }
+        } catch (JSONException ignored) {
+            // 常量键，不会触发
+        }
+        send("POST", "/logistics/ai/orders/chat", body,
+                text -> toAiChatResponse(new JSONObject(text)), callback, AI_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -407,7 +445,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
     @Override
     public void returnSign(String waybillId, ApiCallback<Void> callback) {
         send("POST", "/logistics/waybill/" + waybillId + "/return/sign", null,
-                text -> null, callback);
+                text -> null, callback, SIGN_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -428,7 +466,8 @@ public final class HttpLogisticsApi implements LogisticsApi {
         put(body, "signName", signName);
         put(body, "signPhone", signPhone);
         put(body, "receiverCode", receiverCode);
-        send("POST", "/logistics/waybill/" + waybillId + "/deliver", body, text -> null, callback);
+        send("POST", "/logistics/waybill/" + waybillId + "/deliver", body, text -> null,
+                callback, SIGN_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -440,7 +479,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
     @Override
     public void deliverFail(String waybillId, ApiCallback<Void> callback) {
         send("POST", "/logistics/waybill/" + waybillId + "/deliver/fail", null,
-                text -> null, callback);
+                text -> null, callback, SIGN_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -464,13 +503,13 @@ public final class HttpLogisticsApi implements LogisticsApi {
     @Override
     public void startDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback) {
         send("POST", "/logistics/staff/delivery-tasks/" + deliveryTaskId + "/start", null,
-                text -> null, callback);
+                text -> null, callback, BATCH_READ_TIMEOUT_MS);
     }
 
     @Override
     public void finishDeliveryTask(String deliveryTaskId, ApiCallback<Void> callback) {
         send("POST", "/logistics/staff/delivery-tasks/" + deliveryTaskId + "/finish", null,
-                text -> null, callback);
+                text -> null, callback, SIGN_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -484,7 +523,7 @@ public final class HttpLogisticsApi implements LogisticsApi {
                             json.optInt("skipped", 0),
                             json.optInt("failed", 0),
                             json.optBoolean("completed", false));
-                }, callback);
+                }, callback, BATCH_READ_TIMEOUT_MS);
     }
 
     @Override
@@ -575,6 +614,99 @@ public final class HttpLogisticsApi implements LogisticsApi {
             }
             return reasons;
         }, callback);
+    }
+
+    private static AiOrderChatResponse toAiChatResponse(JSONObject json) {
+        JSONObject draftJson = json.optJSONObject("draft");
+        AiOrderDraft draft = draftJson == null ? null : new AiOrderDraft(
+                toAiAddressDraft(draftJson.optJSONObject("sender")),
+                toAiAddressDraft(draftJson.optJSONObject("receiver")),
+                Json.text(draftJson, "itemName"),
+                draftJson.isNull("categoryId") ? null : draftJson.optInt("categoryId", 0),
+                Json.text(draftJson, "categoryName"),
+                draftJson.isNull("weightKg") ? null : draftJson.optDouble("weightKg", 0),
+                Json.text(draftJson, "remark"));
+
+        List<AiOption> options = new ArrayList<>();
+        JSONArray optionArray = json.optJSONArray("options");
+        if (optionArray != null) {
+            for (int i = 0; i < optionArray.length(); i++) {
+                JSONObject option = optionArray.optJSONObject(i);
+                if (option == null) {
+                    continue;
+                }
+                options.add(new AiOption(
+                        Json.text(option, "field"),
+                        Json.text(option, "poiId"),
+                        option.isNull("categoryId") ? null : option.optInt("categoryId", 0),
+                        Json.text(option, "label"),
+                        Json.text(option, "address")));
+            }
+        }
+
+        JSONObject quoteJson = json.optJSONObject("quote");
+        AiQuote quote = quoteJson == null ? null : new AiQuote(
+                Json.decimal(quoteJson, "freightAmount"),
+                Json.decimal(quoteJson, "totalAmount"),
+                quoteJson.optInt("relationId", 0));
+        return new AiOrderChatResponse(Json.text(json, "assistantMessage"), draft, options, quote,
+                json.optBoolean("ready", false));
+    }
+
+    private static AiAddressDraft toAiAddressDraft(JSONObject json) {
+        if (json == null) {
+            return null;
+        }
+        JSONObject poiJson = json.optJSONObject("poi");
+        return new AiAddressDraft(
+                Json.text(json, "contactName"),
+                Json.text(json, "contactPhone"),
+                Json.text(json, "addressText"),
+                poiJson == null ? null : toPoi(poiJson));
+    }
+
+    private static JSONObject toAiDraftBody(AiOrderDraft draft) throws JSONException {
+        JSONObject body = new JSONObject();
+        body.put("sender", toAiAddressBody(draft == null ? null : draft.getSender()));
+        body.put("receiver", toAiAddressBody(draft == null ? null : draft.getReceiver()));
+        if (draft == null) {
+            return body;
+        }
+        put(body, "itemName", draft.getItemName());
+        if (draft.getCategoryId() != null) {
+            body.put("categoryId", draft.getCategoryId());
+        }
+        put(body, "categoryName", draft.getCategoryName());
+        if (draft.getWeightKg() != null) {
+            body.put("weightKg", draft.getWeightKg());
+        }
+        put(body, "remark", draft.getRemark());
+        return body;
+    }
+
+    private static JSONObject toAiAddressBody(AiAddressDraft address) throws JSONException {
+        JSONObject body = new JSONObject();
+        if (address == null) {
+            return body;
+        }
+        put(body, "contactName", address.getContactName());
+        put(body, "contactPhone", address.getContactPhone());
+        put(body, "addressText", address.getAddressText());
+        Poi poi = address.getPoi();
+        if (poi != null) {
+            JSONObject poiJson = new JSONObject();
+            put(poiJson, "poiId", poi.getPoiId());
+            put(poiJson, "poiName", poi.getPoiName());
+            put(poiJson, "adcode", poi.getAdcode());
+            put(poiJson, "province", poi.getProvince());
+            put(poiJson, "city", poi.getCity());
+            put(poiJson, "district", poi.getDistrict());
+            put(poiJson, "address", poi.getAddress());
+            poiJson.put("lng", poi.getLng());
+            poiJson.put("lat", poi.getLat());
+            body.put("poi", poiJson);
+        }
+        return body;
     }
 
     private static DeliveryTask toDeliveryTask(JSONObject json) {

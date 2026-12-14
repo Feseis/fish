@@ -103,6 +103,7 @@ fish 是快递系统毕业设计（飞鱼速递）。Java 21 / Spring Boot 4.1.2
 .ai/doc/归档/       历史快照｜不读、不改、不引用
 .ai/doc/建库/       建库脚本
 .ai/knowledge/effective-java/ 通用 Java 原则库｜审查时先读 00-索引.md，按场景摘录
+.ai/knowledge/毕业论文/       论文格式与进度速查｜写论文、排版前读 00-使用说明.md
 ```
 
 审查入口固定为 `.ai/knowledge/effective-java/00-索引.md`。

@@ -38,6 +38,7 @@ import com.feseis.fish.ui.address.AddressBookActivity;
 import com.feseis.fish.ui.address.AddressEntryActivity;
 import com.feseis.fish.ui.auth.LoginGate;
 import com.feseis.fish.ui.order.OrderCreateActivity;
+import com.feseis.fish.ui.smartorder.SmartOrderActivity;
 
 /**
  * 首页：顶部地图 + 寄收地址选择。
@@ -142,6 +143,13 @@ public class HomeFragment extends Fragment implements LocationSource, AMapLocati
         this.receiverAddressView = view.findViewById(R.id.tv_home_receiver_address);
         this.receiverContactView = view.findViewById(R.id.tv_home_receiver_contact);
         this.shipmentButton = view.findViewById(R.id.btn_home_shipment);
+        view.findViewById(R.id.card_home_smart_order).setOnClickListener(v -> {
+            if (!LoginGate.isLoggedIn()) {
+                LoginGate.start(this);
+                return;
+            }
+            this.startActivity(new Intent(requireContext(), SmartOrderActivity.class));
+        });
 
         view.findViewById(R.id.row_home_sender).setOnClickListener(v -> {
             if (!LoginGate.isLoggedIn()) {

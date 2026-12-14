@@ -58,6 +58,13 @@ logistics:
     base-url: ${PAYMENT_SERVICE_URL}
   sms:
     base-url: ${SMS_SERVICE_URL:http://localhost:8084}
+  ai:
+    deepseek:
+      # 密钥只从服务端环境变量注入，禁止写入仓库或下发客户端
+      base-url: ${DEEPSEEK_BASE_URL:https://api.deepseek.com}
+      api-key: ${DEEPSEEK_API_KEY:}
+      model: ${DEEPSEEK_MODEL:deepseek-chat}
+      timeout-seconds: ${DEEPSEEK_TIMEOUT_SECONDS:20}
   schedule:
     initial-delay-ms: 30000
     outbox-delay-ms: 60000

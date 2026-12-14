@@ -26,7 +26,8 @@ public class WebConfig implements WebMvcConfigurer {
                 .addPathPatterns("/logistics/handover/**")
                 .addPathPatterns("/logistics/staff/**")
                 .addPathPatterns("/logistics/claims/**")
-                .addPathPatterns("/logistics/phone/**");
+                .addPathPatterns("/logistics/phone/**")
+                .addPathPatterns("/logistics/ai/**");
 
         registry.addInterceptor(workbenchAdminInterceptor)
                 .addPathPatterns("/logistics/workbench/**")

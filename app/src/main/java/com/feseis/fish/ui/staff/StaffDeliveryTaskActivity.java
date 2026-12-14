@@ -266,14 +266,15 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
             this.renderAction();
             Toast.makeText(this, R.string.delivery_task_start_success,
                     Toast.LENGTH_SHORT).show();
+            this.refreshTask();
         });
     }
 
     private void confirmBatchDeliver() {
         int pending = this.pendingCount();
         if (pending <= 0) {
-            Toast.makeText(this, R.string.delivery_task_batch_deliver_none,
-                    Toast.LENGTH_SHORT).show();
+            // 所有票已有结果但任务仍未结束（例如存在投递失败票），直接走结束任务
+            this.finishTask();
             return;
         }
         new MaterialAlertDialogBuilder(this)
@@ -304,7 +305,53 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
                     getString(R.string.delivery_task_batch_deliver_success,
                             data.getSigned(), data.getSkipped(), data.getFailed()),
                     Toast.LENGTH_LONG).show();
-            this.load();
+            this.refreshTask();
+        });
+    }
+
+    /** 全部票已有结果时结束任务；后端已完成则幂等返回。 */
+    private void finishTask() {
+        if (this.task == null) {
+            return;
+        }
+        this.actionButton.setEnabled(false);
+        this.actionButton.setText(R.string.delivery_task_submitting);
+        this.api.finishTask(this.task.getDeliveryTaskId(), result -> {
+            if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            if (!result.isSuccess()) {
+                this.renderAction();
+                Toast.makeText(this,
+                        getString(R.string.delivery_task_finish_failed,
+                                describe(result.getError())),
+                        Toast.LENGTH_SHORT).show();
+                this.refreshTask();
+                return;
+            }
+            Toast.makeText(this, R.string.delivery_task_finish_success,
+                    Toast.LENGTH_SHORT).show();
+            this.task.setStatus(DeliveryTask.STATUS_COMPLETED, "已完成");
+            this.task.setCompletedAt(now());
+            this.renderAll();
+            this.refreshTask();
+        });
+    }
+
+    /** 操作成功后以服务端详情为准，避免本地猜状态导致“成功后仍显示失败/待处理”。 */
+    private void refreshTask() {
+        if (this.taskId == null || this.taskId.isEmpty()) {
+            return;
+        }
+        this.api.getTask(this.taskId, result -> {
+            if (this.isFinishing() || this.isDestroyed()) {
+                return;
+            }
+            if (!result.isSuccess() || result.getData() == null) {
+                return;
+            }
+            this.task = result.getData();
+            this.renderAll();
         });
     }
 
@@ -393,8 +440,8 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
     private void submitSign(DeliveryTaskItem item, TextInputEditText codeInput,
                             TextInputEditText nameInput, TextInputEditText phoneInput,
                             MaterialButtonToggleGroup toggle, AlertDialog dialog) {
-        String receiverCode = codeInput.getText() == null
-                ? "" : codeInput.getText().toString().trim();
+        String receiverCode = normalizeReceiverCode(codeInput.getText() == null
+                ? "" : codeInput.getText().toString());
         if (item.requiresReceiverCode() && !receiverCode.matches("\\d{6}")) {
             Toast.makeText(this, R.string.delivery_task_receiver_code_missing,
                     Toast.LENGTH_SHORT).show();
@@ -440,16 +487,8 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
                     this.renderHeader();
                     Toast.makeText(this, R.string.delivery_task_sign_success,
                             Toast.LENGTH_SHORT).show();
-                    if (this.task.getSignedItems() == this.task.getTotalItems()) {
-                        this.task.setStatus(DeliveryTask.STATUS_COMPLETED, "已完成");
-                        this.task.setCompletedAt(now());
-                        this.renderHeader();
-                        this.renderAction();
-                        Toast.makeText(this, R.string.delivery_task_completed,
-                                Toast.LENGTH_SHORT).show();
-                    } else {
-                        this.scrollToNextPending();
-                    }
+                    this.scrollToNextPending();
+                    this.refreshTask();
                 });
     }
 
@@ -482,16 +521,8 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
             this.renderHeader();
             Toast.makeText(this, R.string.delivery_task_return_sign_success,
                     Toast.LENGTH_SHORT).show();
-            if (this.task.getSignedItems() == this.task.getTotalItems()) {
-                this.task.setStatus(DeliveryTask.STATUS_COMPLETED, "已完成");
-                this.task.setCompletedAt(now());
-                this.renderHeader();
-                this.renderAction();
-                Toast.makeText(this, R.string.delivery_task_completed,
-                        Toast.LENGTH_SHORT).show();
-            } else {
-                this.scrollToNextPending();
-            }
+            this.scrollToNextPending();
+            this.refreshTask();
         });
     }
 
@@ -531,6 +562,7 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
                             ? R.string.delivery_task_return_fail_success
                             : R.string.delivery_task_fail_success,
                     Toast.LENGTH_SHORT).show();
+            this.refreshTask();
         });
     }
 
@@ -554,11 +586,11 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
         return processed;
     }
 
-    /** 已退回票数：退回项已处理且非失败；不依赖后端具体结果码。 */
+    /** 已退回票数：退回项已处理且非失败、非异常跳过。 */
     private int returnCount() {
         int returned = 0;
         for (DeliveryTaskItem item : this.task.getItems()) {
-            if (item.isReturn() && !item.isPending() && !item.isFailed()) {
+            if (item.isReturn() && !item.isPending() && !item.isFailed() && !item.isSkipped()) {
                 returned++;
             }
         }
@@ -588,6 +620,24 @@ public class StaffDeliveryTaskActivity extends AppCompatActivity {
     private static String now() {
         return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.CHINA)
                 .format(new Date());
+    }
+
+    /** 收件码统一成 6 位半角数字：去掉空格、全角数字与其他字符。 */
+    private static String normalizeReceiverCode(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c >= '０' && c <= '９') {
+                c = (char) ('0' + (c - '０'));
+            }
+            if (c >= '0' && c <= '9') {
+                builder.append(c);
+            }
+        }
+        return builder.toString();
     }
 
     private static String describe(AuthError error) {

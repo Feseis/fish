@@ -185,12 +185,21 @@ public class WaybillLifecycleService {
         DeliveryTaskActiveItemRow taskItem = deliveryTaskGuard.requireDeliveringItem(
                 waybillId, staff.getLogisticsStaffId());
 
+        // 先无锁校验收件码：错码计数走 REQUIRES_NEW 独立事务，不能与外层 FOR UPDATE 争同一行
+        WaybillRow snapshot = waybillMapper.findById(waybillId)
+                .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
+        verifyReceiverCodeBeforeLock(snapshot, req);
+
         WaybillRow waybill = waybillMapper.findByIdForUpdate(waybillId)
                 .orElseThrow(() -> BizException.of(ErrorCode.WAYBILL_NOT_FOUND));
         statusGuard.require(waybill.getStatus(), STATUS_DELIVERING);
         int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
         if (bizStatus != 0) {
             throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "该运单不是正向派送");
+        }
+        int exceptionStatus = waybill.getExceptionStatus() == null ? 0 : waybill.getExceptionStatus();
+        if (exceptionStatus != 0) {
+            throw BizException.of(ErrorCode.WAYBILL_STATUS_INVALID, "运单已登记异常，不能签收");
         }
         if (!staff.getLogisticsSiteId().equals(waybill.getCurrentSiteId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不在你的网点");
@@ -201,8 +210,7 @@ public class WaybillLifecycleService {
         if (!coveringSiteId.equals(staff.getLogisticsSiteId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该运单不属于你的网点派送");
         }
-        requireReceiverCodeNotLocked(waybill);
-        verifyReceiverCode(waybill, req);
+        verifyReceiverCodeAfterLock(waybill, req);
 
         int signType = req.signType();
         if (signType == 2 && (isBlank(req.signName()) || isBlank(req.signPhone()))) {
@@ -368,12 +376,13 @@ public class WaybillLifecycleService {
         return new WaybillOperationRespVO(waybillId, waybill.getWaybillNo(), statusAfter);
     }
 
-    /** 寄付签收必须匹配收件码；连续错误 5 次锁定 30 分钟。 */
-    private void verifyReceiverCode(WaybillRow waybill, WaybillDeliverReqVO req) {
-        int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
-        if (bizStatus != 0
-                || !Integer.valueOf(PAY_METHOD_PREPAID).equals(waybill.getPayMethod())
-                || waybill.getReceiverCode() == null) {
+    /** 锁定前校验：错码在无锁读下计数，避免与外层 FOR UPDATE 自锁。 */
+    private void verifyReceiverCodeBeforeLock(WaybillRow waybill, WaybillDeliverReqVO req) {
+        int exceptionStatus = waybill.getExceptionStatus() == null
+                ? 0 : waybill.getExceptionStatus();
+        if (!requiresReceiverCode(waybill)
+                || !Integer.valueOf(STATUS_DELIVERING).equals(waybill.getStatus())
+                || exceptionStatus != 0) {
             return;
         }
         requireReceiverCodeNotLocked(waybill);
@@ -383,13 +392,40 @@ public class WaybillLifecycleService {
         }
         int failCount = waybill.getReceiverCodeFailCount() == null
                 ? 0 : waybill.getReceiverCodeFailCount();
-        boolean locked = receiverCodeGuard.recordFailure(waybill.getWaybillId(), failCount);
-        throw BizException.of(locked ? ErrorCode.RECEIVER_CODE_LOCKED
-                : ErrorCode.RECEIVER_CODE_INVALID);
+        ReceiverCodeGuard.FailureResult result =
+                receiverCodeGuard.recordFailure(waybill.getWaybillId(), failCount);
+        if (result.locked()) {
+            throw BizException.of(ErrorCode.RECEIVER_CODE_LOCKED);
+        }
+        throw BizException.of(ErrorCode.RECEIVER_CODE_INVALID,
+                "收件码不正确，还可尝试 " + result.remainingAttempts() + " 次");
+    }
+
+    /** 加锁后复核：防止校验后到加锁前收件码被改写或锁定。 */
+    private void verifyReceiverCodeAfterLock(WaybillRow waybill, WaybillDeliverReqVO req) {
+        if (!requiresReceiverCode(waybill)) {
+            return;
+        }
+        requireReceiverCodeNotLocked(waybill);
+        String input = req.receiverCode() == null ? "" : req.receiverCode().trim();
+        if (!waybill.getReceiverCode().equals(input)) {
+            throw BizException.of(ErrorCode.RECEIVER_CODE_INVALID);
+        }
+    }
+
+    private static boolean requiresReceiverCode(WaybillRow waybill) {
+        int bizStatus = waybill.getBizStatus() == null ? 0 : waybill.getBizStatus();
+        return bizStatus == 0
+                && Integer.valueOf(PAY_METHOD_PREPAID).equals(waybill.getPayMethod())
+                && waybill.getReceiverCode() != null
+                && !waybill.getReceiverCode().isBlank();
     }
 
     private void requireReceiverCodeNotLocked(WaybillRow waybill) {
         if (!Integer.valueOf(PAY_METHOD_PREPAID).equals(waybill.getPayMethod())) {
+            return;
+        }
+        if (waybill.getReceiverCode() == null || waybill.getReceiverCode().isBlank()) {
             return;
         }
         if (waybill.getReceiverCodeLockedUntil() != null

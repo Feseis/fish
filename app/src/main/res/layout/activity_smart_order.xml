@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/smart_order_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/fish_bg_bottom"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/white"
+        android:paddingStart="@dimen/fish_page_margin"
+        android:paddingTop="@dimen/fish_space_16"
+        android:paddingEnd="@dimen/fish_page_margin"
+        android:paddingBottom="@dimen/fish_space_12">
+
+        <TextView
+            android:id="@+id/tv_smart_order_back"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:text="@string/staff_apply_back"
+            android:textColor="@color/fish_text_primary"
+            android:textSize="20sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="@string/smart_order_title"
+            android:textColor="@color/fish_text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold" />
+    </FrameLayout>
+
+    <ScrollView
+        android:id="@+id/scroll_smart_order"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:id="@+id/ll_smart_order_messages"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/fish_page_margin" />
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/tv_smart_order_summary"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/fish_page_margin"
+        android:layout_marginEnd="@dimen/fish_page_margin"
+        android:layout_marginBottom="@dimen/fish_space_8"
+        android:background="@drawable/bg_card_surface"
+        android:padding="@dimen/fish_space_12"
+        android:textColor="@color/fish_text_secondary"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
+    <ScrollView
+        android:id="@+id/scroll_smart_order_options"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/fish_page_margin"
+        android:layout_marginEnd="@dimen/fish_page_margin"
+        android:layout_marginBottom="@dimen/fish_space_8"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/ll_smart_order_options"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+    </ScrollView>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/white"
+        android:gravity="bottom"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/fish_page_margin"
+        android:paddingTop="@dimen/fish_space_8"
+        android:paddingEnd="@dimen/fish_page_margin"
+        android:paddingBottom="@dimen/fish_space_8">
+
+        <com.google.android.material.textfield.TextInputLayout
+            style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/smart_order_input_hint">
+
+            <com.google.android.material.textfield.TextInputEditText
+                android:id="@+id/et_smart_order_input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:inputType="textMultiLine"
+                android:maxLines="4"
+                android:textSize="15sp" />
+        </com.google.android.material.textfield.TextInputLayout>
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/progress_smart_order"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_marginStart="@dimen/fish_space_8"
+            android:layout_marginEnd="@dimen/fish_space_8"
+            android:indeterminate="true"
+            android:visibility="gone"
+            app:indicatorSize="20dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_smart_order_send"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/fish_button_height"
+            android:text="@string/smart_order_send"
+            android:textSize="15sp"
+            app:cornerRadius="@dimen/fish_radius_control" />
+    </LinearLayout>
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_smart_order_confirm"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/fish_button_height"
+        android:layout_marginStart="@dimen/fish_page_margin"
+        android:layout_marginTop="@dimen/fish_space_8"
+        android:layout_marginEnd="@dimen/fish_page_margin"
+        android:layout_marginBottom="@dimen/fish_space_8"
+        android:text="@string/smart_order_confirm"
+        android:textSize="16sp"
+        android:visibility="gone"
+        app:cornerRadius="@dimen/fish_radius_control" />
+</LinearLayout>

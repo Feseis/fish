@@ -21,6 +21,7 @@ public class DeliveryTaskGuard {
     private static final int TASK_DELIVERING = 1;
     private static final int RESULT_SIGNED = 1;
     private static final int RESULT_FAILED = 2;
+    private static final int RESULT_SKIPPED = 3;
 
     private final DeliveryTaskMapper deliveryTaskMapper;
 
@@ -59,7 +60,7 @@ public class DeliveryTaskGuard {
             throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID,
                     "运单已处理，请刷新后重试");
         }
-        completeIfAllSigned(item.getDeliveryTaskId());
+        completeIfAllProcessed(item.getDeliveryTaskId());
     }
 
     public void markFailed(DeliveryTaskActiveItemRow item) {
@@ -68,13 +69,25 @@ public class DeliveryTaskGuard {
             throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID,
                     "运单已处理，请刷新后重试");
         }
+        completeIfAllProcessed(item.getDeliveryTaskId());
     }
 
-    /** 全部签收时任务自动完成并释放清单占用。 */
-    public void completeIfAllSigned(String deliveryTaskId) {
-        if (deliveryTaskMapper.countNotSigned(deliveryTaskId) != 0) {
+    /** 异常/待取消票在派送开始或一键派送时标记为跳过，避免已完成任务里还挂待处理票。 */
+    public void markSkipped(DeliveryTaskActiveItemRow item) {
+        if (deliveryTaskMapper.updateItemResult(item.getId(), RESULT_SKIPPED,
+                LocalDateTime.now()) != 1) {
+            throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID,
+                    "运单已处理，请刷新后重试");
+        }
+        completeIfAllProcessed(item.getDeliveryTaskId());
+    }
+
+    /** 全部清单项都有结果（签收/失败/跳过），或异常票被视为已处理时，任务自动完成。 */
+    public void completeIfAllProcessed(String deliveryTaskId) {
+        if (deliveryTaskMapper.countUnprocessed(deliveryTaskId) != 0) {
             return;
         }
+        deliveryTaskMapper.markExceptionItemsSkipped(deliveryTaskId, LocalDateTime.now());
         if (deliveryTaskMapper.markCompleted(deliveryTaskId, LocalDateTime.now()) == 1) {
             deliveryTaskMapper.releaseItems(deliveryTaskId);
         }

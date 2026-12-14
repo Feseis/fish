@@ -8,6 +8,7 @@ public final class DeliveryTaskItem {
 
     public static final int RESULT_SIGNED = 1;
     public static final int RESULT_FAILED = 2;
+    public static final int RESULT_SKIPPED = 3;
 
     public static final int ITEM_TYPE_FORWARD = 1;
     public static final int ITEM_TYPE_RETURN = 2;
@@ -122,6 +123,11 @@ public final class DeliveryTaskItem {
 
     public boolean isFailed() {
         return this.result != null && this.result == RESULT_FAILED;
+    }
+
+    /** 异常/待取消票被跳过，不计入签收与失败。 */
+    public boolean isSkipped() {
+        return this.result != null && this.result == RESULT_SKIPPED;
     }
 
     public void markSigned(String finishedAt) {

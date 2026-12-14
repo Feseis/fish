@@ -20,15 +20,19 @@ public class ReceiverCodeGuard {
 
     private final WaybillMapper waybillMapper;
 
-    /** 记录一次错误；达到 5 次时锁定 30 分钟并返回 true。 */
+    /** 一次错码的结果：累计次数、是否已锁定、还剩几次机会。 */
+    public record FailureResult(int failCount, boolean locked, int remainingAttempts) {
+    }
+
+    /** 记录一次错误；达到 5 次时锁定 30 分钟。 */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean recordFailure(String waybillId, int currentFailCount) {
+    public FailureResult recordFailure(String waybillId, int currentFailCount) {
         int fails = currentFailCount + 1;
         waybillMapper.incrementReceiverCodeFail(waybillId);
-        if (fails >= LOCK_THRESHOLD) {
+        boolean locked = fails >= LOCK_THRESHOLD;
+        if (locked) {
             waybillMapper.lockReceiverCode(waybillId, LocalDateTime.now().plusMinutes(LOCK_MINUTES));
-            return true;
         }
-        return false;
+        return new FailureResult(fails, locked, Math.max(0, LOCK_THRESHOLD - fails));
     }
 }

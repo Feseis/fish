@@ -107,15 +107,19 @@ public interface DeliveryTaskMapper {
                          @Param("result") int result,
                          @Param("finishedAt") LocalDateTime finishedAt);
 
-    @Select("SELECT COUNT(*) FROM delivery_task_item "
-            + "WHERE delivery_task_id = #{deliveryTaskId} AND (result IS NULL OR result <> 1)")
-    int countNotSigned(@Param("deliveryTaskId") String deliveryTaskId);
-
     /** 未处理：结果为空且运单未挂异常。异常票视为已处理，便于结束任务。 */
     @Select("SELECT COUNT(*) FROM delivery_task_item i JOIN waybill w ON w.waybill_id = i.waybill_id "
             + "WHERE i.delivery_task_id = #{deliveryTaskId} "
             + "AND i.result IS NULL AND w.exception_status <> 1")
     int countUnprocessed(@Param("deliveryTaskId") String deliveryTaskId);
+
+    /** 任务完成前把仍未处理的异常票标记为跳过，保证清单与任务状态一致。 */
+    @Update("UPDATE delivery_task_item i JOIN waybill w ON w.waybill_id = i.waybill_id "
+            + "SET i.result = 3, i.finished_at = #{finishedAt} "
+            + "WHERE i.delivery_task_id = #{deliveryTaskId} "
+            + "AND i.result IS NULL AND w.exception_status = 1")
+    int markExceptionItemsSkipped(@Param("deliveryTaskId") String deliveryTaskId,
+                                  @Param("finishedAt") LocalDateTime finishedAt);
 
     @Select("<script>SELECT " + TASK_COLUMNS
             + "FROM delivery_task t JOIN logistics_site s ON s.logistics_site_id = t.site_id "
@@ -173,7 +177,8 @@ public interface DeliveryTaskMapper {
             + " ELSE CONCAT(w.receiver_province, w.receiver_city, w.receiver_district, "
             + "  w.receiver_detail_addr) END AS receiver_address, "
             + "w.item_name, w.item_weight, w.pay_method, w.biz_status, "
-            + "CASE WHEN w.biz_status = 0 AND w.pay_method = 1 AND w.receiver_code IS NOT NULL "
+            + "CASE WHEN COALESCE(w.biz_status, 0) = 0 AND w.pay_method = 1 "
+            + " AND w.receiver_code IS NOT NULL AND w.receiver_code <> '' "
             + " THEN 1 ELSE 0 END AS requires_receiver_code, "
             + "i.result, i.finished_at "
             + "FROM delivery_task_item i JOIN waybill w ON w.waybill_id = i.waybill_id "

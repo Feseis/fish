@@ -2,6 +2,8 @@ package com.feseis.fish.logistics.api;
 
 import com.feseis.fish.core.api.ApiCallback;
 import com.feseis.fish.logistics.model.AddressDraft;
+import com.feseis.fish.logistics.model.AiOrderChatRequest;
+import com.feseis.fish.logistics.model.AiOrderChatResponse;
 import com.feseis.fish.logistics.model.CancelReason;
 import com.feseis.fish.logistics.model.Claim;
 import com.feseis.fish.logistics.model.DeliveryTask;
@@ -30,6 +32,9 @@ public interface LogisticsApi {
 
     void applyStaff(String voucherCode, String applyRemark,
                     ApiCallback<StaffApplyResult> callback);
+
+    /** 智能下单：多轮对话。最近消息与草稿随请求携带，服务端每轮重新校验。 */
+    void aiOrderChat(AiOrderChatRequest request, ApiCallback<AiOrderChatResponse> callback);
 
     void listAddresses(ApiCallback<List<UserAddress>> callback);
 

@@ -3,24 +3,25 @@ package me.feseis.fish.logistics.client;
 import java.util.List;
 import java.util.UUID;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.contract.ServiceCode;
 import me.feseis.fish.sms.api.SmsApiPaths;
 import me.feseis.fish.sms.api.dto.SmsSendReqDTO;
 import me.feseis.fish.logistics.support.LogMask;
 import me.feseis.fish.sms.api.dto.SmsSendRespDTO;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 /**
  * 业务短信：签收、代收、收件码与丢失通知。
- * 旁路通知，失败只记日志，不影响主事务。
+ * 旁路通知，失败只记日志，不影响主事务；投递异步执行，不阻塞业务接口。
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class LogisticsSmsClient {
 
     private static final String TEMPLATE_SIGN_NOTICE = "SIGN_NOTICE";
@@ -38,6 +39,13 @@ public class LogisticsSmsClient {
     private static final int RESULT_SUCCESS = 1;
 
     private final RestClient smsRestClient;
+    private final TaskExecutor smsTaskExecutor;
+
+    public LogisticsSmsClient(RestClient smsRestClient,
+                              @Qualifier("smsTaskExecutor") TaskExecutor smsTaskExecutor) {
+        this.smsRestClient = smsRestClient;
+        this.smsTaskExecutor = smsTaskExecutor;
+    }
 
     public void sendSignNotice(String phone, String waybillNo, String waybillId) {
         send(phone, TEMPLATE_SIGN_NOTICE, List.of(waybillNo), waybillId);
@@ -103,6 +111,15 @@ public class LogisticsSmsClient {
             log.warn("签收短信跳过：手机号为空 waybillId={} template={}", waybillId, templateCode);
             return;
         }
+        try {
+            this.smsTaskExecutor.execute(
+                    () -> this.sendNow(phone, templateCode, params, waybillId));
+        } catch (TaskRejectedException e) {
+            log.warn("短信队列已满，跳过 waybillId={} template={}", waybillId, templateCode);
+        }
+    }
+
+    private void sendNow(String phone, String templateCode, List<String> params, String waybillId) {
         SmsSendReqDTO body = new SmsSendReqDTO(
                 UUID.randomUUID().toString(),
                 templateCode,

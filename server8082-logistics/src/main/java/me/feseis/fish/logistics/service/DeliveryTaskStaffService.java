@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import me.feseis.fish.logistics.client.LogisticsSmsClient;
 import me.feseis.fish.logistics.config.properties.DeliveryProperties;
 import me.feseis.fish.logistics.exp.BizException;
@@ -32,6 +33,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * 员工端派送任务：列表、详情、开始与结束。开始派送逐票迁移状态并给寄付票发收件码。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class DeliveryTaskStaffService {
@@ -48,6 +50,7 @@ public class DeliveryTaskStaffService {
     private static final int BIZ_STATUS_RETURNING = 2;
 
     private final DeliveryTaskMapper deliveryTaskMapper;
+    private final DeliveryTaskGuard deliveryTaskGuard;
     private final StaffGuard staffGuard;
     private final SiteMapper siteMapper;
     private final RoutingMapper routingMapper;
@@ -89,10 +92,16 @@ public class DeliveryTaskStaffService {
         if (waybills.isEmpty()) {
             throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID, "任务清单为空");
         }
+        List<WaybillRow> deliverable = new ArrayList<>();
         for (WaybillRow waybill : waybills) {
+            if (isBlockedByExceptionOrCancel(waybill)) {
+                markSkippedQuietly(waybill.getWaybillId());
+                continue;
+            }
             requireDeliverable(waybill, staff);
+            deliverable.add(waybill);
         }
-        for (WaybillRow waybill : waybills) {
+        for (WaybillRow waybill : deliverable) {
             if (isForward(waybill)
                     && Integer.valueOf(STATUS_INBOUND).equals(waybill.getStatus())) {
                 waybillLifecycleService.startForDeliveryTask(waybill, staff);
@@ -101,11 +110,13 @@ public class DeliveryTaskStaffService {
         if (deliveryTaskMapper.markStarted(deliveryTaskId, LocalDateTime.now()) != 1) {
             throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID, "任务状态已变更，请刷新后重试");
         }
-        sendReceiverCodes(waybills);
+        sendReceiverCodes(deliverable);
+        // 清单全部是异常/待取消票时，开始后立即完成，避免留下空的派送中任务
+        deliveryTaskGuard.completeIfAllProcessed(deliveryTaskId);
         return detail(accountId, deliveryTaskId);
     }
 
-    /** 任务 1→2；所有票已处理（结果非空或运单异常）才允许结束。 */
+    /** 任务 1→2；所有票已处理（结果非空或运单异常）才允许结束；已完成时幂等返回。 */
     @Transactional
     public DeliveryTaskVO finish(String accountId, String deliveryTaskId) {
         StaffRow staff = requireCourier(accountId);
@@ -113,6 +124,9 @@ public class DeliveryTaskStaffService {
                 .orElseThrow(() -> BizException.of(ErrorCode.DELIVERY_TASK_NOT_FOUND));
         if (!staff.getLogisticsStaffId().equals(task.getCourierStaffId())) {
             throw BizException.of(ErrorCode.STAFF_FORBIDDEN, "该派送任务不属于你");
+        }
+        if (Integer.valueOf(TASK_COMPLETED).equals(task.getStatus())) {
+            return detail(accountId, deliveryTaskId);
         }
         if (!Integer.valueOf(TASK_DELIVERING).equals(task.getStatus())) {
             throw BizException.of(ErrorCode.DELIVERY_TASK_STATUS_INVALID, "仅派送中任务可结束");
@@ -156,6 +170,7 @@ public class DeliveryTaskStaffService {
             int exceptionStatus = waybill.getExceptionStatus() == null
                     ? 0 : waybill.getExceptionStatus();
             if (exceptionStatus != 0) {
+                markSkippedQuietly(item.waybillId());
                 skipped++;
                 continue;
             }
@@ -244,6 +259,24 @@ public class DeliveryTaskStaffService {
     private static boolean isForward(WaybillRow waybill) {
         return waybill.getBizStatus() == null
                 || waybill.getBizStatus() == BIZ_STATUS_NORMAL;
+    }
+
+    /** 异常或待取消票不参与派送，直接标记跳过；重复标记失败不影响其他票。 */
+    private void markSkippedQuietly(String waybillId) {
+        deliveryTaskMapper.findActiveItem(waybillId).ifPresent(item -> {
+            try {
+                deliveryTaskGuard.markSkipped(item);
+            } catch (RuntimeException e) {
+                log.warn("派送任务标记异常票跳过失败 waybillId={}: {}", waybillId, e.getMessage());
+            }
+        });
+    }
+
+    private boolean isBlockedByExceptionOrCancel(WaybillRow waybill) {
+        int exceptionStatus = waybill.getExceptionStatus() == null
+                ? 0 : waybill.getExceptionStatus();
+        return exceptionStatus != 0
+                || waybillCancelMapper.countPending(waybill.getWaybillId()) > 0;
     }
 
     private void sendReceiverCodes(List<WaybillRow> waybills) {

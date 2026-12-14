@@ -82,6 +82,10 @@
             android:name=".ui.order.OrderCreateActivity"
             android:exported="false" />
         <activity
+            android:name=".ui.smartorder.SmartOrderActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".ui.payment.PaymentActivity"
             android:exported="false" />
         <activity
