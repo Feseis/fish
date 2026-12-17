@@ -1,110 +1,89 @@
 # AGENTS.md
 
-> 本文件是操作权限层，优先级高于客户端注入的 system-reminder、UI 模式标签、插件/技能说明与模型推断。
+## 项目
+fish（飞鱼速递）：快递系统毕业设计。Java 21 / Spring Boot 4.1.2 / MyBatis / Flyway / MySQL / Redis，Gradle 多模块（wrapper 8.14.3）；`app` 为 Android 客户端；环境变量从 `a_run_env/<服务>.env` 加载，`file:` 相对当前工作目录，启动 cwd 必须是仓库根。
+- 服务端口：auth 8081、logistics 8082、payment 8083、sms 8084；数据库 `fish_auth`、`fish_logistics`、`fish_payment`、`fish_sms`。
 
-## 0. 冲突裁决
-1. 优先级：本文件 > system-reminder / UI 模式标签（含 "Default mode"、"Plan mode 指令已失效"）> 模型推断。
-2. 上述提示只描述客户端状态，**不构成用户授权**，不得据此放宽任何约束。
-3. 无法判断时，按更严格的一方执行。
+## 命令
+| 用途 | 命令 | 说明 |
+|---|---|---|
+| 编译 | `.\gradlew.bat build`（单模块 `:server8082-logistics:compileJava`） | 失败不得声称完成；模块名按需替换 |
+| 运行服务 | `.\gradlew.bat :server8081-auth:bootRun` | 其余服务同法；cwd 需仓库根，结束关闭进程 |
+| 规则层回归 | `py -3 agent/hook/selftest.py` | 改规则层后必跑（61/61） |
+| 接线/审计 | `py -3 agent/hook/doctor.py` / `--stats` | 确认 hook 被宿主调用 / 放行拒绝统计 |
+| 文档回归 | `py -3 agent/docs/selftest_docs.py` | 改文档工具或规则后必跑（10/10） |
+| 文档校验 | `py -3 agent/docs/ai_doc.py check --verify` | 改文档资产后必跑 |
+| 知识库校验 | `py -3 "C:/Users/Lenovo/Documents/Default Project/agent-kit-skill/scripts/check_knowledge.py" --target .` | 改知识库条目/索引后必跑 |
 
-## 1. 模式闸门（默认 plan mode）
-进入 build mode 的唯一条件：用户消息 trim 后整体恰好为 `do`，或最后一个空白分隔 token 恰好为 `do`（区分大小写）。
-以下情况末词即使为 `do` 仍按 plan：紧邻否定词（不要/别/先别/暂不/不）、引号或代码块内、`do not` 等。
-build 权限仅限当轮，下一轮自动回到 plan。
+## 模块
+| 路径 | 职责 |
+|---|---|
+| `server8081-auth` | 独立认证服务（8081，`fish_auth`）：账号、登录、会话、角色、用户资料 |
+| `server8082-logistics` | 物流业务服务（8082，`fish_logistics`）：寄件、运输、派送、理赔 |
+| `server8083-payment` | 支付服务（8083，`fish_payment`）：模拟/支付宝沙箱、结算、到付欠费 |
+| `server8084-sms` | 短信服务（8084，`fish_sms`）：发送与模板，依赖 fish-pbox |
+| `contract` | 跨端协议常量、枚举与纯数据；禁止 Spring/Android/Jackson/Jakarta 依赖 |
+| `auth-api` / `payment-api` / `sms-api` | 服务间 DTO、路径常量与码值枚举；仅 compileOnly jakarta.validation-api |
+| `app/` | Android 客户端（applicationId `me.feseis.fish`） |
+| `common/` | 目录保留，已移出 `settings.gradle.kts`，不参与构建 |
 
-### plan mode
-允许：读取、搜索、分析、输出方案。
-禁止：新建/编辑/删除文件、改配置，以及任何有副作用的命令（gradlew 构建或运行、git 写操作、安装依赖、下载、部署、启动服务、发起网络请求），除非用户明确指出要做。
-方案须包含：目标 → 现状依据（文件+行号）→ 改动点 → 验证方式 → 风险/待确认项。
+## 非常规约定
+- 成功响应直接返回 DTO；失败用 RFC 9457 `ProblemDetail`（`ErrorCode` 决定状态码），禁止重新引入 `Result` 壳。
+- 对外接口不带 `internal`；服务间接口一律 `/xxx/internal/**`，统一校验 `X-Internal-Token`（默认 `fish-internal-dev`）。
+- 业务包结构、命名、DB 词表、Redis 键与迁移规则见 `agent/docs` 规范（S-001~S-008）；跨端契约见 S-010~S-052。
+- 永远不要修改 agent-kit 模型/框架本身（`agent/hook/*`、`agent/docs/ai_doc.py`、`selftest_docs.py`、`schema.sql`、模板等）；只能使用上游同步版本。发现框架缺陷记 `agent/docs` 待办等上游修复；项目侧只改 `agent/docs` 数据条目与 `agent/knowledge` 内容。
 
-### build mode
-只做当轮请求所需的最小改动；不顺手重构、不加未要求的特性或注释；完成后回到 plan。
+## 场景入口
+> 触发条件 → 先读哪份文档或索引；没有匹配就跳过，不硬套。
 
-### 编码后审查（Effective Java）
+| 触发 | 先读 |
+|---|---|
+| 改接口、错误码或跨服务调用 | `agent/docs` 契约条目（S-010~S-052）；先 `ai_doc.py --read-only search 契约` |
+| 大幅改动或提交前审查（跨模块、公共 API、核心逻辑、并发/序列化/资源） | `agent/knowledge/effective-java/00-索引.md`（流程见 S-054） |
+| 改模块、依赖、构建、配置、数据库迁移或回写与长时进程 | `agent/docs` 规范（S-001~S-008、S-053）与手册（M-001~M-038） |
+| 论文写作、排版或进度核对 | `agent/knowledge/毕业论文/00-使用说明.md` 与 `00-索引.md` |
+| 查项目事实、决策、待办、操作步骤 | `agent/docs`（`ai_doc.py --read-only search 关键词`） |
 
-**触发**
-- 必须触发：大范围改动（跨模块/跨层、公共 API、核心领域模型、共享数据结构或协议）或复杂业务逻辑（多分支、状态机、结算/权限等）；涉及 equals/hashCode/compareTo、并发、序列化、资源生命周期的改动。
-- 默认触发：其余代码改动；用户当轮明确说“跳过审查”时跳过，并在完成消息中注明“本轮跳过审查”。
-- 不触发：纯文档、配置、资源、格式化改动。
-
-**流程**
-1. 主 agent 先概述改动：文件、意图、代码性质（生产/原型/脚本）、设计取舍、已知例外（性能、遗留、兼容）。
-2. 派发只读子 agent；优先只读类型，若用通用子 agent 须在提示中禁止写文件和运行构建/进程。
-3. 子 agent 必须读实际代码或差异，并从 `.ai/knowledge/effective-java/00-索引.md` 按场景摘录 3–8 条相关条目；不得通读 90 条，也不得把索引当打卡清单。涉及项目稳定约定时同时参考 `.ai/doc/规范/`，冲突时项目规范优先。
-4. 审查标准：不要“任何时刻机械遵守”，而要“默认遵循高价值原则，情境性条目做权衡，例外有理由”。对生产级 Java 代码，尤其公共 API 和核心领域代码，把《Effective Java》第 3 版作为强默认；对脚本、原型、遗留约束和性能热点，讲工程判断。真正要遵守的是背后的设计思想：优先正确、清晰、可维护，避免隐蔽陷阱，而不是逐条打卡。
-5. 输出分级：必须修复 / 建议权衡 / 合理例外。每条给 file:line、对应 Item、理由、建议；没有问题的条目不罗列。
-6. 主 agent 必须修完“必须修复”项才算完成；修复范围仅限审查发现的问题，不顺手重构。修完对相关项做一次聚焦复核；仍有未解决项则报告阻塞。对判定有异议的必须修复项，主 agent 须给出证据并重新分类，不得默默忽略。
-
-## 2. 强制自检
-每次调用写操作或有副作用的工具前，先单独输出一行：
-`模式检查: 末词="<token>" → plan|build`
-结果不是 build 就停止，改为输出方案。
-启动服务前同样先输出一行：
-`服务检查: 目的="<验证目标>" → 启动 <服务>:<端口>`
-
-## 3. 删除
-仅可删除用户明确点名的单个文件（可多个明确点名）；禁止删除目录、递归或通配删除、按生成清单批量删除；批量需求请用户手动执行。
-
-## 4. 下载与网络
-未经显式授权不发起下载（含依赖拉取、镜像同步、模型或文件下载）。授权 = 用户明确说“可以下载/去下载”，或 build 轮请求本身明确要求下载。
-
-## 4.1 临时服务
-为验证或测试而启动的任何服务（`bootRun`、容器、本地进程），必须在以下任一时刻关闭：
-1. 当轮任务结束时；
-2. 启动它的验证目的已达成时；
-3. 用户明确表示不再需要时。
-
-关闭前记录端口与 PID，关闭后复核端口已释放；回复中说明关闭结果。
-例外：用户当轮明确要求保持运行，则保留，并在回复里写明「服务仍在运行、端口、PID」。
-
-会话中断导致未能关闭时，下一次回复开头先报告残留服务并询问是否关闭。
-
-## 5. 未覆盖情形
-规则未覆盖或存在歧义 → 默认拒绝执行，先提问或给出方案。
-
-## 6. 改完回写
-本轮产生的定型结论写进 `.ai/doc/决策日志/`，未完成事项写进 `.ai/doc/待办/`，操作步骤写进 `.ai/doc/操作手册/`，接口变化写进 `.ai/doc/接口契约/`；不新建平行文档。项目文档根固定为 `.ai/doc/`；通用知识库固定为 `.ai/knowledge/`，不属于项目文档。结构见第 9 节。
-
-回写前先列出「本次改动影响哪些文档的哪些节」，逐项确认后再回复完成。固定检查项：
-
-- 新增/改接口：契约 §1 鉴权、§2 接口列表、正文三处同步
-- 新增跨服务调用：双方契约 + 操作手册的手动补偿步骤
-- 新增置灰/占位入口：写入待办
-- 改数据/迁移：操作手册启动说明
-- 更新所有被改文档的「更新时间」
-
-代码审查结果与 `.ai/knowledge/` 的内容维护不写入 `.ai/doc/`；仅流程、架构、依赖等定型决策按本节回写。
-
-## 7. 项目
-fish 是快递系统毕业设计（飞鱼速递）。Java 21 / Spring Boot 4.1.2 / MyBatis / Flyway / MySQL / Redis，Gradle 多模块。
-
-## 8. 模块
-
-| 模块 | 身份 | 端口 | 数据库 | 说明 |
-| --- | --- | --- | --- | --- |
-| `server8081-auth` | `auth-server` | 8081 | `fish_auth` | 独立认证服务 |
-| `server8082-logistics` | `logistics-server` | 8082 | `fish_logistics` | 物流业务服务 |
-| `server8083-payment` | `payment-server` | 8083 | `fish_payment` | 支付服务 |
-| `server8084-sms` | `sms-server` | 8084 | `fish_sms` | 短信服务 |
-| `contract` | - | - | - | 纯 Java 跨端协议常量，无 Spring/Android 依赖 |
-| `app` | - | - | - | Android 客户端 |
-| `common` | - | - | - | 目录保留，已移出 settings |
-
-## 9. 文档地图
-
-```text
-.ai/doc/规范/       稳定约束｜写代码前读，改约束时写
-.ai/doc/决策日志/   为什么这么定｜只追加不回改，按 D-xxx 检索
-.ai/doc/待办/       唯一待办入口｜接任务前读，完成即删
-.ai/doc/搁置/       暂不推进｜重启前读
-.ai/doc/接口契约/   唯一对接标准｜改接口前读，冲突时以此为准
-.ai/doc/操作手册/   怎么跑起来｜排障时读
-.ai/doc/草稿/       一次性草稿｜不维护、不引用
-.ai/doc/归档/       历史快照｜不读、不改、不引用
-.ai/doc/建库/       建库脚本
-.ai/knowledge/effective-java/ 通用 Java 原则库｜审查时先读 00-索引.md，按场景摘录
-.ai/knowledge/毕业论文/       论文格式与进度速查｜写论文、排版前读 00-使用说明.md
+## 代码风格
+类级 `@RequestMapping` 写完整前缀段，方法级只写相对段；失败抛 `XxxException.of(ErrorCode.XXX)` 由全局处理器转 `ProblemDetail`，不手拼错误响应。
+```java
+@PostMapping(AuthApiPaths.GRANT_ROLE_INTERNAL)
+public RoleGrantRespDTO grant(@Valid @RequestBody RoleGrantReqDTO req) {
+    if (accountMapper.findStatus(req.accountId()).isEmpty()) {
+        throw AuthException.of(ErrorCode.ACCOUNT_NOT_FOUND);
+    }
+    int affected = accountMapper.grantRoleIfAbsent(req.accountId(), req.roleId());
+    return new RoleGrantRespDTO(req.accountId(), req.roleId(), affected > 0);
+}
 ```
 
-审查入口固定为 `.ai/knowledge/effective-java/00-索引.md`。
-内容冲突优先级：`接口契约` > `规范` > `操作手册`；第 0–7 节行为约束不受上述文档覆盖。
+## 验证
+- 改代码：跑 `.\gradlew.bat build`（或对应模块编译），失败不得声称完成。
+- 无有效自动化测试（`src/test` 仅默认 `ExampleUnitTest`）：验证 = 编译通过 + 可复现手工步骤，写明执行了什么、看到什么；记待办补测试。
+- 改文档资产：跑 `py -3 agent/docs/ai_doc.py check --verify`（提交前同步 `dump`/`export`），不通过不得声称完成。
+- 长时进程在任务结束或目的达成时关闭，关闭后复核并报告结果（细则见 S-053）。
+- 任务收尾前先做知识沉淀判断（新决策/新约定、同一问题再次出现、流程或验证方式变化时必做）：项目事实/决策/规范→`agent/docs`（走 `ai_doc.py`，禁手写编号，改后 dump/export/check）；可复用经验/技法/踩坑→`agent/knowledge/<库>/` 并同步该库 `00-索引.md`；未完成事项→todo（必须用 `ai_doc.py new --kind todo` 记录，不能只写回复）；都没有则明确回复「无需沉淀」。
+- 收尾回复末尾给一行回执：`沉淀：agent/docs D-001 / knowledge <库>#条目 / todo T-001 / 无需沉淀`。
+
+## 边界
+- ✅ 可做：改 `server*`、`*-api`、`contract`、`app` 源码与 `agent/knowledge` 条目并同步索引。
+- ⚠️ 先问：改 `build.gradle.kts`/依赖、数据库表结构或 Flyway 迁移、跨模块公共接口/契约、`agent/docs` 结构、批量重构；删除、发布等不可逆动作先确认再执行。
+- 🚫 不做：手改 `build/`、生成物、`.gradle/`、`.idea/`；提交密钥（`a_run_env/*.env`、`key.properties`、`keystore/`）与本地数据库/上传数据。
+
+## 提交
+- 不主动 `commit` / `push`；用户明确要求才提交。
+
+## 文档
+- 真源为 `agent/docs`，用 `ai_doc.py` 读写：`search 关键词`、`get D-001 --format md`、`new` 分配编号（禁止手写）、`edit` 改正文、`set --status` 改状态；类型与迁移映射见 S-009。
+- plan 模式下必须加 `--read-only` 且写在子命令前：`ai_doc.py --read-only search 关键词`（`get/list/graph/check` 同理）；普通模式会建库/写库，只在 build 授权轮可用。
+- 定型结论写回 `agent/docs`；提交前跑 `ai_doc.py dump` 与 `ai_doc.py export`。
+- `docs.db` 不入库；换环境或删库后先 `ai_doc.py load --in agent/docs/docs.dump.sql` 重建。
+
+## 知识库
+- 通用/可复用原则库在 `agent/knowledge/<库名>/`；项目事实、决策、规范在 `agent/docs/`，两者不混放。
+- 使用前先读该库的 `00-使用说明.md` 与 `00-索引.md`，先列出 3–8 条候选编号再读条目，不通读全量。
+- 与项目规范冲突时项目规范优先；新增或修改条目必须同步更新该库的 `00-索引.md`；只有跨项目可复用原则才回写模板/references。
+
+## 未覆盖情形
+- 规则未覆盖、存在歧义或被拒时：先停下提问或给出方案，不得换写法绕过或自行扩大授权。换工具、换语言、包进脚本、改走 HTTP/urllib 重试同类操作都算绕过。
+- 宿主未触发 hook 的删除工具（如 Trae 的 `DeleteFile`）不受保护：删除只走 Shell 显式点名具体文件（可多个，禁目录/通配/递归）；`DeferExecuteTool`/MCP/桌面浏览器等延迟工具有副作用前先确认；规则层说明见 `agent/hook/README.md`。

@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="520" viewBox="0 0 980 520" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <defs>
+    <marker id="arr4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="980" height="520" fill="#FFFFFF"/>
+
+  <!-- 根节点 -->
+  <rect x="370" y="36" width="240" height="44" fill="#2F5597" stroke="#2F5597" stroke-width="1.5"/>
+  <text x="490" y="64" font-size="14" font-weight="bold" fill="#FFFFFF" text-anchor="middle">快递物流综合运营管理系统</text>
+
+  <!-- 总线与分支连线 -->
+  <g stroke="#333333" stroke-width="1.2" fill="none">
+    <line x1="490" y1="80" x2="490" y2="104"/>
+    <line x1="145" y1="104" x2="835" y2="104"/>
+  </g>
+  <g stroke="#333333" stroke-width="1.2" fill="none" marker-end="url(#arr4)">
+    <line x1="145" y1="104" x2="145" y2="136"/>
+    <line x1="375" y1="104" x2="375" y2="136"/>
+    <line x1="605" y1="104" x2="605" y2="136"/>
+    <line x1="835" y1="104" x2="835" y2="136"/>
+  </g>
+
+  <!-- 四个分支 -->
+  <g fill="#EDF1F8" stroke="#2F5597" stroke-width="1.2">
+    <rect x="60" y="140" width="170" height="44"/>
+    <rect x="290" y="140" width="170" height="44"/>
+    <rect x="520" y="140" width="170" height="44"/>
+    <rect x="750" y="140" width="170" height="44"/>
+  </g>
+  <g text-anchor="middle" fill="#1F1F1F">
+    <text x="145" y="159" font-size="14" font-weight="bold">用户端</text>
+    <text x="145" y="176" font-size="12" fill="#555555">寄件用户 · Android</text>
+    <text x="375" y="159" font-size="14" font-weight="bold">员工端</text>
+    <text x="375" y="176" font-size="12" fill="#555555">快递员、网点员工</text>
+    <text x="605" y="159" font-size="14" font-weight="bold">运营端</text>
+    <text x="605" y="176" font-size="12" fill="#555555">Web 工作台</text>
+    <text x="835" y="159" font-size="14" font-weight="bold">平台支撑</text>
+    <text x="835" y="176" font-size="12" fill="#555555">四个服务共用</text>
+  </g>
+
+  <!-- 纵向主干与叶子连线 -->
+  <g stroke="#333333" stroke-width="1.2" fill="none">
+    <path d="M145,184 V200 H38 V417"/>
+    <path d="M375,184 V200 H268 V463"/>
+    <path d="M605,184 V200 H498 V417"/>
+    <path d="M835,184 V200 H728 V371"/>
+
+    <line x1="38" y1="233" x2="60" y2="233"/>
+    <line x1="38" y1="279" x2="60" y2="279"/>
+    <line x1="38" y1="325" x2="60" y2="325"/>
+    <line x1="38" y1="371" x2="60" y2="371"/>
+    <line x1="38" y1="417" x2="60" y2="417"/>
+
+    <line x1="268" y1="233" x2="290" y2="233"/>
+    <line x1="268" y1="279" x2="290" y2="279"/>
+    <line x1="268" y1="325" x2="290" y2="325"/>
+    <line x1="268" y1="371" x2="290" y2="371"/>
+    <line x1="268" y1="417" x2="290" y2="417"/>
+    <line x1="268" y1="463" x2="290" y2="463"/>
+
+    <line x1="498" y1="233" x2="520" y2="233"/>
+    <line x1="498" y1="279" x2="520" y2="279"/>
+    <line x1="498" y1="325" x2="520" y2="325"/>
+    <line x1="498" y1="371" x2="520" y2="371"/>
+    <line x1="498" y1="417" x2="520" y2="417"/>
+
+    <line x1="728" y1="233" x2="750" y2="233"/>
+    <line x1="728" y1="279" x2="750" y2="279"/>
+    <line x1="728" y1="325" x2="750" y2="325"/>
+    <line x1="728" y1="371" x2="750" y2="371"/>
+  </g>
+
+  <!-- 叶子节点 -->
+  <g fill="#FFFFFF" stroke="#7F7F7F" stroke-width="1.1">
+    <rect x="60" y="216" width="170" height="34"/>
+    <rect x="60" y="262" width="170" height="34"/>
+    <rect x="60" y="308" width="170" height="34"/>
+    <rect x="60" y="354" width="170" height="34"/>
+    <rect x="60" y="400" width="170" height="34"/>
+
+    <rect x="290" y="216" width="170" height="34"/>
+    <rect x="290" y="262" width="170" height="34"/>
+    <rect x="290" y="308" width="170" height="34"/>
+    <rect x="290" y="354" width="170" height="34"/>
+    <rect x="290" y="400" width="170" height="34"/>
+    <rect x="290" y="446" width="170" height="34"/>
+
+    <rect x="520" y="216" width="170" height="34"/>
+    <rect x="520" y="262" width="170" height="34"/>
+    <rect x="520" y="308" width="170" height="34"/>
+    <rect x="520" y="354" width="170" height="34"/>
+    <rect x="520" y="400" width="170" height="34"/>
+
+    <rect x="750" y="216" width="170" height="34"/>
+    <rect x="750" y="262" width="170" height="34"/>
+    <rect x="750" y="308" width="170" height="34"/>
+    <rect x="750" y="354" width="170" height="34"/>
+  </g>
+
+  <g font-size="12" fill="#1F1F1F">
+    <text x="72" y="238">账号（登录、资料）</text>
+    <text x="72" y="284">地址（地址簿、选点）</text>
+    <text x="72" y="330">下单（试算、保障）</text>
+    <text x="72" y="376">订单（列表、轨迹）</text>
+    <text x="72" y="422">售后（取消、理赔）</text>
+
+    <text x="302" y="238">入职（凭证换身份）</text>
+    <text x="302" y="284">揽收（码核验、拍照）</text>
+    <text x="302" y="330">派送（任务、签收）</text>
+    <text x="302" y="376">交接（建单、装车、发车）</text>
+    <text x="302" y="422">异常（上报、解除）</text>
+    <text x="302" y="468">退回（退回签收）</text>
+
+    <text x="532" y="238">概览（经营总览）</text>
+    <text x="532" y="284">主数据（网点、线路）</text>
+    <text x="532" y="330">规则（运费、保障套餐）</text>
+    <text x="532" y="376">监管（运单、理赔、交接）</text>
+    <text x="532" y="422">账号员工（账号、凭证）</text>
+
+    <text x="762" y="238">定时任务（关单、退款）</text>
+    <text x="762" y="284">发件箱（事件投递）</text>
+    <text x="762" y="330">内部鉴权（内部令牌）</text>
+    <text x="762" y="376">文件存储（取证照片）</text>
+  </g>
+</svg>

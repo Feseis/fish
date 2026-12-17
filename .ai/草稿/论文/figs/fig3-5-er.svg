@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="890" viewBox="0 0 1000 890" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <defs>
+    <marker id="arr5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555555"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="890" fill="#FFFFFF"/>
+
+  <!-- 关系连线 -->
+  <g stroke="#555555" stroke-width="1.1" fill="none">
+    <line x1="140" y1="150" x2="140" y2="138" marker-end="url(#arr5)"/>
+    <line x1="240" y1="92" x2="314" y2="92" marker-end="url(#arr5)"/>
+    <path d="M40,300 H22 V92 H36" marker-end="url(#arr5)"/>
+    <line x1="140" y1="406" x2="140" y2="374" marker-end="url(#arr5)"/>
+    <path d="M240,448 H265 V170 H314" marker-end="url(#arr5)"/>
+    <path d="M240,552 H285 V232 H350 V214" marker-end="url(#arr5)"/>
+    <line x1="440" y1="208" x2="440" y2="256" marker-end="url(#arr5)"/>
+    <line x1="440" y1="380" x2="440" y2="416" marker-end="url(#arr5)"/>
+
+    <line x1="560" y1="60" x2="694" y2="92" marker-end="url(#arr5)"/>
+    <line x1="560" y1="84" x2="694" y2="184" marker-end="url(#arr5)"/>
+    <line x1="560" y1="108" x2="694" y2="276" marker-end="url(#arr5)"/>
+    <line x1="560" y1="132" x2="694" y2="368" marker-end="url(#arr5)"/>
+    <line x1="560" y1="156" x2="694" y2="460" marker-end="url(#arr5)"/>
+    <line x1="560" y1="180" x2="694" y2="552" marker-end="url(#arr5)"/>
+    <line x1="560" y1="202" x2="694" y2="663" marker-end="url(#arr5)"/>
+
+    <line x1="825" y1="594" x2="825" y2="608" marker-end="url(#arr5)"/>
+    <line x1="825" y1="714" x2="825" y2="726" marker-end="url(#arr5)"/>
+  </g>
+
+  <!-- 基数标注 -->
+  <g font-size="12" fill="#555555">
+    <text x="148" y="147">N:1</text>
+    <text x="250" y="86">1</text>
+    <text x="302" y="86">N</text>
+    <text x="26" y="250">N:1</text>
+    <text x="148" y="392">N:1</text>
+    <text x="272" y="163">N:1</text>
+    <text x="292" y="226">1:N</text>
+    <text x="448" y="236">1:N</text>
+    <text x="448" y="404">1:N</text>
+
+    <text x="566" y="55">1</text>
+    <text x="680" y="82" text-anchor="end">N</text>
+    <text x="566" y="79">1</text>
+    <text x="680" y="166" text-anchor="end">0..1</text>
+    <text x="566" y="103">1</text>
+    <text x="680" y="250" text-anchor="end">N</text>
+    <text x="566" y="127">1</text>
+    <text x="680" y="334" text-anchor="end">0..1</text>
+    <text x="566" y="151">1</text>
+    <text x="680" y="418" text-anchor="end">0..1</text>
+    <text x="566" y="175">1</text>
+    <text x="680" y="502" text-anchor="end">0..1</text>
+    <text x="566" y="197">1</text>
+    <text x="680" y="602" text-anchor="end">N</text>
+    <text x="833" y="607">1:N</text>
+    <text x="833" y="725">1:0..1</text>
+  </g>
+
+  <!-- 第一列：组织与交接 -->
+  <g stroke="#333333" stroke-width="1.2" fill="#FFFFFF">
+    <rect x="40" y="50" width="200" height="84"/>
+    <rect x="40" y="150" width="200" height="84"/>
+    <rect x="40" y="268" width="200" height="102"/>
+    <rect x="40" y="406" width="200" height="84"/>
+    <rect x="40" y="520" width="200" height="84"/>
+  </g>
+  <g stroke="#333333" stroke-width="1">
+    <line x1="40" y1="76" x2="240" y2="76"/>
+    <line x1="40" y1="176" x2="240" y2="176"/>
+    <line x1="40" y1="294" x2="240" y2="294"/>
+    <line x1="40" y1="432" x2="240" y2="432"/>
+    <line x1="40" y1="546" x2="240" y2="546"/>
+  </g>
+  <g font-size="13" font-weight="bold" fill="#1F1F1F">
+    <text x="50" y="68">logistics_site</text>
+    <text x="50" y="168">logistics_staff</text>
+    <text x="50" y="286">handover</text>
+    <text x="50" y="424">handover_item</text>
+    <text x="50" y="538">delivery_task</text>
+  </g>
+  <g font-size="12" fill="#333333">
+    <text x="50" y="94">PK site_id</text>
+    <text x="50" y="112">site_name</text>
+    <text x="50" y="130">site_type</text>
+
+    <text x="50" y="194">PK staff_id</text>
+    <text x="50" y="212">FK site_id</text>
+    <text x="50" y="230">staff_name</text>
+
+    <text x="50" y="312">PK handover_id</text>
+    <text x="50" y="330">FK from_site_id</text>
+    <text x="50" y="348">FK to_site_id</text>
+    <text x="50" y="366">status / vehicle_plate</text>
+
+    <text x="50" y="450">PK id</text>
+    <text x="50" y="468">FK handover_id</text>
+    <text x="50" y="486">FK waybill_id</text>
+
+    <text x="50" y="564">PK task_id</text>
+    <text x="50" y="582">FK site_id</text>
+    <text x="50" y="600">FK staff_id</text>
+  </g>
+
+  <!-- 第二列：运单与资金 -->
+  <rect x="320" y="50" width="240" height="158" fill="#EDF1F8" stroke="#2F5597" stroke-width="1.6"/>
+  <line x1="320" y1="76" x2="560" y2="76" stroke="#2F5597"/>
+  <g font-size="13" font-weight="bold" fill="#1F1F1F">
+    <text x="330" y="68">waybill</text>
+  </g>
+  <g font-size="12" fill="#333333">
+    <text x="330" y="94">PK waybill_id</text>
+    <text x="330" y="112">UK waybill_no</text>
+    <text x="330" y="130">FK current_site_id</text>
+    <text x="330" y="148">FK auth_account_id</text>
+    <text x="330" y="166">status / biz_status</text>
+    <text x="330" y="184">exception_status</text>
+    <text x="330" y="202">pay_status / total_amount</text>
+  </g>
+
+  <g stroke="#333333" stroke-width="1.2" fill="#FFFFFF">
+    <rect x="320" y="260" width="240" height="120"/>
+    <rect x="320" y="420" width="240" height="84"/>
+  </g>
+  <g stroke="#333333" stroke-width="1">
+    <line x1="320" y1="286" x2="560" y2="286"/>
+    <line x1="320" y1="446" x2="560" y2="446"/>
+  </g>
+  <g font-size="13" font-weight="bold" fill="#1F1F1F">
+    <text x="330" y="278">payment</text>
+    <text x="330" y="438">refund</text>
+  </g>
+  <g font-size="12" fill="#333333">
+    <text x="330" y="304">PK payment_id</text>
+    <text x="330" y="322">biz_type / biz_id</text>
+    <text x="330" y="340">UK paid_biz_key</text>
+    <text x="330" y="358">pay_channel</text>
+    <text x="330" y="376">status / expire_at</text>
+
+    <text x="330" y="464">PK refund_no</text>
+    <text x="330" y="482">FK payment_id</text>
+    <text x="330" y="500">status</text>
+  </g>
+
+  <!-- 第三列：运单从属实体与赔付 -->
+  <g stroke="#333333" stroke-width="1.2" fill="#FFFFFF">
+    <rect x="700" y="50" width="250" height="84"/>
+    <rect x="700" y="142" width="250" height="84"/>
+    <rect x="700" y="234" width="250" height="84"/>
+    <rect x="700" y="326" width="250" height="84"/>
+    <rect x="700" y="418" width="250" height="84"/>
+    <rect x="700" y="510" width="250" height="84"/>
+    <rect x="700" y="612" width="250" height="102"/>
+    <rect x="700" y="730" width="250" height="84"/>
+  </g>
+  <g stroke="#333333" stroke-width="1">
+    <line x1="700" y1="76" x2="950" y2="76"/>
+    <line x1="700" y1="168" x2="950" y2="168"/>
+    <line x1="700" y1="260" x2="950" y2="260"/>
+    <line x1="700" y1="352" x2="950" y2="352"/>
+    <line x1="700" y1="444" x2="950" y2="444"/>
+    <line x1="700" y1="536" x2="950" y2="536"/>
+    <line x1="700" y1="638" x2="950" y2="638"/>
+    <line x1="700" y1="756" x2="950" y2="756"/>
+  </g>
+  <g font-size="13" font-weight="bold" fill="#1F1F1F">
+    <text x="710" y="68">waybill_trace</text>
+    <text x="710" y="160">waybill_cancel</text>
+    <text x="710" y="252">waybill_exception</text>
+    <text x="710" y="344">waybill_return</text>
+    <text x="710" y="436">waybill_pickup_evidence</text>
+    <text x="710" y="528">waybill_insurance</text>
+    <text x="710" y="630">claim</text>
+    <text x="710" y="748">payment_payout</text>
+  </g>
+  <g font-size="12" fill="#333333">
+    <text x="710" y="94">PK id</text>
+    <text x="710" y="112">FK waybill_id</text>
+    <text x="710" y="130">status_after / occurred_at</text>
+
+    <text x="710" y="186">PK id</text>
+    <text x="710" y="204">FK waybill_id</text>
+    <text x="710" y="222">cancel_mode / effect_at</text>
+
+    <text x="710" y="278">PK id</text>
+    <text x="710" y="296">FK waybill_id</text>
+    <text x="710" y="314">exception_type / resolved_at</text>
+
+    <text x="710" y="370">PK id</text>
+    <text x="710" y="388">FK waybill_id</text>
+    <text x="710" y="406">return_site_id / status</text>
+
+    <text x="710" y="462">PK id</text>
+    <text x="710" y="480">FK waybill_id</text>
+    <text x="710" y="498">photo_path / pickup_code</text>
+
+    <text x="710" y="554">PK id</text>
+    <text x="710" y="572">FK waybill_id</text>
+    <text x="710" y="590">coverage_amount / premium</text>
+
+    <text x="710" y="656">PK claim_id</text>
+    <text x="710" y="674">FK waybill_id</text>
+    <text x="710" y="692">FK waybill_insurance_id</text>
+    <text x="710" y="710">status / payout_no</text>
+
+    <text x="710" y="774">PK payout_no</text>
+    <text x="710" y="792">FK claim_id</text>
+    <text x="710" y="810">amount / paid_at</text>
+  </g>
+
+  <!-- 说明 -->
+  <g font-size="12" fill="#333333">
+    <text x="40" y="842">注：waybill.auth_account_id 指向 fish_auth.auth_account，跨库只存主键值、不建外键；delivery_task.site_id、staff_id 分别指向 logistics_site 与 logistics_staff。</text>
+    <text x="40" y="862">handover_item 以 uk_handover_waybill 保证同一票在一张交接单内不重复；payment 以 biz_type + biz_id 定位运单，uk_paid_biz 保证同一业务只有一条成功支付。</text>
+  </g>
+</svg>

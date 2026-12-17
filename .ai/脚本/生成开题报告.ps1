@@ -1,9 +1,9 @@
-﻿# 生成开题报告 .doc：读取 .ai/doc/草稿/开题报告草稿.md，套用参考件版式
+﻿# 生成开题报告 .doc：读取 .ai/草稿/开题报告草稿.md，套用参考件版式
 # 用法：powershell -NoProfile -File .ai\脚本\生成开题报告.ps1
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$md   = Join-Path $root '.ai\doc\草稿\开题报告草稿.md'
+$md   = Join-Path $root '.ai\草稿\开题报告草稿.md'
 $src  = Join-Path $root '（上一届的仅供参考）开题报告.doc'
 $dst  = Join-Path $root '开题报告-飞鱼速递.doc'
 

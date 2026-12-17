@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="760" viewBox="0 0 1000 760" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <defs>
+    <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1000" height="760" fill="#FFFFFF"/>
+
+  <!-- 分层底板 -->
+  <g fill="#FBFBFC" stroke="#C9CDD4" stroke-width="1">
+    <rect x="40" y="40" width="900" height="110"/>
+    <rect x="40" y="168" width="900" height="112"/>
+    <rect x="40" y="290" width="900" height="240"/>
+    <rect x="40" y="540" width="900" height="202"/>
+  </g>
+  <g font-size="14" font-weight="bold" fill="#2F5597">
+    <text x="56" y="70">客户端层</text>
+    <text x="56" y="200">接入与</text>
+    <text x="56" y="220">契约层</text>
+    <text x="56" y="322">服务层</text>
+    <text x="56" y="572">数据层</text>
+  </g>
+
+  <!-- 客户端层 -->
+  <rect x="160" y="56" width="400" height="76" fill="#FFFFFF" stroke="#2F5597" stroke-width="1.5"/>
+  <g fill="#1F1F1F">
+    <text x="174" y="80" font-size="14" font-weight="bold">Android 原生客户端（app）</text>
+    <text x="174" y="100" font-size="12">寄件用户端：账号、地址、下单、订单、售后</text>
+    <text x="174" y="120" font-size="12">员工工作台：入职、揽收、派送、交接、异常、退回</text>
+  </g>
+  <line x1="315" y1="132" x2="315" y2="184" stroke="#333333" stroke-width="1.2" marker-end="url(#arr3)"/>
+  <text x="327" y="160" font-size="12" fill="#555555">HTTP / JSON 直连端口</text>
+
+  <!-- 接入与契约层 -->
+  <g fill="#FFFFFF" stroke="#333333" stroke-width="1.2">
+    <rect x="240" y="190" width="150" height="58"/>
+    <rect x="410" y="190" width="150" height="58"/>
+    <rect x="580" y="190" width="150" height="58"/>
+    <rect x="750" y="190" width="150" height="58"/>
+  </g>
+  <g fill="#1F1F1F">
+    <text x="250" y="213" font-size="13" font-weight="bold">contract</text>
+    <text x="250" y="233" font-size="12">跨端常量与 DTO</text>
+    <text x="420" y="213" font-size="13" font-weight="bold">auth-api</text>
+    <text x="420" y="233" font-size="12">登录与令牌契约</text>
+    <text x="590" y="213" font-size="13" font-weight="bold">payment-api</text>
+    <text x="590" y="233" font-size="12">支付与退款契约</text>
+    <text x="760" y="213" font-size="13" font-weight="bold">sms-api</text>
+    <text x="760" y="233" font-size="12">短信发送契约</text>
+  </g>
+  <text x="160" y="270" font-size="12" fill="#555555">四个模块为纯 Java，不依赖 Spring 与 Android；契约先行使服务可替换。</text>
+
+  <!-- 服务层 -->
+  <rect x="566" y="296" width="160" height="42" fill="#FFFFFF" stroke="#333333" stroke-width="1.2"/>
+  <g text-anchor="middle" fill="#1F1F1F">
+    <text x="646" y="315" font-size="13" font-weight="bold">运营端工作台</text>
+    <text x="646" y="331" font-size="12" fill="#555555">内置静态 · 15 页</text>
+  </g>
+  <line x1="646" y1="338" x2="646" y2="348" stroke="#333333" stroke-width="1.2" marker-end="url(#arr3)"/>
+
+  <g fill="#FFFFFF" stroke="#2F5597" stroke-width="1.5">
+    <rect x="160" y="352" width="160" height="104"/>
+    <rect x="363" y="352" width="160" height="104"/>
+    <rect x="566" y="352" width="160" height="104"/>
+    <rect x="769" y="352" width="160" height="104"/>
+  </g>
+  <g text-anchor="middle" fill="#1F1F1F">
+    <text x="240" y="376" font-size="13" font-weight="bold">auth-server</text>
+    <text x="240" y="396" font-size="12">8081 · fish_auth</text>
+    <text x="240" y="414" font-size="12">8 张表</text>
+    <text x="240" y="434" font-size="12">账号、令牌、会话</text>
+
+    <text x="443" y="376" font-size="13" font-weight="bold">payment-server</text>
+    <text x="443" y="396" font-size="12">8083 · fish_payment</text>
+    <text x="443" y="414" font-size="12">6 张表</text>
+    <text x="443" y="434" font-size="12">支付、退款、赔付</text>
+
+    <text x="646" y="376" font-size="13" font-weight="bold">logistics-server</text>
+    <text x="646" y="396" font-size="12">8082 · fish_logistics</text>
+    <text x="646" y="414" font-size="12">37 张表</text>
+    <text x="646" y="434" font-size="12">运单、交接、网点</text>
+
+    <text x="849" y="376" font-size="13" font-weight="bold">sms-server</text>
+    <text x="849" y="396" font-size="12">8084 · fish_sms</text>
+    <text x="849" y="414" font-size="12">1 张表</text>
+    <text x="849" y="434" font-size="12">模板渲染、发送</text>
+  </g>
+
+  <g stroke="#333333" stroke-width="1.2" fill="none" marker-end="url(#arr3)">
+    <line x1="566" y1="404" x2="528" y2="404"/>
+    <line x1="523" y1="436" x2="561" y2="436"/>
+    <line x1="726" y1="404" x2="764" y2="404"/>
+    <line x1="646" y1="456" x2="646" y2="478"/>
+  </g>
+  <line x1="646" y1="478" x2="240" y2="478" stroke="#333333" stroke-width="1.2"/>
+  <line x1="240" y1="478" x2="240" y2="461" stroke="#333333" stroke-width="1.2" marker-end="url(#arr3)"/>
+
+  <g font-size="12" fill="#333333">
+    <text x="160" y="506">调用关系：物流 → 认证（令牌校验、角色授予）｜物流 → 支付（建单、退款、赔付）｜物流 → 短信（通知发送）。</text>
+    <text x="160" y="524">回程由支付写发件箱后异步回调物流，不走同步调用；内部接口收敛在 /xxx/internal/**，校验 X-Internal-Token。</text>
+  </g>
+
+  <!-- 数据层 -->
+  <text x="160" y="566" font-size="12" fill="#555555">各服务独占一个数据库，禁止跨库连接查询；跨库只存主键值、不建外键。四库合计 52 张表。</text>
+
+  <g fill="#FFFFFF" stroke="#333333" stroke-width="1.2">
+    <rect x="160" y="580" width="240" height="68"/>
+    <rect x="415" y="580" width="245" height="68"/>
+    <rect x="675" y="580" width="245" height="68"/>
+    <rect x="160" y="662" width="240" height="68"/>
+    <rect x="415" y="662" width="245" height="68"/>
+    <rect x="675" y="662" width="245" height="68"/>
+  </g>
+  <g fill="#1F1F1F">
+    <text x="174" y="604" font-size="13" font-weight="bold">fish_auth</text>
+    <text x="174" y="624" font-size="12">8 张表 · auth-server</text>
+    <text x="174" y="642" font-size="12" fill="#555555">账号、令牌、会话</text>
+
+    <text x="429" y="604" font-size="13" font-weight="bold">fish_logistics</text>
+    <text x="429" y="624" font-size="12">37 张表 · logistics-server</text>
+    <text x="429" y="642" font-size="12" fill="#555555">运单、交接、网点、理赔</text>
+
+    <text x="689" y="604" font-size="13" font-weight="bold">fish_payment</text>
+    <text x="689" y="624" font-size="12">6 张表 · payment-server</text>
+    <text x="689" y="642" font-size="12" fill="#555555">支付、退款、赔付</text>
+
+    <text x="174" y="686" font-size="13" font-weight="bold">fish_sms</text>
+    <text x="174" y="706" font-size="12">1 张表 · sms-server</text>
+    <text x="174" y="724" font-size="12" fill="#555555">短信记录</text>
+
+    <text x="429" y="686" font-size="13" font-weight="bold">Redis</text>
+    <text x="429" y="706" font-size="12">访问令牌与会话</text>
+    <text x="429" y="724" font-size="12" fill="#555555">24 小时有效、续期轮换</text>
+
+    <text x="689" y="686" font-size="13" font-weight="bold">取证照片目录</text>
+    <text x="689" y="706" font-size="12">本地落盘，图片不入库</text>
+    <text x="689" y="724" font-size="12" fill="#555555">表内只存相对路径</text>
+  </g>
+</svg>

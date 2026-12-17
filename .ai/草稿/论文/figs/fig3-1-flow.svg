@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" viewBox="0 0 980 560" font-family="Microsoft YaHei, SimHei, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#333333"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="980" height="560" fill="#FFFFFF"/>
+
+  <!-- 阶段标题 -->
+  <g font-size="13" fill="#2F5597" text-anchor="middle" font-weight="bold">
+    <text x="308" y="52">① 下单与支付</text>
+    <text x="548" y="52">② 揽收核验</text>
+    <text x="668" y="52">③ 交接与发车</text>
+    <text x="848" y="52">④ 到达与派送</text>
+  </g>
+  <g stroke="#D9DDE3" stroke-dasharray="5 4">
+    <line x1="488" y1="42" x2="488" y2="474"/>
+    <line x1="608" y1="42" x2="608" y2="474"/>
+    <line x1="728" y1="42" x2="728" y2="474"/>
+  </g>
+
+  <!-- 泳道 -->
+  <g stroke="#C9CDD4" stroke-width="1">
+    <rect x="20" y="78" width="940" height="100" fill="#FAFBFC"/>
+    <rect x="20" y="178" width="940" height="100" fill="#FFFFFF"/>
+    <rect x="20" y="278" width="940" height="100" fill="#FAFBFC"/>
+    <rect x="20" y="378" width="940" height="100" fill="#FFFFFF"/>
+    <line x1="138" y1="78" x2="138" y2="478"/>
+  </g>
+
+  <g text-anchor="middle">
+    <text x="79" y="133" font-size="14" font-weight="bold" fill="#2F5597">寄件用户</text>
+    <text x="79" y="223" font-size="14" font-weight="bold" fill="#2F5597">系统服务</text>
+    <text x="79" y="243" font-size="12" fill="#555555">内部自动</text>
+    <text x="79" y="333" font-size="14" font-weight="bold" fill="#2F5597">快递员</text>
+    <text x="79" y="423" font-size="14" font-weight="bold" fill="#2F5597">网点与转运</text>
+    <text x="79" y="443" font-size="14" font-weight="bold" fill="#2F5597">中心员工</text>
+  </g>
+
+  <!-- 节点框 -->
+  <g fill="#FFFFFF" stroke="#2F5597" stroke-width="1.2">
+    <rect x="138" y="101" width="100" height="54" rx="3"/>
+    <rect x="258" y="101" width="100" height="54" rx="3"/>
+    <rect x="378" y="101" width="100" height="54" rx="3"/>
+    <rect x="138" y="201" width="100" height="54" rx="3"/>
+    <rect x="258" y="201" width="100" height="54" rx="3"/>
+    <rect x="378" y="201" width="100" height="54" rx="3"/>
+    <rect x="498" y="301" width="100" height="54" rx="3"/>
+    <rect x="738" y="301" width="100" height="54" rx="3"/>
+    <rect x="858" y="301" width="100" height="54" rx="3"/>
+    <rect x="618" y="401" width="100" height="54" rx="3"/>
+    <rect x="738" y="401" width="100" height="54" rx="3"/>
+  </g>
+
+  <g font-size="12" fill="#1F1F1F" text-anchor="middle">
+    <text x="188" y="118">地图选点</text>
+    <text x="188" y="133">或地址簿</text>
+    <text x="188" y="148">定寄收地址</text>
+
+    <text x="308" y="123">提交下单</text>
+    <text x="308" y="138">寄付或到付</text>
+
+    <text x="428" y="123">完成支付</text>
+    <text x="428" y="138">模拟或沙箱</text>
+
+    <text x="188" y="218">按寄收关系</text>
+    <text x="188" y="233">与重量试算</text>
+    <text x="188" y="248">运费、保费</text>
+
+    <text x="308" y="218">生成运单</text>
+    <text x="308" y="233">金额快照</text>
+    <text x="308" y="248">寄付建支付单</text>
+
+    <text x="428" y="223">支付成功生成</text>
+    <text x="428" y="238">6 位发货码</text>
+
+    <text x="548" y="318">输入发货码</text>
+    <text x="548" y="333">拍照取证</text>
+    <text x="548" y="348">核验揽收</text>
+
+    <text x="788" y="323">领取派送任务</text>
+    <text x="788" y="338">开始派送</text>
+
+    <text x="908" y="318">确认签收</text>
+    <text x="908" y="333">寄付须校验</text>
+    <text x="908" y="348">收件码</text>
+
+    <text x="668" y="418">按线路建</text>
+    <text x="668" y="433">交接单</text>
+    <text x="668" y="448">装车、发车</text>
+
+    <text x="788" y="418">到达入站</text>
+    <text x="788" y="433">按区县拆</text>
+    <text x="788" y="448">派送任务</text>
+  </g>
+
+  <!-- 流转箭头 -->
+  <g stroke="#333333" stroke-width="1.2" fill="none" marker-end="url(#arr)">
+    <line x1="188" y1="155" x2="188" y2="197"/>
+    <line x1="238" y1="208" x2="300" y2="160"/>
+    <line x1="358" y1="128" x2="372" y2="128"/>
+    <line x1="428" y1="155" x2="428" y2="197"/>
+    <line x1="318" y1="201" x2="398" y2="160"/>
+    <line x1="438" y1="255" x2="524" y2="298"/>
+    <line x1="548" y1="355" x2="630" y2="398"/>
+    <line x1="718" y1="428" x2="732" y2="428"/>
+    <line x1="788" y1="401" x2="788" y2="359"/>
+    <line x1="838" y1="328" x2="852" y2="328"/>
+  </g>
+
+  <!-- 说明 -->
+  <g font-size="12" fill="#333333">
+    <text x="24" y="506">说明：运单每次状态变化写入一条 waybill_trace 轨迹；揽收以发货码核验与照片取证共同构成承运责任移转证据。</text>
+    <text x="24" y="526">支付成功回写、账号变更同步等跨服务动作由发件箱异步投递；取消只改业务维度 biz_status，不改运输阶段 status。</text>
+  </g>
+</svg>

@@ -68,3 +68,14 @@ data/claim-evidence/
 
 # 用户头像，禁止入库
 a_run_env/uploads/
+
+agent/state/
+agent/docs/docs.db
+agent/docs/docs.db-*
+agent/docs/backup/
+__pycache__/
+AGENTS.md.bak-*
+
+# agent-kit 工具配置（仅提交 hooks.json）
+.trae/*
+!.trae/hooks.json
